@@ -1,0 +1,67 @@
+// End-to-end check of the station page with a synthetic camera video.
+//   node e2e/station.mjs <video.y4m> <sequence.json> [outDir]
+// Serves ./out on localhost, feeds the video as the camera, injects the
+// calibration and reads the detected visits from the page.
+import { chromium } from "playwright";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const [video, seqFile, outDir = "/tmp/e2e-out"] = process.argv.slice(2);
+const meta = JSON.parse(fs.readFileSync(seqFile, "utf8"));
+fs.mkdirSync(outDir, { recursive: true });
+
+const root = path.resolve("out");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json" };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (p.endsWith("/")) p += "index.html";
+  const f = path.join(root, p);
+  if (!f.startsWith(root) || !fs.existsSync(f)) {
+    res.writeHead(404);
+    return res.end();
+  }
+  res.writeHead(200, { "content-type": types[path.extname(f)] ?? "application/octet-stream" });
+  fs.createReadStream(f).pipe(res);
+});
+await new Promise((r) => server.listen(4173, r));
+
+const browser = await chromium.launch({
+  args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${video}`],
+});
+const page = await browser.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1 });
+page.on("console", (m) => { if (m.type() === "error") console.log("console:", m.text()); });
+await page.goto("http://localhost:4173/station/");
+await page.evaluate((m) => {
+  localStorage.setItem("darts.calibration.v1", JSON.stringify({ points: m.calibration.map(([x, y]) => ({ x, y })), width: m.width, height: m.height, savedAt: 0 }));
+}, meta);
+await page.reload();
+await page.getByRole("button", { name: "Kamera starten" }).click();
+await page.waitForSelector("text=Letzte Aufnahmen", { timeout: 20000 });
+await page.screenshot({ path: `${outDir}/live-start.png` });
+
+// Wait for the visits to be scored (video length + margin).
+const expected = meta.visits.length;
+const deadline = Date.now() + 120000;
+let visits = [];
+while (Date.now() < deadline) {
+  visits = await page.$$eval("section:nth-of-type(2) div.flex.items-center.gap-2", (rows) =>
+    rows.map((r) => Array.from(r.querySelectorAll("button")).map((b) => b.textContent.trim())),
+  );
+  if (visits.length >= expected) break;
+  await page.waitForTimeout(1000);
+}
+await page.screenshot({ path: `${outDir}/live-end.png`, fullPage: true });
+const got = visits.reverse();
+let ok = 0;
+meta.visits.forEach((v, i) => {
+  const exp = v.darts.map((d) => d.label).sort().join(" ");
+  const g = (got[i] ?? []).slice().sort().join(" ");
+  const good = exp === g;
+  if (good) ok++;
+  console.log(`Aufnahme ${i + 1}: erwartet ${exp} | erkannt ${g} ${good ? "OK" : "FEHLER"}`);
+});
+console.log(`${ok}/${meta.visits.length} Aufnahmen richtig`);
+await browser.close();
+server.close();
+process.exit(got.length >= expected ? 0 : 1);

@@ -1,0 +1,238 @@
+{
+ "width": 1280,
+ "height": 960,
+ "calibration": [
+  [
+   571.9858684977596,
+   245.7209192318767
+  ],
+  [
+   671.7918979733886,
+   728.9216254288654
+  ],
+  [
+   336.16919480978027,
+   472.3220766571013
+  ],
+  [
+   852.7248845866833,
+   453.4282247002407
+  ]
+ ],
+ "cameraCentre": [
+  -170.97173576343522,
+  -327.00995157877935,
+  570.1530650704266
+ ],
+ "frames": [
+  {
+   "file": "000.jpg",
+   "kind": "empty",
+   "darts": 0,
+   "hand": false
+  },
+  {
+   "file": "001.jpg",
+   "kind": "dart",
+   "darts": 1,
+   "hand": false
+  },
+  {
+   "file": "002.jpg",
+   "kind": "dart",
+   "darts": 2,
+   "hand": false
+  },
+  {
+   "file": "003.jpg",
+   "kind": "dart",
+   "darts": 3,
+   "hand": false
+  },
+  {
+   "file": "004.jpg",
+   "kind": "hand",
+   "darts": 3,
+   "hand": true
+  },
+  {
+   "file": "005.jpg",
+   "kind": "pulled",
+   "darts": 2,
+   "hand": false
+  },
+  {
+   "file": "006.jpg",
+   "kind": "hand",
+   "darts": 2,
+   "hand": true
+  },
+  {
+   "file": "007.jpg",
+   "kind": "pulled",
+   "darts": 1,
+   "hand": false
+  },
+  {
+   "file": "008.jpg",
+   "kind": "hand",
+   "darts": 1,
+   "hand": true
+  },
+  {
+   "file": "009.jpg",
+   "kind": "pulled",
+   "darts": 0,
+   "hand": false
+  },
+  {
+   "file": "010.jpg",
+   "kind": "dart",
+   "darts": 1,
+   "hand": false
+  },
+  {
+   "file": "011.jpg",
+   "kind": "dart",
+   "darts": 2,
+   "hand": false
+  },
+  {
+   "file": "012.jpg",
+   "kind": "dart",
+   "darts": 3,
+   "hand": false
+  },
+  {
+   "file": "013.jpg",
+   "kind": "hand",
+   "darts": 3,
+   "hand": true
+  },
+  {
+   "file": "014.jpg",
+   "kind": "pulled",
+   "darts": 0,
+   "hand": false
+  },
+  {
+   "file": "015.jpg",
+   "kind": "dart",
+   "darts": 1,
+   "hand": false
+  },
+  {
+   "file": "016.jpg",
+   "kind": "dart",
+   "darts": 2,
+   "hand": false
+  },
+  {
+   "file": "017.jpg",
+   "kind": "dart",
+   "darts": 3,
+   "hand": false
+  },
+  {
+   "file": "018.jpg",
+   "kind": "hand",
+   "darts": 3,
+   "hand": true
+  },
+  {
+   "file": "019.jpg",
+   "kind": "pulled",
+   "darts": 0,
+   "hand": false
+  }
+ ],
+ "visits": [
+  {
+   "darts": [
+    {
+     "label": "20",
+     "x": 2.5333945144573407,
+     "y": 117.9732989125518,
+     "u": 614.7204630710855,
+     "v": 310.1378631217606,
+     "hidden": false
+    },
+    {
+     "label": "18",
+     "x": 64.79179408148272,
+     "y": 94.0261343851512,
+     "u": 703.464153464073,
+     "v": 351.4615247394589,
+     "hidden": false
+    },
+    {
+     "label": "20",
+     "x": 7.628634381019152,
+     "y": 135.2571051949416,
+     "u": 621.0791511039978,
+     "v": 290.8060425597649,
+     "hidden": true
+    }
+   ],
+   "singlePull": true
+  },
+  {
+   "darts": [
+    {
+     "label": "15",
+     "x": 116.62336202896763,
+     "y": -70.62136308497928,
+     "u": 799.5232615710948,
+     "v": 580.1747094762413,
+     "hidden": false
+    },
+    {
+     "label": "5",
+     "x": -33.21777303841487,
+     "y": 87.91744202355899,
+     "u": 563.7021165115082,
+     "v": 339.5043540747598,
+     "hidden": false
+    },
+    {
+     "label": "13",
+     "x": 109.93182574232925,
+     "y": 47.6681393232797,
+     "u": 771.073761266938,
+     "v": 417.12094480348975,
+     "hidden": false
+    }
+   ],
+   "singlePull": false
+  },
+  {
+   "darts": [
+    {
+     "label": "5",
+     "x": -12.085127727116111,
+     "y": 69.40210307619162,
+     "u": 595.498437699004,
+     "v": 367.16956546532936,
+     "hidden": false
+    },
+    {
+     "label": "3",
+     "x": 15.692559762619242,
+     "y": -123.1645255723829,
+     "u": 649.5972467464507,
+     "v": 651.5373703030544,
+     "hidden": false
+    },
+    {
+     "label": "D16",
+     "x": -130.78772423602524,
+     "y": -96.32769026323818,
+     "u": 394.3873643692792,
+     "v": 590.2409333928526,
+     "hidden": false
+    }
+   ],
+   "singlePull": false
+  }
+ ]
+}
