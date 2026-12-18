@@ -22,6 +22,11 @@ export type TrainingSample = {
   darts: { x: number; y: number; label: string; corrected: boolean; source: string }[];
   /** True if the user corrected anything in this visit. */
   corrected: boolean;
+  /**
+   * Before/after windows of the top-down view around each dart (for the tip
+   * model). tip: final position inside the window, in px.
+   */
+  tips?: { before: Blob; after: Blob; tip: [number, number] | null; label: string; corrected: boolean; source: string }[];
 };
 
 const DB = "darts-training";
@@ -75,7 +80,16 @@ export async function exportZip(): Promise<Blob> {
   for (const s of samples) {
     const name = `images/${s.id}.jpg`;
     files[name] = new Uint8Array(await s.image.arrayBuffer());
+    const tipEntries = [];
+    for (const [k, t] of (s.tips ?? []).entries()) {
+      const b = `tips/${s.id}-${k}-before.png`;
+      const a = `tips/${s.id}-${k}-after.png`;
+      files[b] = new Uint8Array(await t.before.arrayBuffer());
+      files[a] = new Uint8Array(await t.after.arrayBuffer());
+      tipEntries.push({ before: b, after: a, tip: t.tip, label: t.label, corrected: t.corrected, source: t.source });
+    }
     labels.push({
+      tips: tipEntries,
       file: name,
       width: s.width,
       height: s.height,

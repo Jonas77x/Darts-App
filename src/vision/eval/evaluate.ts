@@ -8,6 +8,8 @@ import jpeg from "jpeg-js";
 import { calibrate, canonicalToImageH, DEFAULT_VIEW, type CanonicalView } from "../calibration";
 import { warpPerspective, type RGBAImage } from "../image";
 import { DartTracker, type Visit } from "../tracker";
+import { refineWithModel } from "../pipeline";
+import type { RunModel } from "../tipModel";
 
 type SequenceMeta = {
   width: number;
@@ -22,7 +24,7 @@ export type SequenceResult = {
   visits: { expected: string[]; got: string[]; ok: boolean; tipErrorsMm: number[] }[];
 };
 
-export type EvalOptions = { verbose?: boolean; calibrationNoisePx?: number; view?: CanonicalView; seed?: number };
+export type EvalOptions = { verbose?: boolean; calibrationNoisePx?: number; view?: CanonicalView; seed?: number; model?: RunModel | null; ignoreShadows?: boolean };
 
 export function loadImage(file: string): RGBAImage {
   const buf = fs.readFileSync(file);
@@ -48,7 +50,7 @@ function sameDarts(a: string[], b: string[]): boolean {
   return x.every((v, i) => v === y[i]);
 }
 
-export function evaluateSequence(folder: string, opts: EvalOptions = {}): SequenceResult {
+export async function evaluateSequence(folder: string, opts: EvalOptions = {}): Promise<SequenceResult> {
   const meta: SequenceMeta = JSON.parse(fs.readFileSync(path.join(folder, "sequence.json"), "utf8"));
   const r = rand(opts.seed ?? folder.length * 7919);
   const noise = opts.calibrationNoisePx ?? 0;
@@ -56,12 +58,17 @@ export function evaluateSequence(folder: string, opts: EvalOptions = {}): Sequen
   const cal = calibrate(pts, meta.width, meta.height);
   const view = opts.view ?? DEFAULT_VIEW;
   const H = canonicalToImageH(cal, view);
-  const tracker = new DartTracker({ view, cameraFoot: cal.cameraFoot });
+  const tracker = new DartTracker({ view, cameraFoot: cal.cameraFoot, ignoreShadows: opts.ignoreShadows });
   const done: Visit[] = [];
   for (const f of meta.frames) {
     const img = loadImage(path.join(folder, f.file));
     const canon = warpPerspective(img, H, view.size, view.size);
     const events = tracker.process(canon);
+    if (opts.model && tracker.lastBefore) {
+      for (const e of events) {
+        if (e.type === "dart" && e.dart.tip) await refineWithModel(opts.model, tracker, view, tracker.lastBefore, canon, e.dart.id, e.dart.tip);
+      }
+    }
     for (const e of events) {
       if (e.type === "visit-done") done.push(e.visit);
       if (opts.verbose && e.type !== "occluded") {
@@ -93,11 +100,12 @@ function normalizeLabel(l: string): string {
   return l;
 }
 
-export function evaluateFolder(dir: string, opts: EvalOptions = {}) {
+export async function evaluateFolder(dir: string, opts: EvalOptions = {}) {
   const index: string[] = fs.existsSync(path.join(dir, "index.json"))
     ? JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"))
     : fs.readdirSync(dir).filter((d) => fs.existsSync(path.join(dir, d, "sequence.json")));
-  const results = index.map((name) => evaluateSequence(path.join(dir, name), opts));
+  const results: SequenceResult[] = [];
+  for (const name of index) results.push(await evaluateSequence(path.join(dir, name), opts));
   let visits = 0, visitsOk = 0, darts = 0, dartsOk = 0;
   const errs: number[] = [];
   for (const res of results) {
@@ -131,5 +139,15 @@ export function evaluateFolder(dir: string, opts: EvalOptions = {}) {
       tipErrorMedianMm: errs.length ? Math.round(errs[Math.floor(errs.length / 2)] * 10) / 10 : null,
       tipErrorP90Mm: errs.length ? Math.round(errs[Math.floor(errs.length * 0.9)] * 10) / 10 : null,
     },
+  };
+}
+
+/** Load an ONNX tip model with onnxruntime-node (evaluation only). */
+export async function loadNodeModel(file: string): Promise<RunModel> {
+  const ort = await import("onnxruntime-node");
+  const session = await ort.InferenceSession.create(file);
+  return async (input, dims) => {
+    const res = await session.run({ input: new ort.Tensor("float32", input, dims) });
+    return res.output.data as Float32Array;
   };
 }

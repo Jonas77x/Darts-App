@@ -33,12 +33,13 @@ export async function listCameras(): Promise<MediaDeviceInfo[]> {
 
 /** Grab the current video frame, optionally scaled down. */
 export class FrameGrabber {
-  private canvas: HTMLCanvasElement | OffscreenCanvas;
-  private ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
 
   constructor() {
-    this.canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
-    const ctx = this.canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    // A normal canvas: Safari does not reliably draw video frames into an OffscreenCanvas.
+    this.canvas = document.createElement("canvas");
+    const ctx = this.canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("Canvas nicht verfügbar");
     this.ctx = ctx;
   }

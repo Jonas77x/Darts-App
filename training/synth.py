@@ -360,11 +360,9 @@ class Scene:
     seed: int = 0
 
     @staticmethod
-    def random(rng: random.Random, width=960, height=720, shadows=True) -> "Scene":
+    def random(rng: random.Random, width=960, height=720, shadows=True, ppm=3.0, radius=700.0) -> "Scene":
         cam = random_camera(rng, width, height)
         style = BoardStyle.random(rng)
-        ppm = 3.0
-        radius = 700.0
         tex = render_board_texture(style, ppm, radius, rng)
         light = None
         alpha = 0.0

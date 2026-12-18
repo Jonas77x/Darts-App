@@ -5,8 +5,8 @@ import { evaluateFolder } from "../eval/evaluate";
 // Synthetic throw sequence rendered by training/make_sequences.py (seed 42):
 // three visits, darts pulled at the end of each visit.
 describe("tracker on a synthetic sequence", () => {
-  it("scores the visits and finds the tips", () => {
-    const report = evaluateFolder(path.join(import.meta.dirname, "fixtures"), { calibrationNoisePx: 1 });
+  it("scores the visits and finds the tips", async () => {
+    const report = await evaluateFolder(path.join(import.meta.dirname, "fixtures"), { calibrationNoisePx: 1 });
     const s = report.summary;
     expect(s.visits).toBe(3);
     expect(s.visitsCorrectWithoutCorrection).toBeGreaterThanOrEqual(2);

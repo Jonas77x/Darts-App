@@ -84,6 +84,8 @@ export class DartTracker {
   visit: Visit;
   history: Visit[] = [];
   lastDiff: DiffResult | null = null;
+  /** The still image the last frame was compared with (for the tip model). */
+  lastBefore: RGBAImage | null = null;
   lastComponents: Component[] = [];
 
   constructor(opts: TrackerOptions) {
@@ -121,6 +123,7 @@ export class DartTracker {
       return events;
     }
     const mm2 = MM2(this.view);
+    this.lastBefore = this.previous;
     const dP = diffImages(this.previous, frame, { ...this.diffOpts(), detectShadows: this.ignoreShadows });
     this.lastDiff = dP;
     const compsP = components(dP.mask, dP.width, dP.height, 2);
@@ -376,6 +379,19 @@ export class DartTracker {
         if (d.source === "missing" && tip) d.source = "manual";
         return d;
       }
+    }
+    return null;
+  }
+
+  /** Replace an automatic tip with a better automatic estimate (e.g. from the tip model). */
+  refineDart(dartId: number, tip: Point): TrackedDart | null {
+    for (const v of [this.visit, ...this.history]) {
+      const d = v.darts.find((x) => x.id === dartId);
+      if (!d || d.corrected) continue;
+      d.tip = tip;
+      d.score = scoreAt(tip);
+      d.uncertain = distanceToWire(tip) < 1.5;
+      return d;
     }
     return null;
   }

@@ -15,8 +15,8 @@ export function loadCalibration(): StoredCalibration | null {
   }
 }
 
-export function saveCalibration(c: StoredCalibration) {
-  localStorage.setItem(CAL_KEY, JSON.stringify(c));
+export function saveCalibration(c: Omit<StoredCalibration, "savedAt">) {
+  localStorage.setItem(CAL_KEY, JSON.stringify({ ...c, savedAt: Date.now() }));
 }
 
 /** How often the camera got a whole visit right without any correction. */
