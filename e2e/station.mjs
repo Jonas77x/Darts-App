@@ -12,7 +12,7 @@ const meta = JSON.parse(fs.readFileSync(seqFile, "utf8"));
 fs.mkdirSync(outDir, { recursive: true });
 
 const root = path.resolve("out");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (p.endsWith("/")) p += "index.html";
@@ -50,6 +50,8 @@ if (process.env.AUTO) {
 }
 await page.waitForSelector("text=Letzte Aufnahmen", { timeout: 20000 });
 await page.screenshot({ path: `${outDir}/live-start.png` });
+await page.waitForTimeout(3000);
+console.log("tip model:", (await page.locator("text=KI-Modell für die Spitze").locator("..").innerText()).replace(/\s+/g, " "));
 
 // Wait for the visits to be scored (video length + margin).
 const expected = meta.visits.length;
