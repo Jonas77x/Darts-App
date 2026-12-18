@@ -47,3 +47,5 @@ __pycache__/
 training/runs/
 training/data/
 *.onnx.tmp
+/public/ort/
+/scratch/

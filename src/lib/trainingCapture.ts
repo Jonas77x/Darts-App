@@ -1,5 +1,6 @@
 import type { Point } from "@/vision/board";
-import { boardToImagePoint } from "@/vision/calibration";
+import { boardToCanonical, boardToImagePoint } from "@/vision/calibration";
+import type { RGBAImage } from "@/vision/image";
 import { boardBox, type StationPipeline } from "@/vision/pipeline";
 import type { Visit } from "@/vision/tracker";
 import { toJpeg } from "./camera";
@@ -25,7 +26,23 @@ export async function saveVisitSample(p: StationPipeline, v: Visit, frameIndex: 
       const [x, y] = toCrop(d.tip!);
       return { x, y, label: d.score.label, corrected: d.corrected, source: d.source };
     });
+  const tips = [];
+  for (const d of v.darts) {
+    const crop = p.dartCrops.get(d.id);
+    if (!crop || d.source === "missing") continue;
+    const c = d.tip ? boardToCanonical(p.view, d.tip) : null;
+    const inside = c && c.x - crop.left >= 0 && c.y - crop.top >= 0 && c.x - crop.left < crop.after.width && c.y - crop.top < crop.after.height;
+    tips.push({
+      before: await toPng(crop.before),
+      after: await toPng(crop.after),
+      tip: inside ? ([c!.x - crop.left, c!.y - crop.top] as [number, number]) : null,
+      label: d.score.label,
+      corrected: d.corrected,
+      source: d.source,
+    });
+  }
   await saveSample({
+    tips,
     id,
     createdAt: Date.now(),
     session,
@@ -38,4 +55,12 @@ export async function saveVisitSample(p: StationPipeline, v: Visit, frameIndex: 
     corrected: v.darts.some((d) => d.corrected),
   });
   return true;
+}
+
+async function toPng(img: RGBAImage): Promise<Blob> {
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("PNG fehlgeschlagen"))), "image/png"));
 }

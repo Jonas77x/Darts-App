@@ -32,11 +32,22 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1 });
 page.on("console", (m) => { if (m.type() === "error") console.log("console:", m.text()); });
 await page.goto("http://localhost:4173/station/");
-await page.evaluate((m) => {
-  localStorage.setItem("darts.calibration.v1", JSON.stringify({ points: m.calibration.map(([x, y]) => ({ x, y })), width: m.width, height: m.height, savedAt: 0 }));
-}, meta);
-await page.reload();
+// AUTO=1: no stored calibration, the station has to find the board itself.
+if (!process.env.AUTO) {
+  await page.evaluate((m) => {
+    localStorage.setItem("darts.calibration.v1", JSON.stringify({ points: m.calibration.map(([x, y]) => ({ x, y })), width: m.width, height: m.height, savedAt: 0 }));
+  }, meta);
+  await page.reload();
+}
 await page.getByRole("button", { name: "Kamera starten" }).click();
+if (process.env.AUTO) {
+  await page.waitForSelector("text=Scheibe gefunden", { timeout: 30000 });
+  await page.screenshot({ path: `${outDir}/auto-found.png`, fullPage: true });
+  await page.getByRole("button", { name: /Passt/ }).click();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("darts.calibration.v1")));
+  const err = Math.max(...stored.points.map((p, i) => Math.hypot(p.x - meta.calibration[i][0], p.y - meta.calibration[i][1])));
+  console.log("auto calibration max point error px:", err.toFixed(2));
+}
 await page.waitForSelector("text=Letzte Aufnahmen", { timeout: 20000 });
 await page.screenshot({ path: `${outDir}/live-start.png` });
 

@@ -13,10 +13,15 @@ import { drawBoardWires, drawMarker } from "@/lib/overlay";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveOptions, saveStats, type Options, type Stats } from "@/lib/settings";
 import { countSamples, exportZip, clearSamples } from "@/lib/trainingStore";
 import { saveVisitSample } from "@/lib/trainingCapture";
+import { loadTipModel } from "@/lib/tipModelBrowser";
+import { recordTestVideo, saveBlob, type TestRecording } from "@/lib/recorder";
+import type { RunModel } from "@/vision/tipModel";
 import Calibrator from "./Calibrator";
+import AutoSetup from "./AutoSetup";
+import { autoCalibrate, GOOD_QUALITY } from "@/vision/autocalib";
 import CorrectionDialog from "./CorrectionDialog";
 
-type Phase = "intro" | "starting" | "calibrate" | "live" | "error";
+type Phase = "intro" | "starting" | "auto" | "calibrate" | "live" | "error";
 
 /** Everything the correction dialog needs, captured when it opens. */
 type Correcting = { visitId: number; dart: TrackedDart | null; image: RGBAImage | null; view: CanonicalView; others: Point[] };
@@ -46,6 +51,7 @@ export default function Station() {
   const smallGrab = useRef<FrameGrabber | null>(null);
   const fullGrab = useRef<FrameGrabber | null>(null);
   const busy = useRef(false);
+  const tipModel = useRef<RunModel | null>(null);
   const timer = useRef<number | null>(null);
   const wake = useRef<{ release: () => void } | null>(null);
   const sessionId = useRef("");
@@ -56,17 +62,23 @@ export default function Station() {
   const [phase, setPhase] = useState<Phase>("intro");
   const [error, setError] = useState<string | null>(null);
   const [calFrame, setCalFrame] = useState<RGBAImage | null>(null);
+  const [manualStart, setManualStart] = useState<Point[] | null>(null);
   const [cal, setCal] = useState<Calibration | null>(null);
   const [current, setCurrent] = useState<VisitView | null>(null);
   const [history, setHistory] = useState<VisitView[]>([]);
   const [status, setStatus] = useState("Bereit – wirf!");
   const [notice, setNotice] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [diag, setDiag] = useState({ settles: 0, noise: 0, brightness: 0, darts: 0 });
   const [stats, setStats] = useState<Stats>({ visits: 0, visitsCorrected: 0, darts: 0, dartsCorrected: 0 });
   const [options, setOptions] = useState<Options>({ ignoreShadows: false, saveTraining: true, showDebug: false });
   const [samples, setSamples] = useState(0);
+  const [modelState, setModelState] = useState<"loading" | "ready" | "none">("loading");
   const [showPreview, setShowPreview] = useState(true);
   const [menu, setMenu] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorder = useRef<TestRecording | null>(null);
+  const lastRelocate = useRef(-1);
   const [correcting, setCorrecting] = useState<Correcting | null>(null);
 
   useEffect(() => {
@@ -76,6 +88,11 @@ export default function Station() {
     setStats(loadStats());
     setOptions(loadOptions());
     countSamples().then(setSamples).catch(() => {});
+    loadTipModel().then((m) => {
+      tipModel.current = m;
+      if (pipelineRef.current) pipelineRef.current.tipModel = m;
+      setModelState(m ? "ready" : "none");
+    });
     return () => {
       if (timer.current) window.clearInterval(timer.current);
       stopCamera(streamRef.current);
@@ -103,21 +120,41 @@ export default function Station() {
       if (stored && stored.width === video.videoWidth && stored.height === video.videoHeight) {
         const c = calibrate(stored.points, stored.width, stored.height);
         if (!validateCalibration(c)) {
-          beginLive(c);
-          return;
+          // Still the same place? Look for the board once; if it moved, set up again.
+          await new Promise((r) => setTimeout(r, 400));
+          const frame = fullGrab.current!.grab(video);
+          const found = autoCalibrate(frame);
+          const moved =
+            found && found.quality >= GOOD_QUALITY && Math.max(...found.points.map((p, i) => Math.hypot(p.x - stored.points[i].x, p.y - stored.points[i].y))) > 0.02 * stored.width;
+          if (!moved) {
+            beginLive(c);
+            return;
+          }
         }
       }
-      openCalibration();
+      openAutoSetup();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setPhase("error");
     }
   };
 
-  const openCalibration = () => {
+  const openAutoSetup = () => {
     stopLoop();
-    const video = videoRef.current!;
-    setCalFrame(fullGrab.current!.grab(video));
+    setPhase("auto");
+  };
+
+  const grabStill = useCallback(() => fullGrab.current!.grab(videoRef.current!), []);
+
+  const acceptCalibration = (pts: Point[], frame: RGBAImage) => {
+    saveCalibration({ points: pts, width: frame.width, height: frame.height });
+    beginLive(calibrate(pts, frame.width, frame.height));
+  };
+
+  const openManual = (frame: RGBAImage, pts: Point[] | null) => {
+    stopLoop();
+    setCalFrame(frame);
+    setManualStart(pts);
     setPhase("calibrate");
   };
 
@@ -139,6 +176,7 @@ export default function Station() {
     setCal(c);
     const opts = loadOptions();
     const p = new StationPipeline(c, { ignoreShadows: opts.ignoreShadows });
+    p.tipModel = tipModel.current;
     pipelineRef.current = p;
     visitFrame.current.clear();
     const video = videoRef.current!;
@@ -150,7 +188,26 @@ export default function Station() {
     timer.current = window.setInterval(tick, TICK_MS);
   };
 
-  const tick = () => {
+  /** The camera moved: find the board again by itself. True if the station restarted with the new position. */
+  const relocate = (full: RGBAImage): boolean => {
+    // at most every 10 still pictures
+    const n = pipelineRef.current?.settleCount ?? 0;
+    if (lastRelocate.current >= 0 && n - lastRelocate.current < 10) return false;
+    lastRelocate.current = n;
+    const found = autoCalibrate(full);
+    const old = pipelineRef.current?.cal;
+    if (!found || found.quality < GOOD_QUALITY || !old) return false;
+    const stored = loadCalibration();
+    const moved = !stored || Math.max(...found.points.map((q, i) => Math.hypot(q.x - stored.points[i].x, q.y - stored.points[i].y))) > 0.01 * full.width;
+    if (!moved) return false;
+    saveCalibration({ points: found.points, width: full.width, height: full.height });
+    lastRelocate.current = -1;
+    beginLive(calibrate(found.points, full.width, full.height));
+    flash("Kamera hat sich bewegt – Scheibe automatisch neu gefunden.");
+    return true;
+  };
+
+  const tick = async () => {
     const p = pipelineRef.current;
     const video = videoRef.current;
     if (!p || !video || busy.current || video.readyState < 2) return;
@@ -164,10 +221,12 @@ export default function Station() {
       const small = smallGrab.current!.grab(video, SMALL_WIDTH, h);
       const st = p.tick(small);
       setMoving(st.moving);
+      setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
       if (st.settled) {
         const full = fullGrab.current!.grab(video);
-        const { events, frame } = p.settle(full);
+        const { events, frame } = await p.settleRefined(full);
         handleEvents(events, frame.index);
+        if (events.some((e) => e.type === "camera-moved") && relocate(full)) return;
         if (debugRef.current && loadOptions().showDebug) drawDebug(debugRef.current, p);
       }
     } catch (e) {
@@ -182,6 +241,7 @@ export default function Station() {
     for (const e of events) {
       switch (e.type) {
         case "dart":
+          setDiag((d) => ({ ...d, darts: d.darts + 1 }));
           if (e.dart.source === "auto") visitFrame.current.set(e.visit.id, frameIndex);
           if (e.dart.source === "late") flash(`Verdeckter Dart nachgetragen: ${e.dart.score.label}`);
           setStatus(e.visit.darts.length >= 3 ? "Darts ziehen" : "Bereit – wirf!");
@@ -200,7 +260,7 @@ export default function Station() {
           setStatus("Bereit – wirf!");
           break;
         case "camera-moved":
-          setStatus("Kamera verschoben? Bitte neu kalibrieren.");
+          setStatus("Kamera verschoben? Im Menü „Scheibe neu suchen“ antippen.");
           break;
         case "occluded":
         case "dart-removed":
@@ -333,14 +393,29 @@ export default function Station() {
 
   const download = async () => {
     const blob = await exportZip();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `darts-trainingsdaten-${new Date().toISOString().slice(0, 10)}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    saveBlob(blob, `darts-trainingsdaten-${new Date().toISOString().slice(0, 10)}.zip`);
+  };
+
+  const toggleRecording = () => {
+    if (recorder.current) {
+      recorder.current.stop();
+      return;
+    }
+    const stream = streamRef.current;
+    if (!stream) return;
+    const r = recordTestVideo(stream, 90, (ok) => {
+      recorder.current = null;
+      setRecording(false);
+      flash(ok ? "Testvideo gespeichert (Downloads / Dateien-App)." : "Testvideo konnte nicht gespeichert werden.");
+    });
+    if (!r) {
+      flash("Dieses Gerät kann kein Video aufnehmen.");
+      return;
+    }
+    recorder.current = r;
+    setRecording(true);
+    setMenu(false);
+    flash("Testvideo läuft (max. 90 s). Jetzt normal werfen und ziehen.");
   };
 
   const pct = stats.visits ? Math.round((100 * (stats.visits - stats.visitsCorrected)) / stats.visits) : null;
@@ -373,7 +448,10 @@ export default function Station() {
       </header>
 
       {/* The video element always exists so the camera can attach to it. */}
-      <div className={`relative overflow-hidden rounded-xl bg-black ${phase === "live" && showPreview ? "" : "hidden"}`}>
+      {/* Never display:none – iOS stops delivering frames for hidden videos. */}
+      <div
+        className={`relative overflow-hidden rounded-xl bg-black ${phase === "live" && showPreview ? "" : "pointer-events-none fixed left-0 top-0 h-[2px] w-[2px] opacity-[0.01]"}`}
+      >
         <video ref={videoRef} playsInline muted className="block max-h-[45dvh] w-full object-contain" />
         <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         <div className={`absolute right-2 top-2 h-3 w-3 rounded-full ${moving ? "bg-warn" : "bg-accent"}`} title={moving ? "Bewegung" : "ruhig"} />
@@ -408,24 +486,33 @@ export default function Station() {
         </div>
       )}
 
+      {phase === "auto" && (
+        <AutoSetup grab={grabStill} onAccept={acceptCalibration} onManual={openManual} onCancel={cal ? () => beginLive(cal) : undefined} />
+      )}
+
       {phase === "calibrate" && calFrame && (
         <Calibrator
           frame={calFrame}
-          initial={loadCalibration()?.width === calFrame.width ? loadCalibration()?.points : null}
+          initial={manualStart}
           onRetake={() => setCalFrame(fullGrab.current!.grab(videoRef.current!))}
-          onCancel={cal ? () => beginLive(cal) : undefined}
-          onDone={(pts) => {
-            saveCalibration({ points: pts, width: calFrame.width, height: calFrame.height, savedAt: Date.now() });
-            beginLive(calibrate(pts, calFrame.width, calFrame.height));
-          }}
+          onCancel={() => openAutoSetup()}
+          onDone={(pts) => acceptCalibration(pts, calFrame)}
         />
       )}
 
       {phase === "live" && current && (
         <>
+          {recording && (
+            <button className="flex items-center justify-between rounded-xl bg-bad/20 px-4 py-3 text-left" onClick={toggleRecording}>
+              <span>
+                <span className="text-bad">●</span> Testvideo läuft
+              </span>
+              <span className="font-semibold">Beenden</span>
+            </button>
+          )}
           <section className="rounded-xl bg-panel p-3">
             <div className="mb-2 flex items-center justify-between">
-              <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("kalibrieren") ? "text-warn" : ""}`}>{status}</div>
+              <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
               <div className="text-3xl font-black tabular-nums">{current.total}</div>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -489,6 +576,22 @@ export default function Station() {
               <span>90 %</span>
             </div>
             <div className="mt-1 flex justify-between text-foreground/60">
+              <span>Licht / Bildrauschen</span>
+              <span className={diag.brightness < 50 ? "text-warn" : ""}>
+                {diag.brightness < 50 ? "zu dunkel" : diag.brightness > 220 ? "zu hell" : "ok"} ({diag.brightness}) / {diag.noise}
+              </span>
+            </div>
+            <div className="mt-1 flex justify-between text-foreground/60">
+              <span>Standbilder geprüft / Darts gefunden</span>
+              <span>
+                {diag.settles} / {diag.darts}
+              </span>
+            </div>
+            <div className="mt-1 flex justify-between text-foreground/60">
+              <span>KI-Modell für die Spitze</span>
+              <span>{modelState === "ready" ? "aktiv" : modelState === "loading" ? "lädt …" : "nicht vorhanden"}</span>
+            </div>
+            <div className="mt-1 flex justify-between text-foreground/60">
               <span>Gespeicherte Trainingsbilder</span>
               <span>{samples}</span>
             </div>
@@ -503,8 +606,8 @@ export default function Station() {
             <h2 className="mb-3 text-lg font-bold">Menü</h2>
             <div className="flex flex-col gap-2">
               {phase === "live" && (
-                <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => { setMenu(false); openCalibration(); }}>
-                  Neu kalibrieren
+                <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => { setMenu(false); openAutoSetup(); }}>
+                  Scheibe neu suchen
                 </button>
               )}
               {phase === "live" && (
@@ -527,6 +630,11 @@ export default function Station() {
               <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={download}>
                 Trainingsdaten herunterladen ({samples} Bilder)
               </button>
+              {phase === "live" && (
+                <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={toggleRecording}>
+                  {recording ? "Testvideo beenden und speichern" : "Testvideo aufnehmen (für Claude)"}
+                </button>
+              )}
               <button
                 className="rounded-lg bg-panel px-4 py-3 text-left"
                 onClick={() => {
