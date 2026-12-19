@@ -1,0 +1,254 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { useDoc, useColl } from "@/data/hooks";
+import type { Player, Tournament } from "@/data/types";
+import { describeSettings } from "@/game/x01";
+import { type EveningView } from "@/logic/evening";
+import { useEvening, usePlayers } from "@/logic/useEvening";
+import { groupTable, roundName, seasonPoints, type ResolvedMatch } from "@/tournament/tournament";
+import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { FORMAT } from "@/ui/labels";
+import { PageHeader, Shell } from "@/ui/Shell";
+
+export default function TurnierPage() {
+  return (
+    <Suspense>
+      <TurnierInner />
+    </Suspense>
+  );
+}
+
+function TurnierInner() {
+  const id = useSearchParams().get("id");
+  return id ? <Detail id={id} /> : <List />;
+}
+
+function List() {
+  const tournaments = useColl("tournaments");
+  const players = usePlayers();
+  const sorted = useMemo(() => [...(tournaments ?? [])].sort((a, b) => b.createdAt - a.createdAt), [tournaments]);
+  return (
+    <Shell>
+      <PageHeader title="Turniere" right={<Button kind="dark" href="/turnier/neu/" className="!min-h-[40px] !px-4 !text-[15px] uppercase">Neu</Button>} />
+      <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col pb-8">
+        {tournaments !== undefined && sorted.length === 0 && (
+          <Card className="flex flex-col gap-3 p-5">
+            <p>Noch kein Turnier. Lege das erste an, die Spiele werden dann automatisch auf eure Scheiben verteilt.</p>
+            <Button href="/turnier/neu/">Turnier erstellen</Button>
+          </Card>
+        )}
+        {sorted.length > 0 && (
+          <Card>
+            {sorted.map((t, i) => (
+              <div key={t.id}>
+                {i > 0 && <Divider />}
+                <Row href={`/turnier/?id=${t.id}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold">{t.name}</div>
+                    <div className="text-[13px] text-mut">
+                      {new Date(t.createdAt).toLocaleDateString("de-DE")} · {FORMAT[t.format]} · {t.structure.players.length} Spieler
+                    </div>
+                  </div>
+                  {t.status === "running" ? <LiveTag /> : <Winner t={t} players={players} />}
+                  <span className="text-mut">›</span>
+                </Row>
+              </div>
+            ))}
+          </Card>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+function Winner({ t, players }: { t: Tournament; players: Map<string, Player> }) {
+  const { view } = useEvening(t);
+  const w = view?.placements ? [...view.placements].find(([, p]) => p === 1)?.[0] : null;
+  return w ? <Badge player={players.get(w)} size={28} /> : null;
+}
+
+function Detail({ id }: { id: string }) {
+  const t = useDoc("tournaments", id);
+  const players = usePlayers();
+  const { view } = useEvening(t);
+  const hasGroups = t?.format !== "ko";
+  const hasKo = t?.format !== "round_robin";
+  const [tab, setTab] = useState<"groups" | "ko" | "result">("groups");
+
+  if (t === undefined) return <Shell><div className="p-6 text-mut">Lädt …</div></Shell>;
+  if (!t || !view) return <Shell><PageHeader title="Turnier" /><div className="safe-x text-mut">Nicht gefunden.</div></Shell>;
+
+  const options = [
+    ...(hasGroups ? [{ value: "groups" as const, label: t.format === "round_robin" ? "Tabelle" : "Gruppen" }] : []),
+    ...(hasKo ? [{ value: "ko" as const, label: "Turnierbaum" }] : []),
+    ...(view.placements ? [{ value: "result" as const, label: "Ergebnis" }] : []),
+  ];
+  const current = options.some((o) => o.value === tab) ? tab : options[0].value;
+
+  return (
+    <Shell>
+      <PageHeader title={t.name} sub={`${FORMAT[t.format]} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
+      <div className="safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
+        <div className="text-[14px] text-mut">{describeSettings(t.settings)}</div>
+        {options.length > 1 && <Segmented label="Ansicht" value={current} options={options} onChange={setTab} />}
+        {current === "groups" && <Groups t={t} view={view} players={players} />}
+        {current === "ko" && <Bracket t={t} view={view} players={players} />}
+        {current === "result" && <Placements view={view} players={players} />}
+        {t.status === "running" && (
+          <Button kind="plain" href="/">
+            Zur Übersicht vom Abend
+          </Button>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+function Groups({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
+  const advance = t.format === "groups_ko" ? koSize(t) / Object.keys(t.structure.groups).length : 0;
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {Object.keys(t.structure.groups).map((g) => {
+        const rows = groupTable(t.structure, view.results, g);
+        const matches = view.matches.filter((m) => m.stage === "group" && m.group === g);
+        return (
+          <div key={g} className="flex flex-col">
+            {t.format === "groups_ko" && <SectionTitle>Gruppe {g}</SectionTitle>}
+            <Card className="overflow-hidden">
+              <table className="num w-full text-[15px]">
+                <thead>
+                  <tr className="text-[12px] text-mut">
+                    <th className="py-2 pl-4 text-left font-semibold">#</th>
+                    <th className="py-2 text-left font-semibold">Spieler</th>
+                    <th className="py-2 text-right font-semibold">Sp.</th>
+                    <th className="py-2 text-right font-semibold">Legs</th>
+                    <th className="py-2 pr-4 text-right font-semibold">Pkt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={r.player} className={`border-t border-line ${advance && i === advance - 1 ? "border-b-2 border-b-link" : ""}`}>
+                      <td className="py-2 pl-4 text-mut">{i + 1}</td>
+                      <td className="py-2 font-semibold">{players.get(r.player)?.name ?? "?"}</td>
+                      <td className="py-2 text-right">{r.played}</td>
+                      <td className="py-2 text-right text-mut">
+                        {r.legsFor}:{r.legsAgainst}
+                      </td>
+                      <td className="py-2 pr-4 text-right font-bold">{r.points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+            <Card className="mt-2">
+              {matches.map((m, i) => (
+                <div key={m.id}>
+                  {i > 0 && <Divider />}
+                  <MatchLine m={m} view={view} players={players} />
+                </div>
+              ))}
+            </Card>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function koSize(t: Tournament) {
+  return 2 ** t.structure.koRounds;
+}
+
+function MatchLine({ m, view, players }: { m: ResolvedMatch; view: EveningView; players: Map<string, Player> }) {
+  const name = (id: string | null) => (id ? (players.get(id)?.name ?? "?") : "offen");
+  const live = view.games.get(m.id);
+  const isLive = live && !live.result;
+  return (
+    <Row href={live ? `/spiel/?id=${encodeURIComponent(live.id)}` : undefined} className="!min-h-[44px] !text-[15px]">
+      <span className={`flex-1 text-right ${m.result?.winner === m.playerA ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerA)}</span>
+      <span className="num w-14 text-center font-bold">{m.result ? `${m.result.legsA}:${m.result.legsB}` : isLive ? <LiveTag /> : "–"}</span>
+      <span className={`flex-1 ${m.result?.winner === m.playerB ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerB)}</span>
+    </Row>
+  );
+}
+
+/** KO bracket: one column per round (side by side when there is room, otherwise one round at a time). */
+function Bracket({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
+  const rounds = Array.from({ length: t.structure.koRounds }, (_, r) => view.matches.filter((m) => m.stage === "ko" && m.round === r).sort((a, b) => a.order - b.order));
+  const firstOpen = Math.max(0, rounds.findIndex((r) => r.some((m) => !m.result && (m.playerA || m.playerB))));
+  const [round, setRound] = useState(firstOpen);
+  return (
+    <>
+      <div className="bracket-tabs">
+        <Segmented label="Runde" value={String(round)} options={rounds.map((_, r) => ({ value: String(r), label: roundName(t.structure.koRounds - r) }))} onChange={(v) => setRound(Number(v))} />
+      </div>
+      <div className="bracket" style={{ ["--rounds" as string]: rounds.length }}>
+        {rounds.map((ms, r) => (
+          <div key={r} className={`bracket-col ${r === round ? "is-current" : ""}`}>
+            <div className="bracket-head text-[12px] font-semibold uppercase tracking-wide text-mut">{roundName(t.structure.koRounds - r)}</div>
+            <div className="bracket-list">
+              {ms.map((m) => (
+                <BracketMatch key={m.id} m={m} view={view} players={players} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningView; players: Map<string, Player> }) {
+  const live = view.games.get(m.id);
+  const isLive = !!live && !live.result;
+  const board = isLive ? live.board : null;
+  const line = (pid: string | null, legs: number | undefined, bye: boolean) => {
+    const won = m.result && m.result.winner === pid;
+    const lost = m.result && pid && m.result.winner !== pid;
+    return (
+      <div className={`flex min-h-[40px] items-center gap-2 px-3 ${lost ? "text-mut" : ""}`}>
+        {pid && <Badge player={players.get(pid)} size={22} />}
+        <span className={`flex-1 truncate text-[15px] ${won ? "font-bold" : ""}`}>{pid ? (players.get(pid)?.name ?? "?") : bye ? "Freilos" : "offen"}</span>
+        <span className={`num text-[15px] ${won ? "font-bold text-link" : ""}`}>{m.result && !m.result.walkover ? legs : ""}</span>
+      </div>
+    );
+  };
+  const body = (
+    <>
+      {isLive && <div className="px-3 pt-1.5 text-[11px] font-bold uppercase text-live">Live · Scheibe {board}</div>}
+      {line(m.playerA, m.result?.legsA, m.a.kind === "bye")}
+      <div className="mx-3 h-px bg-line" />
+      {line(m.playerB, m.result?.legsB, m.b.kind === "bye")}
+    </>
+  );
+  const cls = `block rounded-lg bg-card ${isLive ? "ring-2 ring-live" : ""}`;
+  return live ? (
+    <Link href={`/spiel/?id=${encodeURIComponent(live.id)}`} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+function Placements({ view, players }: { view: EveningView; players: Map<string, Player> }) {
+  const rows = [...(view.placements ?? [])].sort((a, b) => a[1] - b[1]);
+  return (
+    <Card>
+      {rows.map(([pid, place], i) => (
+        <div key={pid}>
+          {i > 0 && <Divider />}
+          <Row>
+            <span className="num w-6 font-bold text-mut">{place}.</span>
+            <Badge player={players.get(pid)} />
+            <span className="flex-1 font-semibold">{players.get(pid)?.name ?? "?"}</span>
+            <span className="num text-[14px] text-mut">+{seasonPoints(place)} Pkt</span>
+          </Row>
+        </div>
+      ))}
+    </Card>
+  );
+}

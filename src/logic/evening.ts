@@ -1,0 +1,137 @@
+/**
+ * Glue between the stored documents (tournament + its games) and the pure
+ * tournament / game engines: who plays where, what's next, who won.
+ */
+import { playMatch, type X01Settings } from "@/game/x01";
+import { buildStructure, placements, resolve, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
+import { fillBoards, queue, type Assignments } from "@/tournament/scheduler";
+import type { Store } from "@/data/store";
+import { gameId, newId, type Game, type Tournament } from "@/data/types";
+
+export type EveningView = {
+  matches: ResolvedMatch[];
+  results: Record<string, Result>;
+  /** Matches currently on a board: slotId -> board. */
+  onBoard: Assignments;
+  /** What each board should play now (running or next): board -> slotId. */
+  boardPlan: Map<number, string>;
+  waiting: ResolvedMatch[];
+  games: Map<string, Game>;
+  placements: Map<string, number> | null;
+};
+
+export function eveningView(t: Tournament, games: Game[]): EveningView {
+  const bySlot = new Map<string, Game>();
+  for (const g of games) if (g.tournamentId === t.id && g.slotId) bySlot.set(g.slotId, g);
+  const results: Record<string, Result> = {};
+  const onBoard: Assignments = {};
+  for (const [slot, g] of bySlot) {
+    if (g.result) results[slot] = g.result;
+    else if (g.board) onBoard[slot] = g.board;
+  }
+  const matches = resolve(t.structure, results);
+  const plan = fillBoards(matches, onBoard, t.boards);
+  const boardPlan = new Map<number, string>();
+  for (const [slot, board] of Object.entries(plan)) boardPlan.set(board, slot);
+  return {
+    matches,
+    results,
+    onBoard,
+    boardPlan,
+    waiting: queue(matches, plan),
+    games: bySlot,
+    placements: placements(t.structure, results),
+  };
+}
+
+export type NewTournament = {
+  name: string;
+  seasonId: string | null;
+  playoff?: boolean;
+  format: Format;
+  players: string[];
+  /** Keep the given order as seeding (play-offs) instead of a random draw. */
+  seeded?: boolean;
+  groups?: number;
+  advance?: number;
+  settings: X01Settings;
+  boards: number;
+  createdBy: string | null;
+};
+
+export async function createTournament(store: Store, o: NewTournament): Promise<Tournament> {
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  const order = o.seeded ? o.players : shuffle(o.players, seed);
+  const structure = buildStructure({ format: o.format, players: order, groups: o.groups, advance: o.advance });
+  const t: Tournament = {
+    id: newId(),
+    name: o.name,
+    seasonId: o.seasonId,
+    playoff: o.playoff,
+    createdAt: Date.now(),
+    createdBy: o.createdBy,
+    format: o.format,
+    settings: o.settings,
+    boards: o.boards,
+    structure,
+    status: "running",
+    updatedAt: Date.now(),
+  };
+  await store.put("tournaments", t);
+  return t;
+}
+
+/** Put a match on a board (creates its game). Safe to call twice: the id is fixed. */
+export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, board: number): Promise<Game> {
+  const id = gameId(t.id, m.id);
+  const existing = await store.get("games", id);
+  if (existing) return existing;
+  const g: Game = {
+    id,
+    tournamentId: t.id,
+    slotId: m.id,
+    board,
+    players: [m.playerA!, m.playerB!],
+    settings: t.settings,
+    starter: 0,
+    turns: [],
+    createdAt: Date.now(),
+    startedAt: null,
+    finishedAt: null,
+    result: null,
+    updatedAt: Date.now(),
+  };
+  await store.put("games", g);
+  return g;
+}
+
+export function newFreeGame(players: string[], settings: X01Settings): Game {
+  return {
+    id: newId(),
+    tournamentId: null,
+    slotId: null,
+    board: null,
+    players,
+    settings,
+    starter: 0,
+    turns: [],
+    createdAt: Date.now(),
+    startedAt: null,
+    finishedAt: null,
+    result: null,
+    updatedAt: Date.now(),
+  };
+}
+
+/** Recompute a game's result from its turns (after every dart / correction). */
+export function withResult(g: Game): Game {
+  const m = playMatch(g.settings, g.players.length, g.turns, g.starter);
+  if (m.winner === null) return { ...g, result: null, finishedAt: null, startedAt: g.startedAt ?? (g.turns.length ? Date.now() : null) };
+  const withSets = g.settings.setsToWin > 0;
+  const score = withSets ? m.sets : m.legsTotal;
+  return {
+    ...g,
+    result: { winner: g.players[m.winner], legsA: score[0], legsB: score[1] ?? 0 },
+    finishedAt: g.finishedAt ?? Date.now(),
+  };
+}
