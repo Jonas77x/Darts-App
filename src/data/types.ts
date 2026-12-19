@@ -13,6 +13,8 @@ export type Player = Doc & {
   userId?: string | null;
   /** Small square photo as data URL (optional). */
   photo?: string | null;
+  /** Flag shown next to the name, a code from FLAGS (default DE). */
+  flag?: string | null;
 };
 
 export type Season = Doc & { name: string; evenings: number; createdAt: number; closed?: boolean };

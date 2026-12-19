@@ -32,7 +32,7 @@ function List() {
   const sorted = useMemo(() => [...(tournaments ?? [])].sort((a, b) => b.createdAt - a.createdAt), [tournaments]);
   return (
     <Shell>
-      <PageHeader title="Turniere" right={<Button href="/turnier/neu/" className="!min-h-[40px] !px-4 !text-[15px]">Neu</Button>} />
+      <PageHeader title="Turniere" right={<Button kind="dark" href="/turnier/neu/" className="!min-h-[40px] !px-4 !text-[15px] uppercase">Neu</Button>} />
       <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col pb-8">
         {tournaments !== undefined && sorted.length === 0 && (
           <Card className="flex flex-col gap-3 p-5">
@@ -130,7 +130,7 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={r.player} className={`border-t border-line ${advance && i === advance - 1 ? "border-b-2 border-b-acc" : ""}`}>
+                    <tr key={r.player} className={`border-t border-line ${advance && i === advance - 1 ? "border-b-2 border-b-link" : ""}`}>
                       <td className="py-2 pl-4 text-mut">{i + 1}</td>
                       <td className="py-2 font-semibold">{players.get(r.player)?.name ?? "?"}</td>
                       <td className="py-2 text-right">{r.played}</td>
@@ -212,7 +212,7 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
       <div className={`flex min-h-[40px] items-center gap-2 px-3 ${lost ? "text-mut" : ""}`}>
         {pid && <Badge player={players.get(pid)} size={22} />}
         <span className={`flex-1 truncate text-[15px] ${won ? "font-bold" : ""}`}>{pid ? (players.get(pid)?.name ?? "?") : bye ? "Freilos" : "offen"}</span>
-        <span className={`num text-[15px] ${won ? "font-bold text-acc" : ""}`}>{m.result && !m.result.walkover ? legs : ""}</span>
+        <span className={`num text-[15px] ${won ? "font-bold text-link" : ""}`}>{m.result && !m.result.walkover ? legs : ""}</span>
       </div>
     );
   };
@@ -224,7 +224,7 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
       {line(m.playerB, m.result?.legsB, m.b.kind === "bye")}
     </>
   );
-  const cls = `block rounded-xl bg-card ${isLive ? "ring-2 ring-live" : ""}`;
+  const cls = `block rounded-lg bg-card ${isLive ? "ring-2 ring-live" : ""}`;
   return live ? (
     <Link href={`/spiel/?id=${encodeURIComponent(live.id)}`} className={cls}>
       {body}

@@ -37,8 +37,8 @@ export function PlayerPicker({ players, selected, onChange, max }: { players: Pl
         })}
       </div>
       <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), void add())}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Neuer Spieler" maxLength={20} className="min-h-[44px] min-w-0 flex-1 rounded-xl bg-card px-4 text-[16px] outline-none ring-acc focus:ring-2" />
-        <button type="submit" className="min-h-[44px] rounded-xl bg-fill px-4 text-[15px] font-semibold">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Neuer Spieler" maxLength={20} className="min-h-[44px] min-w-0 flex-1 rounded-lg bg-card px-4 text-[16px] outline-none ring-link focus:ring-2" />
+        <button type="submit" className="min-h-[44px] rounded-lg bg-fill px-4 text-[15px] font-semibold">
           Hinzufügen
         </button>
       </form>

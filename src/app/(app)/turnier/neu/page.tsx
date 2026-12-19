@@ -72,7 +72,7 @@ export default function NeuesTurnier() {
       <PageHeader title="Neues Turnier" />
       <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
         <Card className="p-3">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={40} aria-label="Name" className="min-h-[44px] w-full rounded-xl bg-fill px-4 text-[17px] outline-none ring-acc focus:ring-2" />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={40} aria-label="Name" className="min-h-[44px] w-full rounded-lg bg-fill px-4 text-[17px] outline-none ring-link focus:ring-2" />
           {season && (
             <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
               <span>
@@ -81,7 +81,7 @@ export default function NeuesTurnier() {
                   {season.name} · Abend {eveningNo} von {season.evenings}
                 </span>
               </span>
-              <input type="checkbox" checked={inSeason} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-acc)]" />
+              <input type="checkbox" checked={inSeason} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
             </label>
           )}
         </Card>

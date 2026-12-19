@@ -5,10 +5,13 @@ import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, addTotal, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
+import { matchReport } from "@/game/report";
+import { useRanks } from "@/logic/useRanks";
 import { withResult } from "@/logic/evening";
 import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
-import { Badge, Button } from "./bits";
+import { Button } from "./bits";
+import { Flag } from "./Flag";
 
 type Props = {
   game: Game;
@@ -22,7 +25,7 @@ type Props = {
 };
 
 type Edit = { turn: number; dart: number } | null;
-type Flash = { key: number; text: string; kind: "180" | "leg" | "bust" } | null;
+type Flash = { key: number; text: string; sub?: string; kind: "180" | "leg" | "set" | "bust" } | null;
 
 export default function Scoring({ game, players, title, onSave, onBack, next }: Props) {
   const [mult, setMult] = useState<Multiplier>(1);
@@ -35,6 +38,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
 
   const state = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
   const stats = useMemo(() => matchStats(state), [state]);
+  const ranks = useRanks();
   const leg = state.legs[state.legs.length - 1];
   const started = game.turns.length > 0;
 
@@ -61,12 +65,13 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
     const t = allTurns[allTurns.length - 1];
     if (!t || t.open) return;
     flashKey.current++;
+    const setWon = after.sets.some((n, i) => n > (before.sets[i] ?? 0));
     if (t.checkout && after.winner === null) {
-      setFlash({ key: flashKey.current, text: `Leg an ${name(t.player)}`, kind: "leg" });
+      setFlash({ key: flashKey.current, text: setWon ? "SET WIN" : "LEG WIN", sub: name(t.player), kind: setWon ? "set" : "leg" });
     } else if (t.scored === 180) {
-      setFlash({ key: flashKey.current, text: "180", kind: "180" });
+      setFlash({ key: flashKey.current, text: "180", sub: name(t.player), kind: "180" });
     } else if (t.bust) {
-      setFlash({ key: flashKey.current, text: "Überworfen", kind: "bust" });
+      setFlash({ key: flashKey.current, text: "BUST", sub: `${name(t.player)} hat sich überworfen`, kind: "bust" });
     }
     void lastLeg;
   };
@@ -99,72 +104,92 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
 
   const finished = state.winner !== null;
-  const two = game.players.length === 2;
+
+  const withSets = game.settings.setsToWin > 0;
+  const firstTo = withSets ? `First to ${game.settings.setsToWin} Sets` : `First to ${game.settings.legsToWin}`;
+  const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
 
   return (
-    <div className="scoring safe-x relative flex min-h-[100dvh] flex-col gap-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(env(safe-area-inset-top),10px)]">
+    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(env(safe-area-inset-top),8px)]">
       <div className="flex items-center justify-between gap-2">
-        <button onClick={onBack} className="min-h-[44px] shrink-0 whitespace-nowrap pr-3 text-[17px] text-acc">
+        <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
-        <h1 className="min-w-0 truncate text-[15px] font-semibold">{title}</h1>
-        <button onClick={() => setHistory(true)} className="min-h-[44px] shrink-0 pl-3 text-[15px] text-acc">
+        <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
           Verlauf
         </button>
       </div>
 
-      <div className="scoring-grid grid gap-3">
-        <div className="flex flex-col gap-3">
-          {/* Scoreboard */}
-          <div className={`rounded-[22px] bg-card p-3 ${two ? "grid grid-cols-[1fr_auto_1fr] items-end" : "flex flex-col gap-1"}`}>
+      <div className="scoring-grid grid gap-2.5">
+        <div className="flex flex-col gap-2.5">
+          {/* Title plate */}
+          <div className="title-plate plate grit flex items-stretch">
+            <span className="w-2 shrink-0 bg-cy" />
+            <span className="streak w-[120px]" style={{ top: -2, left: 40, background: "linear-gradient(90deg,#d63cf0,#7b4dff)" }} />
+            <span className="streak w-[90px]" style={{ bottom: 4, right: -10, background: "linear-gradient(90deg,#7b4dff,#2f7bff)", animationDelay: ".15s" }} />
+            <div className="relative min-w-0 flex-1 px-3 py-2 text-center">
+              <h1 className="chalk truncate text-[26px] font-extrabold leading-tight tracking-[.02em]">
+                {titleNames ? (
+                  <>
+                    {titleNames[0]}
+                    {titleNames[1] && (
+                      <>
+                        {" "}
+                        <span className="text-cy">v</span> {titleNames[1]}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  "Freies Spiel"
+                )}
+              </h1>
+              <div className="truncate text-[13px] font-medium text-cy">{title}</div>
+            </div>
+          </div>
+
+          {/* Scoreboard like on TV: name (rank), flag, sets, legs, remaining */}
+          <div className="plate grit num">
+            <div className={`grid items-center pb-1 pt-1.5 text-[12px] font-semibold text-plate-mut ${withSets ? "grid-cols-[14px_1fr_34px_30px_30px_76px]" : "grid-cols-[14px_1fr_34px_36px_76px]"}`}>
+              <span />
+              <span className="truncate">{firstTo} · {game.settings.start}</span>
+              <span />
+              {withSets && <span className="text-center">Sets</span>}
+              <span className="text-center">Legs</span>
+              <span />
+            </div>
             {game.players.map((pid, i) => {
               const active = i === current;
               const p = players.get(pid);
-              const st = stats[i];
-              if (two) {
-                const block = (
-                  <div key={pid} className={`flex flex-col items-center gap-0.5 ${active ? "" : "opacity-55"}`}>
-                    <Badge player={p} size={32} />
-                    <span className="max-w-full truncate text-[17px] font-semibold">{p?.name ?? "?"}</span>
-                    <span key={state.remaining[i]} className="num pop text-[clamp(44px,15vw,64px)] font-bold leading-none tracking-tight">
-                      {state.remaining[i]}
-                    </span>
-                    <span className="num text-[12px] text-mut">Ø {fmtAvg(average(st))}</span>
-                    <span className={`mt-1 h-1 w-14 rounded-full ${active ? "bg-hi" : "bg-transparent"}`} />
-                  </div>
-                );
-                if (i === 0)
-                  return [
-                    block,
-                    <div key="mid" className="flex flex-col items-center px-1 pb-6">
-                      <span className="text-[12px] text-mut">{game.settings.setsToWin > 0 ? "Sets" : "Legs"}</span>
-                      <span className="num text-[24px] font-bold">
-                        {(game.settings.setsToWin > 0 ? state.sets : state.legsTotal).join("–")}
-                      </span>
-                      {game.settings.setsToWin > 0 && <span className="num text-[12px] text-mut">Legs {state.legsInSet.join("–")}</span>}
-                    </div>,
-                  ];
-                return block;
-              }
+              const rank = ranks.get(pid);
               return (
-                <div key={pid} className={`flex items-center gap-3 rounded-xl px-2 py-1.5 ${active ? "bg-fill" : ""}`}>
-                  <Badge player={p} size={30} />
-                  <span className="flex-1 truncate text-[17px] font-semibold">{p?.name}</span>
-                  <span className="num text-[13px] text-mut">{state.legsTotal[i]} L · Ø {fmtAvg(average(st))}</span>
-                  <span key={state.remaining[i]} className="num pop w-[72px] text-right text-[34px] font-bold">
+                <div key={pid} className={`relative grid h-12 items-center border-t border-plate-line ${withSets ? "grid-cols-[14px_1fr_34px_30px_30px_76px]" : "grid-cols-[14px_1fr_34px_36px_76px]"}`}>
+                  {active ? <span className="blink ml-1 h-0 w-0 border-y-[6px] border-l-[8px] border-y-transparent border-l-hi" /> : <span />}
+                  <span className={`truncate pl-1 text-[20px] font-bold ${active ? "" : "text-[#d5d9e0]"}`}>
+                    {p?.name ?? "?"}
+                    {rank && <span className="ml-1 text-[15px] font-medium text-[#9aa0ad]">({rank})</span>}
+                  </span>
+                  <Flag code={p?.flag} />
+                  {withSets && <span className="text-center text-[19px] font-medium">{state.sets[i]}</span>}
+                  <span className="text-center text-[19px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
+                  <span key={state.remaining[i]} className="pop pr-3.5 text-right text-[30px] font-bold tracking-tight text-cy">
                     {state.remaining[i]}
                   </span>
+                  {active && <span className="absolute inset-y-0 right-0 w-1 bg-cy" />}
                 </div>
               );
             })}
+            <div className="flex justify-between gap-3 border-t border-plate-line bg-white/5 px-3.5 py-1.5 text-[12px] font-semibold text-plate-mut">
+              <span className="truncate">{describeSettings(game.settings)}</span>
+              <span className="shrink-0">{stats.map((st) => `Ø ${fmtAvg(average(st))}`).join(" · ")}</span>
+            </div>
           </div>
 
           {!started && game.players.length > 1 && (
-            <div className="rounded-2xl bg-card p-3">
-              <div className="pb-2 text-[13px] text-mut">Wer beginnt? (z. B. nach Ausbullen)</div>
+            <div className="rounded-[10px] bg-card p-3">
+              <div className="pb-2 text-[13px] font-semibold text-mut">Wer beginnt? (z. B. nach Ausbullen)</div>
               <div className="flex flex-wrap gap-2">
                 {game.players.map((pid, i) => (
-                  <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-full px-4 text-[15px] font-semibold ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
+                  <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-md px-4 text-[15px] font-bold ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
                     {players.get(pid)?.name}
                   </button>
                 ))}
@@ -174,42 +199,52 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
 
           {!finished && (
             <>
-              <div className="flex min-h-[24px] items-center justify-between px-1 text-[15px]">
-                <span className="text-mut">
-                  {current !== null && !state.opened[current] ? "Double zum Start nötig" : checkout ? "Checkout" : lastClosed ? `Letzte Aufnahme: ${lastClosed.bust ? "überworfen" : lastClosed.scored}` : describeSettings(game.settings)}
-                </span>
-                {checkout && <span key={checkout.map((d) => d.label).join()} className="num slide font-bold text-hi">{checkout.map((d) => d.label).join(" · ")}</span>}
-              </div>
-              <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-2">
+              {current !== null && !state.opened[current] ? (
+                <div className="px-1 text-[13px] font-bold uppercase tracking-wide text-mut">Double zum Start nötig</div>
+              ) : checkout ? (
+                <div className="flex flex-col gap-1">
+                  <span className="px-1 text-[12px] font-bold tracking-wide text-mut">CHECKOUT</span>
+                  <div key={checkout.map((d) => d.label).join()} className="flex gap-1.5">
+                    {checkout.map((d, k) => (
+                      <span key={k} className="num up flex-1 rounded bg-[rgba(96,102,116,0.9)] py-2 text-center text-[24px] font-bold text-white" style={{ animationDelay: `${k * 0.06}s` }}>
+                        {d.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="px-1 text-[13px] font-semibold text-mut">{lastClosed ? `Letzte Aufnahme: ${lastClosed.bust ? "überworfen" : lastClosed.scored}` : describeSettings(game.settings)}</div>
+              )}
+              <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-1.5">
                 {[0, 1, 2].map((k) => {
                   const d = state.currentDarts[k];
                   const isEdit = edit && edit.turn === currentTurnIndex && edit.dart === k;
                   if (!d)
                     return (
-                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-xl border-[1.5px] border-dashed text-[14px] text-mut ${k === state.currentDarts.length ? "border-hi" : "border-line"}`}>
+                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}>
                         Dart {k + 1}
                       </div>
                     );
                   return (
-                    <button key={k} onClick={() => setEdit(isEdit ? null : { turn: currentTurnIndex, dart: k })} className={`num up min-h-[52px] rounded-xl text-[21px] font-bold ${isEdit ? "bg-hi text-white" : "bg-card"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
+                    <button key={k} onClick={() => setEdit(isEdit ? null : { turn: currentTurnIndex, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold shadow-[0_1px_0_rgba(0,0,0,0.12)] ${isEdit ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
                       {d.label}
                     </button>
                   );
                 })}
-                <span className="num text-center text-[24px] font-bold">{state.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
+                <span className="num text-center text-[24px] font-extrabold">{state.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
               </div>
-              {edit && <div className="px-1 text-[13px] font-semibold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
+              {edit && <div className="px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
             </>
           )}
         </div>
 
         {!finished ? (
           <div className="mt-auto flex flex-col gap-1.5">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-fill p-1 text-[14px] font-semibold">
-              <button onClick={() => setMode("darts")} className={`min-h-[34px] rounded-[9px] ${mode === "darts" ? "bg-card" : "text-mut"}`}>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 text-[13px] font-bold uppercase tracking-wide">
+              <button onClick={() => setMode("darts")} className={`min-h-[32px] rounded-md ${mode === "darts" ? "bg-card" : "text-mut"}`}>
                 Einzelne Darts
               </button>
-              <button onClick={() => setMode("total")} className={`min-h-[34px] rounded-[9px] ${mode === "total" ? "bg-card" : "text-mut"}`}>
+              <button onClick={() => setMode("total")} className={`min-h-[32px] rounded-md ${mode === "total" ? "bg-card" : "text-mut"}`}>
                 Summe
               </button>
             </div>
@@ -221,9 +256,12 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
       </div>
 
       {flash && (
-        <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center" onAnimationEnd={() => setFlash(null)}>
-          <div className={`burst rounded-3xl px-8 py-5 text-center font-black shadow-2xl ${flash.kind === "180" ? "bg-hi text-[72px] text-white" : flash.kind === "bust" ? "bg-live text-[32px] text-white" : "bg-acc text-[32px] text-acc-ink"}`}>
-            {flash.text}
+        <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-6" onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>
+          <div className={`burst plate grit w-full max-w-[380px] px-4 py-6 text-center shadow-2xl ${flash.kind === "bust" ? "!bg-[#3a1416]" : ""}`}>
+            <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+            <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)" }} />
+            {flash.sub && <div className="relative text-[18px] font-semibold text-cy">{flash.sub}</div>}
+            <div className={`chalk chalkw relative inline-block font-extrabold leading-none tracking-[.04em] ${flash.kind === "180" ? "text-[88px]" : "text-[56px]"}`}>{flash.text}</div>
           </div>
         </div>
       )}
@@ -234,17 +272,17 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
 }
 
 function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; setMult: (m: Multiplier) => void; onDart: (seg: number, m: Multiplier) => void; onUndo: () => void }) {
-  const key = "kp num rounded-[10px] bg-key text-[19px] font-semibold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
+  const key = "kp num rounded-lg bg-key text-[19px] font-bold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
   return (
     <>
       <div className="grid grid-cols-3 gap-1.5">
-        <button onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} ${mult === 2 ? "!bg-ink text-app" : ""}`}>
+        <button onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
           Double
         </button>
-        <button onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} ${mult === 3 ? "!bg-hi text-white" : ""}`}>
+        <button onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
           Triple
         </button>
-        <button onClick={onUndo} className={key}>
+        <button onClick={onUndo} className={`${key} !text-[17px] uppercase`}>
           Zurück
         </button>
       </div>
@@ -256,13 +294,13 @@ function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; setMult: 
         ))}
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        <button onClick={() => onDart(0, 0)} className={`${key} !bg-fill`}>
-          Daneben
+        <button onClick={() => onDart(0, 0)} className={key} aria-label="0, daneben">
+          0
         </button>
         <button onClick={() => onDart(25, mult === 2 ? 2 : 1)} className={key}>
           25
         </button>
-        <button onClick={() => onDart(25, 2)} className={key}>
+        <button onClick={() => onDart(25, 2)} className={`${key} uppercase`}>
           Bull
         </button>
       </div>
@@ -271,11 +309,11 @@ function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; setMult: 
 }
 
 function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setValue: (v: string) => void; onSubmit: () => void; onUndo: () => void }) {
-  const key = "kp kp-l num rounded-[10px] bg-key text-[22px] font-semibold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
+  const key = "kp kp-l num rounded-lg bg-key text-[22px] font-bold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
   const press = (d: string) => setValue((value + d).replace(/^0+(?=\d)/, "").slice(0, 3));
   return (
     <>
-      <div className="num flex min-h-[52px] items-center justify-center rounded-xl bg-card text-[32px] font-bold">{value || <span className="text-mut">0</span>}</div>
+      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] font-extrabold">{value || <span className="text-mut">0</span>}</div>
       <div className="grid grid-cols-3 gap-1.5">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <button key={d} onClick={() => press(d)} className={key}>
@@ -299,18 +337,32 @@ function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setVal
 function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
+  const report = matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats });
   return (
-    <div className="up mt-2 flex flex-col gap-3">
-      <div className="rounded-[22px] bg-card p-5 text-center">
-        <div className="text-[15px] text-mut">Gewonnen</div>
-        <div className="text-[30px] font-bold">{name(w)}</div>
-        <div className="num text-[44px] font-black">{score.join(" : ")}</div>
+    <div className="mt-1 flex flex-col gap-2.5">
+      <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
+        <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+        <span className="streak w-[80px]" style={{ top: 16, right: 18, height: 12, background: "#d63cf0", opacity: 0.8, animationDelay: ".1s" }} />
+        <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".2s" }} />
+        <span className="streak w-[70px]" style={{ bottom: 30, left: 20, height: 10, background: "#2f7bff", opacity: 0.7, animationDelay: ".25s" }} />
+        <div className="relative text-[18px] font-semibold text-cy">{name(w)}</div>
+        <div className="zoom relative">
+          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
+        </div>
+        <div className="num chalk relative mt-2 text-[30px] font-extrabold">
+          {score.map((n, i) => (
+            <span key={i}>
+              {i > 0 && <span className="text-cy"> : </span>}
+              {n}
+            </span>
+          ))}
+        </div>
       </div>
-      <div className="overflow-hidden rounded-2xl bg-card">
-        <table className="num w-full text-[15px]">
+      <div className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
+        <table className="num w-full text-[14px]">
           <thead>
             <tr className="text-[12px] text-mut">
-              <th className="px-3 py-2 text-left font-semibold" />
+              <th className="px-3 py-2 text-left font-semibold">Statistik</th>
               {game.players.map((_, i) => (
                 <th key={i} className="px-3 py-2 text-right font-semibold">
                   {name(i)}
@@ -329,7 +381,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
               <tr key={label as string} className="border-t border-line">
                 <td className="px-3 py-2 text-mut">{label as string}</td>
                 {game.players.map((_, i) => (
-                  <td key={i} className="px-3 py-2 text-right font-semibold">
+                  <td key={i} className={`px-3 py-2 text-right ${i === w ? "font-extrabold" : "font-semibold"}`}>
                     {(f as (i: number) => string)(i)}
                   </td>
                 ))}
@@ -338,11 +390,24 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
           </tbody>
         </table>
       </div>
-      {next && <Button onClick={next.onClick}>{next.label}</Button>}
+      {game.players.length > 1 && (
+        <div className="up plate grit flex" style={{ animationDelay: ".7s" }}>
+          <span className="w-1.5 shrink-0 bg-cy" />
+          <div className="relative px-3.5 pb-3 pt-2.5">
+            <div className="text-[11px] font-extrabold tracking-[.08em] text-cy">SPIELBERICHT</div>
+            <p className="mt-1.5 text-[14px] font-medium leading-snug">{report}</p>
+          </div>
+        </div>
+      )}
+      {next && (
+        <Button onClick={next.onClick} className="uppercase tracking-wide">
+          {next.label}
+        </Button>
+      )}
       <Button kind="plain" onClick={onBack}>
-        Fertig
+        Zur Übersicht
       </Button>
-      <button onClick={onUndo} className="min-h-[44px] text-[15px] text-mut">
+      <button onClick={onUndo} className="min-h-[44px] text-[15px] font-semibold text-mut">
         Letzten Dart zurücknehmen
       </button>
     </div>
@@ -354,7 +419,7 @@ function History({ game, state, name, onClose, onPick }: { game: Game; state: Ma
     <div className="fixed inset-0 z-30 flex flex-col bg-app" role="dialog" aria-label="Verlauf">
       <div className="safe-top safe-x flex items-center justify-between pb-2">
         <h2 className="text-[22px] font-bold">Verlauf</h2>
-        <button onClick={onClose} className="min-h-[44px] text-[17px] font-semibold text-acc">
+        <button onClick={onClose} className="min-h-[44px] text-[17px] font-semibold text-link">
           Fertig
         </button>
       </div>
@@ -366,7 +431,7 @@ function History({ game, state, name, onClose, onPick }: { game: Game; state: Ma
               {game.settings.setsToWin > 0 ? `Set ${leg.set + 1} · ` : ""}Leg {leg.leg + 1}
               {leg.winner !== null ? ` · ${name(leg.winner)}` : ""}
             </div>
-            <div className="overflow-hidden rounded-2xl bg-card">
+            <div className="overflow-hidden rounded-[10px] bg-card">
               {[...leg.turns].reverse().map((t) => (
                 <div key={t.index} className="flex items-center gap-2 border-t border-line px-3 py-2 first:border-t-0">
                   <span className="w-20 truncate text-[14px] text-mut">{name(t.player)}</span>

@@ -4,47 +4,63 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { playMatch } from "@/game/x01";
 import type { Game, Player } from "@/data/types";
-import { Badge, LiveTag } from "./bits";
 
-/** Compact live score of a game: "Jonas 141 : 60 Max", legs below. */
-export function LiveGame({ game, players, title, href }: { game: Game; players: Map<string, Player>; title: string; href?: string }) {
-  const st = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
-  const [a, b] = game.players;
-  const pa = players.get(a);
-  const pb = players.get(b);
-  const sets = game.settings.setsToWin > 0;
-  const body = (
-    <div className="rounded-[20px] bg-card px-4 py-3">
-      <div className="mb-2 flex items-center justify-between text-[13px] text-mut">
-        <span>{title}</span>
-        {game.result ? <span className="font-semibold text-acc">Fertig</span> : <LiveTag />}
-      </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Badge player={pa} size={28} />
-          <span className={`truncate text-[17px] ${st.current === 0 ? "font-bold" : "text-mut"}`}>{pa?.name}</span>
-        </div>
-        <span className="num text-[28px] font-bold">
-          <span key={st.remaining[0]} className={`pop inline-block ${st.current === 0 ? "" : "text-mut"}`}>{st.remaining[0]}</span>
-          <span className="font-normal text-mut"> : </span>
-          <span key={`b${st.remaining[1]}`} className={`pop inline-block ${st.current === 1 ? "" : "text-mut"}`}>{st.remaining[1]}</span>
+/** One row of the results board: "JONAS [2 | 1] MAX", live rows in yellow. */
+export function BoardRow({ a, b, score, live, href, sub, dimA, dimB }: { a: string; b: string; score: [number, number] | null; live?: boolean; href?: string; sub?: React.ReactNode; dimA?: boolean; dimB?: boolean }) {
+  const row = (
+    <>
+      <div className={`grid min-h-[42px] grid-cols-[1fr_64px_1fr] items-center text-[14px] font-extrabold uppercase ${live ? "bg-acc text-acc-ink" : "border-t border-line"}`}>
+        <span className={`truncate pr-2 text-right ${dimA ? "text-mut" : ""}`}>{a}</span>
+        {score ? (
+          <span className={`num mx-1 flex justify-center rounded-sm py-0.5 text-[19px] ${live ? "bg-[#111] text-acc" : ""}`}>
+            <span key={score[0]} className="pop inline-block w-5 text-center">{score[0]}</span>
+            <span className="w-2 text-center opacity-50">|</span>
+            <span key={`b${score[1]}`} className="pop inline-block w-5 text-center">{score[1]}</span>
+          </span>
+        ) : (
+          <span className="text-center text-[13px] text-mut">v</span>
+        )}
+        <span className={`flex min-w-0 items-center gap-1 pl-2 ${dimB ? "text-mut" : ""}`}>
+          <span className="truncate">{b}</span>
+          {live && <span className="pulse text-[10px] text-live">●</span>}
         </span>
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          <span className={`truncate text-[17px] ${st.current === 1 ? "font-bold" : "text-mut"}`}>{pb?.name}</span>
-          <Badge player={pb} size={28} />
-        </div>
       </div>
-      <div className="num mt-1 text-center text-[13px] text-mut">
-        {sets ? `Sets ${st.sets.join("–")} · Legs ${st.legsInSet.join("–")}` : `Legs ${st.legsTotal.join("–")}`}
-        {st.current !== null && ` · ${players.get(game.players[st.current])?.name} wirft`}
-      </div>
-    </div>
+      {sub && <div className="flex justify-between px-3 pb-1 pt-1 text-[11px] font-semibold text-mut">{sub}</div>}
+    </>
   );
   return href ? (
     <Link href={href} className="block">
-      {body}
+      {row}
     </Link>
   ) : (
-    body
+    <div>{row}</div>
+  );
+}
+
+/** A running game as a yellow board row with the remaining points below. */
+export function LiveGame({ game, players, board, href }: { game: Game; players: Map<string, Player>; board: number | null; href?: string }) {
+  const st = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
+  const [a, b] = game.players;
+  const sets = game.settings.setsToWin > 0;
+  const score = (sets ? st.sets : st.legsTotal) as number[];
+  return (
+    <BoardRow
+      live={!game.result}
+      a={players.get(a)?.name ?? "?"}
+      b={players.get(b)?.name ?? "?"}
+      score={[score[0] ?? 0, score[1] ?? 0]}
+      href={href}
+      sub={
+        <>
+          <span>
+            {board ? `Scheibe ${board} · ` : ""}Rest {st.remaining[0]}
+            {st.current === 0 ? " · wirft" : ""}
+          </span>
+          <span>
+            {st.current === 1 ? "wirft · " : ""}Rest {st.remaining[1]}
+          </span>
+        </>
+      }
+    />
   );
 }

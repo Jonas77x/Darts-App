@@ -27,7 +27,7 @@ export function Card({ children, className = "" }: { children: React.ReactNode; 
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between px-1 pb-1.5 pt-4 text-[13px] font-semibold uppercase tracking-wide text-mut">
+    <div className="flex items-center justify-between px-1 pb-1.5 pt-4 text-[12px] font-bold uppercase tracking-[.08em] text-mut">
       <span>{children}</span>
       {right}
     </div>
@@ -36,17 +36,17 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
 
 export function LiveTag() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-live px-2 py-0.5 text-[11px] font-bold text-white">
+    <span className="inline-flex items-center gap-1 rounded-sm bg-live px-1.5 py-0.5 text-[11px] font-extrabold text-white">
       <span className="pulse">●</span> LIVE
     </span>
   );
 }
 
-type BtnProps = { children: React.ReactNode; onClick?: () => void; href?: string; kind?: "primary" | "plain" | "danger"; disabled?: boolean; className?: string; type?: "button" | "submit" };
+type BtnProps = { children: React.ReactNode; onClick?: () => void; href?: string; kind?: "primary" | "plain" | "danger" | "dark"; disabled?: boolean; className?: string; type?: "button" | "submit" };
 
 export function Button({ children, onClick, href, kind = "primary", disabled, className = "", type = "button" }: BtnProps) {
-  const cls = `inline-flex min-h-[48px] items-center justify-center rounded-xl px-5 text-[17px] font-semibold transition active:scale-[0.98] disabled:opacity-40 ${
-    kind === "primary" ? "bg-acc text-acc-ink" : kind === "danger" ? "bg-fill text-live" : "bg-fill text-ink"
+  const cls = `inline-flex min-h-[48px] items-center justify-center rounded-lg px-5 text-[17px] font-bold transition active:scale-[0.98] disabled:opacity-40 ${
+    kind === "primary" ? "bg-acc text-acc-ink" : kind === "dark" ? "bg-[#111] text-acc" : kind === "danger" ? "bg-fill text-live" : "bg-fill text-ink"
   } ${className}`;
   if (href) return <Link href={href} className={cls}>{children}</Link>;
   return (
@@ -58,14 +58,14 @@ export function Button({ children, onClick, href, kind = "primary", disabled, cl
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-xl bg-fill p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-lg bg-fill p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
         <button
           key={o.value}
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`min-h-[38px] rounded-[9px] px-2 text-[14px] font-semibold ${o.value === value ? "bg-card text-ink shadow-sm" : "text-mut"}`}
+          className={`min-h-[38px] rounded-md px-2 text-[14px] font-bold ${o.value === value ? "bg-card text-ink shadow-sm" : "text-mut"}`}
         >
           {o.label}
         </button>

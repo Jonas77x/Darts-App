@@ -8,6 +8,7 @@ import { disablePush, enablePush, isStandalone, pushState, type PushState } from
 import { usePlayers } from "@/logic/useEvening";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { PLAYER_COLORS } from "@/ui/colors";
+import { Flag, FLAGS } from "@/ui/Flag";
 import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -39,7 +40,7 @@ export default function Profil() {
         </Card>
         {!online && list && list.length > 0 && (
           <div className="pt-2">
-            <select value={meId ?? ""} onChange={(e) => setMeId(e.target.value || null)} aria-label="Ich bin" className="min-h-[44px] w-full rounded-xl bg-card px-3 text-[16px]">
+            <select value={meId ?? ""} onChange={(e) => setMeId(e.target.value || null)} aria-label="Ich bin" className="min-h-[44px] w-full rounded-lg bg-card px-3 text-[16px]">
               <option value="">Ich bin …</option>
               {[...list].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -208,7 +209,7 @@ function Invites() {
                 {c.used_by ? (
                   <span className="text-[13px] text-mut">eingelöst</span>
                 ) : (
-                  <button className="min-h-[40px] px-2 text-[15px] font-semibold text-acc" onClick={() => void share(c.code)}>
+                  <button className="min-h-[40px] px-2 text-[15px] font-semibold text-link" onClick={() => void share(c.code)}>
                     {copied === c.code ? "Kopiert" : "Teilen"}
                   </button>
                 )}
@@ -241,7 +242,7 @@ function PlayerList({ players }: { players: Player[] }) {
                 setEdit(null);
               }}
             >
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} aria-label="Name" className="min-h-[44px] rounded-xl bg-fill px-4 text-[16px] outline-none ring-acc focus:ring-2" autoFocus />
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} aria-label="Name" className="min-h-[44px] rounded-lg bg-fill px-4 text-[16px] outline-none ring-link focus:ring-2" autoFocus />
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Farbe">
                 {PLAYER_COLORS.map((c) => (
                   <button
@@ -256,6 +257,18 @@ function PlayerList({ players }: { players: Player[] }) {
                   />
                 ))}
               </div>
+              <label className="flex items-center gap-3 text-[15px]">
+                <span className="rounded bg-plate px-1.5 py-1">
+                  <Flag code={p.flag} />
+                </span>
+                <select value={p.flag ?? "DE"} onChange={(e) => void store.put("players", { ...p, flag: e.target.value, updatedAt: Date.now() })} aria-label="Flagge" className="min-h-[44px] flex-1 rounded-lg bg-fill px-3 text-[16px]">
+                  {Object.entries(FLAGS).map(([code, f]) => (
+                    <option key={code} value={code}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <Button type="submit">Fertig</Button>
             </form>
           ) : (
@@ -267,8 +280,11 @@ function PlayerList({ players }: { players: Player[] }) {
             >
               <Badge player={p} />
               <span className="flex-1">{p.name}</span>
+              <span className="rounded bg-plate px-1 py-0.5">
+                <Flag code={p.flag} showCode={false} />
+              </span>
               {!p.userId && <span className="text-[13px] text-mut">Gast</span>}
-              <span className="text-[14px] text-acc">Ändern</span>
+              <span className="text-[14px] text-link">Ändern</span>
             </Row>
           )}
         </div>

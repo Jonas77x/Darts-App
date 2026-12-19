@@ -27,7 +27,7 @@ function useTheme(): "light" | "dark" {
       const p = loadThemePref();
       const t = p === "auto" ? (mq.matches ? "dark" : "light") : p;
       setTheme(t);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#000000" : "#f2f2f7");
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#0c0e12" : "#e9ebef");
     };
     apply();
     mq.addEventListener("change", apply);
@@ -67,7 +67,7 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
         {TABS.map((t) => {
           const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
           return (
-            <Link key={t.href} href={t.href} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-acc" : "text-mut"}`}>
+            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}>
               <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                 {t.icon}
               </svg>
@@ -80,15 +80,20 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
   );
 }
 
-/** Large page title like iOS. */
+/** Page title as a yellow broadcast bar (like a TV results board). */
 export function PageHeader({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <header className="safe-top safe-x flex items-end justify-between gap-3 pb-3">
-      <div className="min-w-0">
-        {sub && <div className="text-[13px] font-semibold uppercase tracking-wide text-mut">{sub}</div>}
-        <h1 className="text-[32px] font-bold leading-tight tracking-tight">{title}</h1>
+    <header className="safe-top pb-3">
+      <div className="slide flex items-stretch bg-acc text-acc-ink">
+        <span aria-hidden="true" className="w-[max(env(safe-area-inset-left),16px)] shrink-0 bg-[#111] [clip-path:polygon(0_0,100%_0,60%_100%,0_100%)] sm:w-10" />
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-3 pr-[max(env(safe-area-inset-right),16px)]">
+          <div className="min-w-0">
+            {sub && <div className="truncate text-[11px] font-bold uppercase tracking-wide">{sub}</div>}
+            <h1 className="chalk truncate text-[26px] font-black uppercase leading-tight tracking-[.01em]">{title}</h1>
+          </div>
+          {right}
+        </div>
       </div>
-      {right}
     </header>
   );
 }

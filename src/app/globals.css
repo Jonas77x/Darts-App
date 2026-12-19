@@ -31,46 +31,51 @@ button {
   touch-action: manipulation;
 }
 
-/* ---------- App (everything except the camera station) ---------- */
+/* ---------- App (everything except the camera station) ----------
+   Look: TV darts broadcast. Graphite plates with a cyan edge and paint streaks,
+   yellow result boards, chalky headline lettering (Red Hat Display). */
 .app {
-  --a-bg: #f2f2f7;
+  --a-bg: #e9ebef;
   --a-card: #ffffff;
-  --a-ink: #0b0b0f;
-  --a-mut: #5f6068;
-  --a-line: #e2e2e8;
-  --a-fill: #e9e9ee;
-  --a-acc: #1f7a3f;
-  --a-acc-ink: #ffffff;
+  --a-ink: #12151b;
+  --a-mut: #565b68;
+  --a-line: #e1e4ea;
+  --a-fill: #dde0e6;
+  --a-acc: #ffe100;
+  --a-acc-ink: #111111;
+  --a-link: #0b7285;
   --a-live: #d62828;
-  --a-hi: #e8590c;
+  --a-hi: #d63cf0;
+  --a-cy: #62d8e8;
+  --a-plate: #1c1f26;
+  --a-plate-line: #2c3039;
+  --a-plate-mut: #c9ced8;
   --a-key: #ffffff;
-  --a-bar: rgba(250, 250, 252, 0.92);
-  --a-radius: 16px;
+  --a-bar: rgba(255, 255, 255, 0.94);
+  --a-radius: 10px;
   background: var(--a-bg);
   color: var(--a-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-rhd), "Red Hat Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: light;
 }
 .app[data-theme="dark"] {
-  --a-bg: #000000;
-  --a-card: #1c1c1e;
+  --a-bg: #0c0e12;
+  --a-card: #1a1d23;
   --a-ink: #ffffff;
-  --a-mut: #a1a1aa;
-  --a-line: #2c2c2e;
-  --a-fill: #2c2c2e;
-  --a-acc: #30d158;
-  --a-acc-ink: #04140a;
-  --a-live: #ff453a;
-  --a-hi: #ff8a3d;
-  --a-key: #2a2a2d;
-  --a-bar: rgba(22, 22, 24, 0.92);
+  --a-mut: #9aa0ad;
+  --a-line: #262a31;
+  --a-fill: #262a32;
+  --a-link: #62d8e8;
+  --a-live: #ff4d4d;
+  --a-key: #22262e;
+  --a-bar: rgba(0, 0, 0, 0.92);
   color-scheme: dark;
 }
 body:has(.app) {
   background: var(--a-bg);
 }
 body:has(.app[data-theme="dark"]) {
-  background: #000;
+  background: #0c0e12;
 }
 
 @theme inline {
@@ -82,10 +87,29 @@ body:has(.app[data-theme="dark"]) {
   --color-fill: var(--a-fill);
   --color-acc: var(--a-acc);
   --color-acc-ink: var(--a-acc-ink);
+  --color-link: var(--a-link);
   --color-live: var(--a-live);
   --color-hi: var(--a-hi);
+  --color-cy: var(--a-cy);
+  --color-plate: var(--a-plate);
+  --color-plate-line: var(--a-plate-line);
+  --color-plate-mut: var(--a-plate-mut);
   --color-key: var(--a-key);
 }
+
+/* Chalky lettering (like the WINNER / SET WIN plates) and scratched plate texture. */
+.app .chalk{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.025%200.8%22%20numOctaves%3D%223%22%20seed%3D%224%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20-14%2010.6%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-18%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.025%200.8%22%20numOctaves%3D%223%22%20seed%3D%224%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20-14%2010.6%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-18%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");-webkit-mask-size:600px;mask-size:600px}
+.app .chalkw{background:linear-gradient(#fff 45%,#c3c7ce);-webkit-background-clip:text;background-clip:text;color:transparent}
+.app .grit{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.012%200.5%22%20numOctaves%3D%223%22%20seed%3D%229%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200.9%20-0.5%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-22%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");background-size:600px}
+.app .plate{position:relative;overflow:hidden;background-color:var(--a-plate);color:#fff;border-radius:var(--a-radius)}
+.app .streak{position:absolute;height:14px;border-radius:7px;opacity:.9;transform:rotate(-14deg);pointer-events:none}
+@keyframes a-streak{from{transform:translateX(-60px) rotate(-14deg);opacity:0}}
+.app .streak{animation:a-streak .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes a-blink{50%{opacity:.2}}
+.app .blink{animation:a-blink 1s steps(2) infinite}
+@keyframes a-zoom{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}
+.app .zoom{animation:a-zoom .7s .1s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion: reduce){.app .streak,.app .blink,.app .zoom{animation:none}}
 
 .app .num {
   font-variant-numeric: tabular-nums;
@@ -135,7 +159,16 @@ body:has(.app[data-theme="dark"]) {
   }
 }
 
+.app .shell-nav a { position: relative; color: var(--a-mut); }
+.app .shell-nav a.on { color: var(--a-ink); }
+.app[data-theme="dark"] .shell-nav a.on { color: var(--a-acc); }
+.app .shell-nav a.on::before { content: ""; position: absolute; top: -6px; left: 50%; width: 30px; height: 4px; margin-left: -15px; border-radius: 0 0 3px 3px; background: var(--a-acc); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .shell-nav a.on::before { top: 50%; left: auto; right: 0; width: 4px; height: 30px; margin: -15px 0 0; border-radius: 3px 0 0 3px; }
+}
+
 /* Scoring: stacked in portrait, score left / keypad right in landscape. */
+@media (orientation: landscape) and (max-height: 560px) { .app .title-plate { display: none; } }
 .app .scoring-grid { flex: 1; grid-template-rows: auto 1fr; }
 @media (orientation: landscape) and (max-height: 560px) {
   .app .scoring-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: none; align-items: start; }

@@ -53,7 +53,7 @@ export default function Rangliste() {
         ) : (
           <>
             {sortedSeasons.length > 1 && (
-              <select value={season.id} onChange={(e) => setPicked(e.target.value)} aria-label="Saison" className="min-h-[44px] rounded-xl bg-card px-3 text-[16px]">
+              <select value={season.id} onChange={(e) => setPicked(e.target.value)} aria-label="Saison" className="min-h-[44px] rounded-lg bg-card px-3 text-[16px]">
                 {sortedSeasons.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -162,8 +162,8 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
               {data.table.map((r, i) => {
                 const diff = r.legsFor - r.legsAgainst;
                 return (
-                  <tr key={r.player} className={`border-t border-line ${i === 3 ? "border-b-2 border-b-acc border-dashed" : ""}`}>
-                    <td className={`py-2.5 pl-4 font-bold ${i < 4 ? "text-acc" : "text-mut"}`}>{i + 1}</td>
+                  <tr key={r.player} className={`border-t border-line ${i === 3 ? "border-b-2 border-b-link border-dashed" : ""}`}>
+                    <td className={`py-2.5 pl-4 font-bold ${i < 4 ? "text-link" : "text-mut"}`}>{i + 1}</td>
                     <td className="py-2.5">
                       <span className="flex items-center gap-2 font-semibold">
                         <Badge player={players.get(r.player)} size={24} />

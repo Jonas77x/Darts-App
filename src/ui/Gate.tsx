@@ -41,7 +41,7 @@ function Login() {
     }
   };
 
-  const input = "min-h-[48px] w-full rounded-xl bg-card px-4 text-[17px] outline-none ring-acc focus:ring-2";
+  const input = "min-h-[48px] w-full rounded-lg bg-card px-4 text-[17px] outline-none ring-link focus:ring-2";
 
   return (
     <main className="safe-x safe-top mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col justify-center gap-4 pb-10">
@@ -93,14 +93,14 @@ function Login() {
           <Button type="submit" disabled={busy}>
             {mode === "in" ? "Anmelden" : "Konto erstellen"}
           </Button>
-          <button type="button" onClick={() => setMode(mode === "in" ? "up" : "in")} className="min-h-[44px] text-[15px] text-acc">
+          <button type="button" onClick={() => setMode(mode === "in" ? "up" : "in")} className="min-h-[44px] text-[15px] text-link">
             {mode === "in" ? "Neu hier? Mit Einladung registrieren" : "Schon ein Konto? Anmelden"}
           </button>
           {mode === "up" && <p className="text-[13px] text-mut">Ohne Einladungscode kommst du nach der Registrierung nicht weiter. Den Code bekommst du von jemandem aus der Runde.</p>}
         </form>
       )}
-      {info && <p className="rounded-xl bg-card p-3 text-[15px]">{info}</p>}
-      {error && <p className="rounded-xl bg-card p-3 text-[15px] text-live">{error}</p>}
+      {info && <p className="rounded-lg bg-card p-3 text-[15px]">{info}</p>}
+      {error && <p className="rounded-lg bg-card p-3 text-[15px] text-live">{error}</p>}
     </main>
   );
 }
