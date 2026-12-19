@@ -10,7 +10,7 @@ import { createTournament, stagesOf } from "@/logic/evening";
 import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
-import { Field, SettingsForm } from "@/ui/SettingsForm";
+import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 export default function NeuesTurnier() {
@@ -29,7 +29,8 @@ export default function NeuesTurnier() {
   const [advance, setAdvance] = useState(2);
   const [boards, setBoards] = useState(2);
   const [inSeason, setInSeason] = useState(true);
-  const [settings, setSettings] = useState<X01Settings>(DEFAULT_SETTINGS);
+  const [setup, setSetup] = useState<GameSetup>({ mode: "x01", modeOpts: {}, settings: DEFAULT_SETTINGS });
+  const settings: X01Settings = setup.settings;
   const [busy, setBusy] = useState(false);
 
   const countsForSeason = inSeason && !!season;
@@ -62,6 +63,8 @@ export default function NeuesTurnier() {
         groups,
         advance,
         settings,
+        mode: setup.mode,
+        modeOpts: setup.modeOpts,
         stageLength: perStage ? Object.fromEntries(preview.stages.map((st) => [st.key, lengthOf(st.key)])) : undefined,
         boards,
         createdBy: meId,
@@ -124,7 +127,7 @@ export default function NeuesTurnier() {
 
         <SectionTitle>Spielart</SectionTitle>
         <Card className="p-3">
-          <SettingsForm value={settings} onChange={setSettings} />
+          <GameForm value={setup} onChange={setSetup} />
         </Card>
 
         {preview.stages.length > 1 && (

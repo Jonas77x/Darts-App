@@ -1,5 +1,6 @@
 import type { Result, Structure, Format, PointsRule } from "@/tournament/tournament";
 import type { Turn, X01Settings } from "@/game/x01";
+import type { GameMode, ModeOptions } from "@/game/modes";
 
 export type Coll = "players" | "seasons" | "tournaments" | "games";
 
@@ -43,6 +44,9 @@ export type Tournament = Doc & {
   stageLength?: Record<string, StageLength>;
   /** Left out of the season table (friendly evening). */
   excluded?: boolean;
+  /** Game played (default X01). Cricket etc. use legsToWin from settings. */
+  mode?: GameMode;
+  modeOpts?: ModeOptions;
   boards: number;
   structure: Structure;
   status: "running" | "finished" | "cancelled";
@@ -55,6 +59,9 @@ export type Game = Doc & {
   board: number | null;
   players: string[];
   settings: X01Settings;
+  /** Game played (default X01). */
+  mode?: GameMode;
+  modeOpts?: ModeOptions;
   starter: number;
   turns: Turn[];
   createdAt: number;

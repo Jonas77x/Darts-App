@@ -10,8 +10,8 @@ import { usePlayers, useSaveGame } from "@/logic/useEvening";
 import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
 import { PlayerPicker } from "@/ui/PlayerPicker";
-import Scoring from "@/ui/Scoring";
-import { SettingsForm, Field } from "@/ui/SettingsForm";
+import GameScreen from "@/ui/GameScreen";
+import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 export default function SpielPage() {
@@ -42,7 +42,7 @@ function PlayGame({ id }: { id: string }) {
   const name = (pid: string) => players.get(pid)?.name ?? "?";
   return (
     <Shell bare>
-      <Scoring
+      <GameScreen
         game={game}
         players={players}
         title={t ? `${title} · ${t.name}` : title}
@@ -65,7 +65,8 @@ function NewGame() {
   const all = useColl("players");
   const [vs, setVs] = useState<"people" | "bot">(params.get("bot") ? "bot" : "people");
   const [sel, setSel] = useState<string[]>([]);
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const startMode = params.get("mode");
+  const [setup, setSetup] = useState<GameSetup>({ mode: startMode === "cricket" || startMode === "atc" || startMode === "shanghai" ? startMode : "x01", modeOpts: {}, settings: DEFAULT_SETTINGS });
   const [level, setLevel] = useState(50);
   const [starter, setStarter] = useState<"me" | "bot" | "random">("me");
   const bot = vs === "bot";
@@ -120,12 +121,12 @@ function NewGame() {
             </Field>
           </>
         )}
-        <SettingsForm value={settings} onChange={setSettings} />
+        <GameForm value={setup} onChange={setSetup} />
         <Button
           disabled={people.length < 1}
           onClick={async () => {
             const ids = bot ? [people[0], botId(level)] : people;
-            const g = newFreeGame(ids, settings);
+            const g = newFreeGame(ids, setup.settings, setup.mode, setup.modeOpts);
             if (bot) g.starter = starter === "bot" ? 1 : starter === "random" ? Math.round(Math.random()) : 0;
             await store.put("games", g);
             router.replace(`/spiel/?id=${g.id}`);

@@ -7,10 +7,12 @@ import type { Game, Player, Season, Tournament } from "@/data/types";
 import { average, fmtAvg, matchStats } from "@/game/stats";
 import { playMatch } from "@/game/x01";
 import { isBot } from "@/logic/bots";
+import { isX01 } from "@/logic/evening";
 import { useEvening } from "@/logic/useEvening";
 import { seasonTable } from "@/tournament/season";
 import type { Result } from "@/tournament/tournament";
 import { Button } from "./bits";
+import { openTour } from "./Tour";
 import { Flag } from "./Flag";
 import { BoardRow } from "./LiveGame";
 
@@ -25,12 +27,10 @@ const ICON = {
     </>
   ),
   duel: <path d="M5 4l7 7M19 4l-7 7M4 15l5 5M15 20l5-5M8 16l8-8M16 16L8 8" />,
-  cam: (
-    <>
-      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-      <circle cx="12" cy="13" r="3.5" />
-    </>
-  ),
+  cricket: <path d="M4 20L20 4M4 4l6 6M14 14l6 6M7 4H4v3M17 20h3v-3" />,
+  trophy: <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />,
+  bracket: <path d="M3 5h5v4H3zM3 15h5v4H3zM8 7h3v10H8M11 12h4M15 10h6v4h-6z" />,
+  chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
 };
 
 /** Start page when no tournament is running: actions, season leaders, records, last matches. */
@@ -38,13 +38,15 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
   const games = useColl("games");
-  const list = useColl("players");
   const season = useMemo(() => (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [seasons]);
   const table = useMemo(() => (season && tournaments && games ? leaders(season, tournaments, games) : null), [season, tournaments, games]);
   const rec = useMemo(() => records(games ?? []), [games]);
   const recent = useMemo(() => (games ?? []).filter((g) => g.result && g.players.length === 2).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 5), [games]);
   const name = (id: string) => players.get(id)?.name ?? "?";
-  const fresh = (list?.length ?? 0) === 0 && (games?.length ?? 0) === 0;
+  // New group: nothing played yet. Show how to start instead of empty boards.
+  const fresh = games !== undefined && !games.some((g) => g.result) && !(tournaments ?? []).length;
+
+  if (fresh) return <Welcome />;
 
   return (
     <div className="flex flex-col gap-3">
@@ -57,7 +59,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
         <div className="chalk chalkw relative mt-1 text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.02em]">
           Game on!
         </div>
-        <p className="relative mt-1 text-[14px] font-medium text-plate-mut">{fresh ? "Leg los: Spieler anlegen, Turnier starten, werfen." : "Kein Turnier läuft gerade. Bereit für das nächste?"}</p>
+        <p className="relative mt-1 text-[14px] font-medium text-plate-mut">Kein Turnier läuft gerade. Bereit für das nächste?</p>
         <Button href="/turnier/neu/" className="relative mt-3 w-full uppercase tracking-wide">
           Turnier erstellen
         </Button>
@@ -68,32 +70,8 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
         <Tile href="/spiel/?neu=1" icon={ICON.play} title="Freies Spiel" sub="Ohne Wertung" />
         <Tile href="/spiel/?neu=1&bot=1" icon={ICON.bot} title="Gegen den Bot" sub="Stärke 20 bis 120" />
         <Tile href="/rangliste/?tab=duelle" icon={ICON.duel} title="Duelle" sub="Wer führt gegen wen?" />
-        <Tile href="/station/" icon={ICON.cam} title="Kamera-Station" sub="Scheibe zählt selbst" />
+        <Tile href="/spiel/?neu=1&mode=cricket" icon={ICON.cricket} title="Cricket & Co." sub="Andere Spielarten" />
       </div>
-
-      {fresh && (
-        <div className="up rounded-[10px] bg-card p-4">
-          <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">So geht&apos;s los</div>
-          <ol className="mt-2 flex flex-col gap-2.5">
-            {[
-              ["Spieler anlegen", "Im Profil oder direkt beim Turnier.", "/profil/"],
-              ["Turnier erstellen", "Modus, Länge und Scheiben wählen.", "/turnier/neu/"],
-              ["Handy an die Scheibe", "Als Station zählt es alle Matches dort.", "/station/"],
-            ].map(([t, s, href], i) => (
-              <li key={t}>
-                <Link href={href} className="flex items-center gap-3">
-                  <span className="num flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-acc text-[16px] font-black text-acc-ink">{i + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-bold">{t}</span>
-                    <span className="block text-[13px] text-mut">{s}</span>
-                  </span>
-                  <span className="text-mut">›</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
 
       {/* Season leaders as a results board */}
       {season && table && table.rows.length > 0 && (
@@ -116,7 +94,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
       )}
 
       {/* All-time records */}
-      {!fresh && (
+      {(
         <section className="up" style={{ animationDelay: ".14s" }}>
           <div className="px-1 pb-1.5 pt-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut">Rekorde</div>
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
@@ -146,6 +124,67 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
       )}
 
       {last && <LastTournament t={last} players={players} />}
+    </div>
+  );
+}
+
+/** First start of a new group: how to start and what the app can do. */
+function Welcome() {
+  const steps: [string, string, string][] = [
+    ["Spieler anlegen", "Im Profil, mit Flagge und Farbe. Gäste gehen auch direkt beim Turnier.", "/profil/"],
+    ["Turnier erstellen", "Spieler antippen, Modus, Spielart und Scheiben wählen.", "/turnier/neu/"],
+    ["Werfen und zählen", "Pro Scheibe ein Handy: Das nächste Match startet dort von selbst.", "/turnier/"],
+  ];
+  const features: [React.ReactNode, string, string, string][] = [
+    [ICON.bracket, "Turniere", "K.-o., Gruppen, Jeder gegen jeden", "/turnier/neu/"],
+    [ICON.trophy, "Saison", "Punkte 5 / 3 / 2 und Play-offs", "/rangliste/"],
+    [ICON.duel, "Duelle", "Wer führt gegen wen?", "/rangliste/?tab=duelle"],
+    [ICON.bot, "Bot", "Gegner mit einstellbarer Stärke", "/spiel/?neu=1&bot=1"],
+    [ICON.cricket, "Spielarten", "501, Cricket, Clock, Shanghai", "/spiel/?neu=1&mode=cricket"],
+    [ICON.chart, "Statistik", "Average, 180er, Checkout-Quote", "/rangliste/"],
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="plate grit up relative overflow-hidden px-4 pb-4 pt-4">
+        <span className="streak w-[150px]" style={{ top: 8, right: -30, height: 16, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+        <span className="streak w-[90px]" style={{ top: 30, right: 40, height: 10, background: "#d63cf0", opacity: 0.8, animationDelay: ".12s" }} />
+        <div className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">WILLKOMMEN</div>
+        <div className="chalk chalkw relative mt-1 text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.02em]">Game on!</div>
+        <p className="relative mt-1 text-[14px] font-medium text-plate-mut">Hier startet euer Darts-Abend. In drei Schritten seid ihr dabei.</p>
+        <Button href="/turnier/neu/" className="relative mt-3 w-full uppercase tracking-wide">
+          Turnier erstellen
+        </Button>
+        <button onClick={openTour} className="relative mt-1 min-h-[44px] w-full text-[15px] font-semibold text-cy">
+          Kurze Tour ansehen
+        </button>
+      </div>
+
+      <section className="up rounded-[10px] bg-card p-4" style={{ animationDelay: ".06s" }}>
+        <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">So geht&apos;s los</div>
+        <ol className="mt-2.5 flex flex-col gap-3">
+          {steps.map(([t, sub, href], i) => (
+            <li key={t}>
+              <Link href={href} className="flex items-center gap-3">
+                <span className="num flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-acc text-[18px] font-black text-acc-ink">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-bold">{t}</span>
+                  <span className="block text-[13px] leading-snug text-mut">{sub}</span>
+                </span>
+                <span className="text-mut">›</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="up" style={{ animationDelay: ".12s" }}>
+        <div className="px-1 pb-1.5 pt-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut">Das gibt&apos;s</div>
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+          {features.map(([icon, title, sub, href]) => (
+            <Tile key={title} href={href} icon={icon} title={title} sub={sub} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -219,7 +258,7 @@ export function records(games: Game[]): Record_[] {
   let leg: [number, string] = [0, ""];
   const t180 = new Map<string, number>();
   for (const g of games) {
-    if (!g.result || g.turns.length === 0) continue;
+    if (!g.result || g.turns.length === 0 || !isX01(g)) continue;
     const st = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
     st.forEach((s, i) => {
       const p = g.players[i];

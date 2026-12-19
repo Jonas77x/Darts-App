@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { playMatch } from "@/game/x01";
+import { atcTarget, playMode, type GameMode } from "@/game/modes";
 import type { Game, Player } from "@/data/types";
 
 /** One row of the results board: "JONAS [2 | 1] MAX", live rows in yellow. */
@@ -39,10 +40,19 @@ export function BoardRow({ a, b, score, live, href, sub, dimA, dimB }: { a: stri
 
 /** A running game as a yellow board row with the remaining points below. */
 export function LiveGame({ game, players, board, href }: { game: Game; players: Map<string, Player>; board: number | null; href?: string }) {
-  const st = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
+  const x01 = !game.mode || game.mode === "x01";
+  const st = useMemo(() => (x01 ? playMatch(game.settings, game.players.length, game.turns, game.starter) : null), [game, x01]);
+  const mm = useMemo(() => (x01 ? null : playMode(game.mode as Exclude<GameMode, "x01">, game.modeOpts ?? {}, game.settings.legsToWin, game.players.length, game.turns, game.starter)), [game, x01]);
   const [a, b] = game.players;
-  const sets = game.settings.setsToWin > 0;
-  const score = (sets ? st.sets : st.legsTotal) as number[];
+  const sets = x01 && game.settings.setsToWin > 0;
+  const score = (st ? (sets ? st.sets : st.legsTotal) : mm!.legsTotal) as number[];
+  const current = st ? st.current : mm!.current;
+  const side = (i: number) => {
+    if (st) return `Rest ${st.remaining[i]}`;
+    const l = mm!.leg;
+    if (l.kind === "atc") return `Ziel ${atcTarget(l.progress[i]) === 25 ? "Bull" : (atcTarget(l.progress[i]) ?? "–")}`;
+    return `${l.score[i]} Pkt`;
+  };
   return (
     <BoardRow
       live={!game.result}
@@ -53,11 +63,13 @@ export function LiveGame({ game, players, board, href }: { game: Game; players: 
       sub={
         <>
           <span>
-            {board ? `Scheibe ${board} · ` : ""}Rest {st.remaining[0]}
-            {st.current === 0 ? " · wirft" : ""}
+            {board ? `Scheibe ${board} · ` : ""}
+            {side(0)}
+            {current === 0 ? " · wirft" : ""}
           </span>
           <span>
-            {st.current === 1 ? "wirft · " : ""}Rest {st.remaining[1]}
+            {current === 1 ? "wirft · " : ""}
+            {side(1)}
           </span>
         </>
       }

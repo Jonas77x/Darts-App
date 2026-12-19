@@ -7,7 +7,7 @@ import { useColl } from "@/data/hooks";
 import { newId, type Game, type Season, type Tournament } from "@/data/types";
 import { addStats, average, checkoutRate, emptyStats, fmtAvg, fmtPct, matchStats, type PlayerStats } from "@/game/stats";
 import { DEFAULT_SETTINGS, playMatch } from "@/game/x01";
-import { createTournament } from "@/logic/evening";
+import { isX01, createTournament } from "@/logic/evening";
 import { usePlayers } from "@/logic/useEvening";
 import { seasonTable, type EveningResult } from "@/tournament/season";
 import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tournament/tournament";
@@ -119,7 +119,7 @@ function seasonData(season: Season, tournaments: Tournament[], games: Game[]): S
   const stats = new Map<string, PlayerStats>();
   const ids = new Set(mine.map((t) => t.id));
   for (const g of games) {
-    if (!g.tournamentId || !ids.has(g.tournamentId) || g.turns.length === 0) continue;
+    if (!g.tournamentId || !ids.has(g.tournamentId) || g.turns.length === 0 || !isX01(g)) continue;
     const per = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
     g.players.forEach((p, i) => stats.set(p, addStats(stats.get(p) ?? emptyStats(), per[i])));
   }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Gate } from "./Gate";
+import { Tour } from "./Tour";
 
 export type ThemePref = "auto" | "light" | "dark";
 const THEME_KEY = "darts.theme.v1";
@@ -51,7 +52,10 @@ export function AppRoot({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   return (
     <div className="app" data-theme={theme}>
-      <Gate>{children}</Gate>
+      <Gate>
+        {children}
+        <Tour />
+      </Gate>
     </div>
   );
 }
@@ -83,7 +87,7 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
 /** Page title as a yellow broadcast bar (like a TV results board). */
 export function PageHeader({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <header className="safe-top pb-3">
+    <header className="pb-3 pt-[max(calc(env(safe-area-inset-top)+10px),18px)]">
       <div className="slide flex items-stretch bg-acc text-acc-ink">
         <span aria-hidden="true" className="w-[max(env(safe-area-inset-left),16px)] shrink-0 bg-[#111] [clip-path:polygon(0_0,100%_0,60%_100%,0_100%)] sm:w-10" />
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-3 pr-[max(env(safe-area-inset-right),16px)]">
