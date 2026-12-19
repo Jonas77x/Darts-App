@@ -71,7 +71,7 @@ export default function Station() {
   const [moving, setMoving] = useState(false);
   const [diag, setDiag] = useState({ settles: 0, noise: 0, brightness: 0, darts: 0 });
   const [stats, setStats] = useState<Stats>({ visits: 0, visitsCorrected: 0, darts: 0, dartsCorrected: 0 });
-  const [options, setOptions] = useState<Options>({ ignoreShadows: false, saveTraining: true, showDebug: false });
+  const [options, setOptions] = useState<Options>({ ignoreShadows: true, saveTraining: true, showDebug: false });
   const [samples, setSamples] = useState(0);
   const [modelState, setModelState] = useState<"loading" | "ready" | "none">("loading");
   const [showPreview, setShowPreview] = useState(true);
@@ -616,7 +616,7 @@ export default function Station() {
                 </button>
               )}
               <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
-                <span>Schatten-Filter (bei Lampe statt LED-Ring)</span>
+                <span>Schatten-Filter (empfohlen)</span>
                 <input type="checkbox" checked={options.ignoreShadows} onChange={(e) => updateOptions({ ...options, ignoreShadows: e.target.checked })} />
               </label>
               <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">

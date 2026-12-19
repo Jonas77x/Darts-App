@@ -57,6 +57,66 @@ def hidden_position(scene: Scene, front: Dart, rng: random.Random):
     return None
 
 
+def write_sequence(scene, rng: random.Random, folder: str, n_visits: int = 4, hidden_prob: float = 0.25, quality: int = 92) -> dict:
+    """Render one throw sequence of `scene` into `folder`; returns the metadata (sequence.json)."""
+    frames = []
+    fno = [0]
+
+    def write(darts, hand=None, kind=""):
+        img = scene.render(darts, hand=hand, frame_seed=fno[0], extra_gain=rng.uniform(0.97, 1.03))
+        fn = f"{fno[0]:03d}.jpg"
+        cv2.imwrite(os.path.join(folder, fn), img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        frames.append({"file": fn, "kind": kind, "darts": len(darts), "hand": hand is not None})
+        fno[0] += 1
+
+    write([], kind="empty")
+    visits = []
+    for v in range(n_visits):
+        darts: list[Dart] = []
+        labels = []
+        hidden_case = rng.random() < hidden_prob
+        for i in range(3):
+            if rng.random() < 0.04:
+                labels.append({"label": "0", "bounce": True})
+                continue  # bounce-out: nothing changes
+            pos = None
+            if hidden_case and i == 2 and darts:
+                pos = hidden_position(scene, darts[0], rng)
+            hidden = pos is not None
+            if pos is None:
+                pos = random_dart_position(rng)
+            d = Dart.random_style(rng, *pos)
+            darts.append(d)
+            tip = scene.tip_px(d)
+            labels.append({"label": score_at(d.x, d.y), "x": d.x, "y": d.y, "u": float(tip[0]), "v": float(tip[1]), "hidden": hidden})
+            write(darts, kind="dart")
+        # pulling
+        centre = np.mean([scene.tip_px(d) for d in darts], axis=0) if darts else np.array([scene.cam.width / 2, scene.cam.height / 2])
+        single = hidden_case or rng.random() < 0.3
+        remaining = list(darts)
+        if single:
+            # pull the front darts one by one, the hidden one last
+            while remaining:
+                write(remaining, hand=((float(centre[0]), float(centre[1])), rng.randrange(1 << 20)), kind="hand")
+                remaining.pop(0)
+                write(remaining, kind="pulled")
+        else:
+            write(remaining, hand=((float(centre[0]), float(centre[1])), rng.randrange(1 << 20)), kind="hand")
+            write([], kind="pulled")
+        visits.append({"darts": labels, "singlePull": single})
+
+    cal = scene.calibration_px()
+    meta = {
+        "width": scene.cam.width,
+        "height": scene.cam.height,
+        "calibration": cal.tolist(),
+        "cameraCentre": scene.cam.C.tolist(),
+        "frames": frames,
+        "visits": visits,
+    }
+    return meta
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -78,65 +138,11 @@ def main():
         name = f"seq{s:03d}"
         folder = os.path.join(args.out, name)
         os.makedirs(folder, exist_ok=True)
-        frames = []
-        fno = [0]
-
-        def write(darts, hand=None, kind=""):
-            img = scene.render(darts, hand=hand, frame_seed=fno[0], extra_gain=rng.uniform(0.97, 1.03))
-            fn = f"{fno[0]:03d}.jpg"
-            cv2.imwrite(os.path.join(folder, fn), img, [cv2.IMWRITE_JPEG_QUALITY, args.quality])
-            frames.append({"file": fn, "kind": kind, "darts": len(darts), "hand": hand is not None})
-            fno[0] += 1
-
-        write([], kind="empty")
-        visits = []
-        for v in range(args.visits):
-            darts: list[Dart] = []
-            labels = []
-            hidden_case = rng.random() < args.hidden_prob
-            for i in range(3):
-                if rng.random() < 0.04:
-                    labels.append({"label": "0", "bounce": True})
-                    continue  # bounce-out: nothing changes
-                pos = None
-                if hidden_case and i == 2 and darts:
-                    pos = hidden_position(scene, darts[0], rng)
-                hidden = pos is not None
-                if pos is None:
-                    pos = random_dart_position(rng)
-                d = Dart.random_style(rng, *pos)
-                darts.append(d)
-                tip = scene.tip_px(d)
-                labels.append({"label": score_at(d.x, d.y), "x": d.x, "y": d.y, "u": float(tip[0]), "v": float(tip[1]), "hidden": hidden})
-                write(darts, kind="dart")
-            # pulling
-            centre = np.mean([scene.tip_px(d) for d in darts], axis=0) if darts else np.array([args.width / 2, args.height / 2])
-            single = hidden_case or rng.random() < 0.3
-            remaining = list(darts)
-            if single:
-                # pull the front darts one by one, the hidden one last
-                while remaining:
-                    write(remaining, hand=((float(centre[0]), float(centre[1])), rng.randrange(1 << 20)), kind="hand")
-                    remaining.pop(0)
-                    write(remaining, kind="pulled")
-            else:
-                write(remaining, hand=((float(centre[0]), float(centre[1])), rng.randrange(1 << 20)), kind="hand")
-                write([], kind="pulled")
-            visits.append({"darts": labels, "singlePull": single})
-
-        cal = scene.calibration_px()
-        meta = {
-            "width": args.width,
-            "height": args.height,
-            "calibration": cal.tolist(),
-            "cameraCentre": scene.cam.C.tolist(),
-            "frames": frames,
-            "visits": visits,
-        }
+        meta = write_sequence(scene, rng, folder, args.visits, args.hidden_prob, args.quality)
         with open(os.path.join(folder, "sequence.json"), "w") as f:
             json.dump(meta, f, indent=1)
         index.append(name)
-        print(name, len(frames), "frames")
+        print(name, len(meta["frames"]), "frames")
     with open(os.path.join(args.out, "index.json"), "w") as f:
         json.dump(index, f)
 

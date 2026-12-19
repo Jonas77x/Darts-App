@@ -4,7 +4,7 @@ export type StoredCalibration = { points: Point[]; width: number; height: number
 
 const CAL_KEY = "darts.calibration.v1";
 const STATS_KEY = "darts.stats.v1";
-const OPTS_KEY = "darts.options.v1";
+const OPTS_KEY = "darts.options.v2";
 
 export function loadCalibration(): StoredCalibration | null {
   try {
@@ -37,7 +37,9 @@ export function saveStats(s: Stats) {
 export type Options = { ignoreShadows: boolean; saveTraining: boolean; showDebug: boolean };
 
 export function loadOptions(): Options {
-  const d: Options = { ignoreShadows: false, saveTraining: true, showDebug: false };
+  // Shadow filter on by default: together with the tip model it never made
+  // things worse in tests and helps a lot under a lamp.
+  const d: Options = { ignoreShadows: true, saveTraining: true, showDebug: false };
   try {
     const raw = localStorage.getItem(OPTS_KEY);
     if (raw) return { ...d, ...(JSON.parse(raw) as Partial<Options>) };
