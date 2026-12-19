@@ -14,6 +14,21 @@ Die Erkennung läuft komplett im Browser (Safari auf dem iPhone), ohne Server un
 6. **Korrigieren:** Jeder Dart lässt sich antippen und im entzerrten Bild an die richtige Stelle ziehen oder per Tastenfeld eingeben. Die App zählt mit, wie viele Aufnahmen ohne Korrektur richtig waren (Ziel: 90 %).
 7. **Trainingsdaten:** Zu jeder Aufnahme werden Bild und endgültige Dart-Positionen auf dem Handy gespeichert und lassen sich als Zip herunterladen. Damit wird das eigene KI-Modell trainiert (Ordner `training/`).
 
+## Stand: Turnier-App
+
+- **Heute:** laufender Turnierabend mit allen Scheiben, „Match starten“, was als Nächstes kommt. Ein Handy kann als **Station** einer Scheibe laufen (`/scheibe/?t=…&b=1`): Es zählt alle Matches dieser Scheibe nacheinander.
+- **Zählen:** 501 (301/701), Legs und Sets, Double/Single/Master Out, Double In. Checkout-Wege, Korrektur jedes Darts über „Verlauf“, Eingabe als einzelne Darts oder als Summe. Hoch- und Querformat.
+- **Turnier:** K.-o. (mit Freilosen), Gruppen + K.-o., Jeder gegen Jeden. Spiele werden automatisch auf 1–3 Scheiben verteilt, niemand spielt zweimal gleichzeitig. Turnierbaum live.
+- **Rangliste:** Saison mit 10 Abenden, Punkte 5 / 3 / 2 / 0, Gleichstand nach Leg-Differenz, danach Play-offs der besten vier. Statistiken (Average, 180er, höchstes Finish, Checkout-Quote).
+- **Profil:** Hell/Dunkel, Spieler, Einladungscodes, Mitteilungen für den Turnier-Host.
+
+Ohne Server-Einstellungen läuft alles **lokal auf einem Gerät**. Für mehrere Handys, Konten und Mitteilungen braucht es Supabase:
+
+1. Projekt auf supabase.com anlegen, `supabase/migrations/0001_init.sql` im SQL-Editor ausführen.
+2. Beim Build setzen: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` und für Mitteilungen `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (öffentliche Werte, keine Geheimnisse).
+3. Edge Function `supabase/functions/notify` deployen, Secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` setzen.
+4. Die erste Person meldet sich an und löst den Code `START` ein (wird Admin). Alle weiteren brauchen einen Einladungscode aus dem Profil.
+
 ## Entwicklung
 
 ```bash
@@ -46,3 +61,8 @@ Ganze Station im Browser mit künstlichem Kamerabild testen: `npm run build`, da
 - `src/components/station/` – Station-Seite: Kamera, Kalibrierung, Korrektur
 - `src/lib/` – Kamera, Einstellungen, Trainingsdaten (IndexedDB)
 - `training/` – künstliche Testbilder (Python), Training des eigenen Modells
+- `src/game/` – 501-Regeln, Checkout-Wege, Statistiken
+- `src/tournament/` – Turnierformen, Scheiben-Verteilung, Saison-Tabelle
+- `src/data/` – Speicher (lokal oder Supabase), Anmeldung
+- `src/app/(app)/`, `src/ui/` – App-Seiten und Bausteine
+- `supabase/` – Datenbank-Schema und Funktion für Mitteilungen
