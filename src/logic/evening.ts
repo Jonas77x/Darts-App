@@ -3,6 +3,7 @@
  * tournament / game engines: who plays where, what's next, who won.
  */
 import { playMatch, type X01Settings } from "@/game/x01";
+import { playMode, type GameMode, type ModeOptions } from "@/game/modes";
 import { buildStructure, placements, resolve, roundName, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
 import { fillBoards, queue, type Assignments } from "@/tournament/scheduler";
 import type { Store } from "@/data/store";
@@ -75,6 +76,8 @@ export type NewTournament = {
   groups?: number;
   advance?: number;
   settings: X01Settings;
+  mode?: GameMode;
+  modeOpts?: ModeOptions;
   stageLength?: Record<string, StageLength>;
   boards: number;
   createdBy: string | null;
@@ -94,6 +97,7 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
     createdBy: o.createdBy,
     format: o.format,
     settings: o.settings,
+    ...(o.mode && o.mode !== "x01" ? { mode: o.mode, modeOpts: o.modeOpts ?? {} } : {}),
     ...(o.stageLength && Object.keys(o.stageLength).length ? { stageLength: o.stageLength } : {}),
     boards: o.boards,
     structure,
@@ -116,6 +120,7 @@ export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, 
     board,
     players: [m.playerA!, m.playerB!],
     settings: settingsFor(t, m),
+    ...(t.mode && t.mode !== "x01" ? { mode: t.mode, modeOpts: t.modeOpts ?? {} } : {}),
     starter: 0,
     turns: [],
     createdAt: Date.now(),
@@ -128,8 +133,9 @@ export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, 
   return g;
 }
 
-export function newFreeGame(players: string[], settings: X01Settings): Game {
+export function newFreeGame(players: string[], settings: X01Settings, mode: GameMode = "x01", modeOpts: ModeOptions = {}): Game {
   return {
+    ...(mode !== "x01" ? { mode, modeOpts } : {}),
     id: newId(),
     tournamentId: null,
     slotId: null,
@@ -147,7 +153,17 @@ export function newFreeGame(players: string[], settings: X01Settings): Game {
 }
 
 /** Recompute a game's result from its turns (after every dart / correction). */
+/** Is this an X01 game (the only kind with averages, checkouts and so on)? */
+export function isX01(g: { mode?: GameMode }): boolean {
+  return !g.mode || g.mode === "x01";
+}
+
 export function withResult(g: Game): Game {
+  if (!isX01(g)) {
+    const mm = playMode(g.mode as Exclude<GameMode, "x01">, g.modeOpts ?? {}, g.settings.legsToWin, g.players.length, g.turns, g.starter);
+    if (mm.winner === null) return { ...g, result: null, finishedAt: null, startedAt: g.startedAt ?? (g.turns.length ? Date.now() : null) };
+    return { ...g, result: { winner: g.players[mm.winner], legsA: mm.legsTotal[0], legsB: mm.legsTotal[1] ?? 0 }, finishedAt: g.finishedAt ?? Date.now() };
+  }
   const m = playMatch(g.settings, g.players.length, g.turns, g.starter);
   if (m.winner === null) return { ...g, result: null, finishedAt: null, startedAt: g.startedAt ?? (g.turns.length ? Date.now() : null) };
   const withSets = g.settings.setsToWin > 0;

@@ -7,6 +7,7 @@ import type { Player } from "@/data/types";
 import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
 import { usePlayers } from "@/logic/useEvening";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { openTour } from "@/ui/Tour";
 import { PLAYER_COLORS } from "@/ui/colors";
 import { Flag, FLAGS } from "@/ui/Flag";
 import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
@@ -94,6 +95,11 @@ export default function Profil() {
           <Divider />
           <Row href="/spiel/?neu=1">
             <span className="flex-1">Freies Spiel</span>
+            <span className="text-mut">›</span>
+          </Row>
+          <Divider />
+          <Row onClick={openTour}>
+            <span className="flex-1">Einführung ansehen</span>
             <span className="text-mut">›</span>
           </Row>
         </Card>

@@ -8,7 +8,7 @@ import { useColl } from "@/data/hooks";
 import type { Tournament } from "@/data/types";
 import { describeSettings, playMatch } from "@/game/x01";
 import { matchStats } from "@/game/stats";
-import { startMatch } from "@/logic/evening";
+import { isX01, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
@@ -46,6 +46,7 @@ function Running({ t }: { t: Tournament }) {
     if (!view) return null;
     let top: { finish: number; player: string; label: string } | null = null;
     for (const [slot, g] of view.games) {
+      if (!isX01(g)) continue;
       const st = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
       st.forEach((s, i) => {
         if (s.highestFinish > (top?.finish ?? 0)) top = { finish: s.highestFinish, player: g.players[i], label: view.matches.find((m) => m.id === slot)?.label ?? "" };

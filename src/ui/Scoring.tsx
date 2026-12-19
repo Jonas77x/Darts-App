@@ -135,7 +135,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
 
   return (
-    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(env(safe-area-inset-top),8px)]">
+    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="flex items-center justify-between gap-2">
         <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
@@ -306,7 +306,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
   );
 }
 
-function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; setMult: (m: Multiplier) => void; onDart: (seg: number, m: Multiplier) => void; onUndo: () => void }) {
+export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; setMult: (m: Multiplier) => void; onDart: (seg: number, m: Multiplier) => void; onUndo: () => void }) {
   const key = "kp num rounded-lg bg-key text-[19px] font-bold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
   return (
     <>

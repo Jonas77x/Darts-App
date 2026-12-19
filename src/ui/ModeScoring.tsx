@@ -1,0 +1,396 @@
+"use client";
+
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { makeScore, type Multiplier } from "@/vision/board";
+import { addDart, correctDart, undo, type Dart, type Turn } from "@/game/x01";
+import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, atcTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch } from "@/game/modes";
+import { spreadForAverage, throwAt } from "@/game/bot";
+import { botLevel, isBot } from "@/logic/bots";
+import { withResult } from "@/logic/evening";
+import { useRanks } from "@/logic/useRanks";
+import { keepAwake } from "@/lib/camera";
+import type { Game, Player } from "@/data/types";
+import { Button } from "./bits";
+import { Flag } from "./Flag";
+import { Keypad } from "./Scoring";
+
+type Props = {
+  game: Game;
+  players: Map<string, Player>;
+  title: string;
+  onSave: (g: Game) => void;
+  onBack: () => void;
+  next?: { label: string; onClick: () => void } | null;
+};
+
+type Flash = { key: number; text: string; sub?: string } | null;
+
+/** Scoring screen for Cricket, Around the Clock and Shanghai. */
+export default function ModeScoring({ game, players, title, onSave, onBack, next }: Props) {
+  const mode = game.mode as Exclude<GameMode, "x01">;
+  const opts = useMemo(() => game.modeOpts ?? {}, [game.modeOpts]);
+  const [mult, setMult] = useState<Multiplier>(1);
+  const [edit, setEdit] = useState<number | null>(null);
+  const [flash, setFlash] = useState<Flash>(null);
+  const state = useMemo(() => playMode(mode, opts, game.settings.legsToWin, game.players.length, game.turns, game.starter), [mode, opts, game]);
+  const ranks = useRanks();
+  const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
+
+  useEffect(() => {
+    let lock: { release: () => void } | null = null;
+    void keepAwake().then((l) => (lock = l));
+    return () => lock?.release();
+  }, []);
+
+  const save = (turns: Turn[]) => {
+    const g = withResult({ ...game, turns });
+    const after = playMode(mode, opts, g.settings.legsToWin, g.players.length, g.turns, g.starter);
+    const lastTurn = after.legs.flatMap((l) => l.turns).at(-1);
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    if (turns.length >= game.turns.length && lastTurn && !lastTurn.open) {
+      if (lastTurn.shanghai) setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
+      else if (sum(after.legsTotal) > sum(state.legsTotal) && after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+    }
+    onSave(g);
+  };
+
+  const throwDart = (segment: number, m: Multiplier) => {
+    const d: Dart = segment === 0 ? makeScore(0, 0) : makeScore(segment, segment === 25 && m === 3 ? 2 : m);
+    setMult(1);
+    if (edit !== null) {
+      save(correctDart(game.turns, game.turns.length - 1, edit, d));
+      setEdit(null);
+      return;
+    }
+    save(addDart(asX01(state), game.turns, d));
+  };
+
+  const undoMine = () => {
+    let turns = game.turns;
+    while (turns.length > 0) {
+      const m = playMode(mode, opts, game.settings.legsToWin, game.players.length, turns, game.starter);
+      const last = m.legs.flatMap((l) => l.turns).at(-1);
+      turns = undo(turns);
+      if (!last || !isBot(game.players[last.player])) break;
+    }
+    setEdit(null);
+    save(turns);
+  };
+
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null ? game.players[state.current] : null;
+  const botThrow = useEffectEvent((id: string) => save(addDart(asX01(state), game.turns, throwAt(modeAim(state, opts), spreadForAverage(botLevel(id))))));
+  const firstOfTurn = state.currentDarts.length === 0;
+  useEffect(() => {
+    if (!botToThrow) return;
+    const timer = setTimeout(() => botThrow(botToThrow), firstOfTurn ? 1300 : 800);
+    return () => clearTimeout(timer);
+  }, [botToThrow, game.turns, firstOfTurn]);
+
+  const finished = state.winner !== null;
+  const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
+  const hint = hintFor(state);
+
+  return (
+    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
+          ‹ Zurück
+        </button>
+        <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{MODE_LABEL[mode]}</span>
+      </div>
+
+      <div className="scoring-grid grid gap-2.5">
+        <div className="flex flex-col gap-2.5">
+          <div className="title-plate plate grit flex items-stretch">
+            <span className="w-2 shrink-0 bg-cy" />
+            <span className="streak w-[120px]" style={{ top: -2, left: 40, background: "linear-gradient(90deg,#d63cf0,#7b4dff)" }} />
+            <div className="relative min-w-0 flex-1 px-3 py-2 text-center">
+              <h1 className="chalk truncate text-[26px] font-extrabold leading-tight tracking-[.02em]">
+                {titleNames ? (
+                  <>
+                    {titleNames[0]}
+                    {titleNames[1] && (
+                      <>
+                        {" "}
+                        <span className="text-cy">v</span> {titleNames[1]}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  MODE_LABEL[mode]
+                )}
+              </h1>
+              <div className="truncate text-[13px] font-medium text-cy">{title}</div>
+            </div>
+          </div>
+
+          {state.leg.kind === "cricket" ? <CricketBoard state={state} game={game} players={players} ranks={ranks} /> : <TargetBoard state={state} game={game} players={players} ranks={ranks} />}
+
+          {!finished && (
+            <>
+              {hint && <div className="px-1 text-[13px] font-bold uppercase tracking-wide text-mut">{hint}</div>}
+              <div className="grid grid-cols-3 gap-1.5">
+                {[0, 1, 2].map((k) => {
+                  const d = state.currentDarts[k];
+                  if (!d)
+                    return (
+                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}>
+                        Dart {k + 1}
+                      </div>
+                    );
+                  return (
+                    <button key={k} onClick={() => setEdit(edit === k ? null : k)} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold ${edit === k ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {edit !== null && <div className="px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
+            </>
+          )}
+        </div>
+
+        {!finished ? (
+          <div className="mt-auto flex flex-col gap-1.5">
+            <div className={`flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
+              <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} />
+            </div>
+            {botToThrow && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="blink text-[14px] font-bold uppercase tracking-wide text-hi">{name(game.players.indexOf(botToThrow))} wirft …</span>
+                <button onClick={undoMine} className="min-h-[40px] text-[15px] font-semibold text-link">
+                  Meinen letzten Dart zurück
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
+        )}
+      </div>
+
+      {flash && (
+        <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-6" onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>
+          <div className="burst plate grit w-full max-w-[380px] px-4 py-6 text-center shadow-2xl">
+            <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+            {flash.sub && <div className="relative text-[18px] font-semibold text-cy">{flash.sub}</div>}
+            <div className="chalk chalkw relative inline-block text-[52px] font-extrabold leading-none tracking-[.04em]">{flash.text}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The X01 helpers only look at whose turn it is and the open darts. */
+function asX01(m: ModeMatch) {
+  return { winner: m.winner, currentDarts: m.currentDarts } as Parameters<typeof addDart>[0];
+}
+
+function hintFor(m: ModeMatch): string | null {
+  if (m.current === null) return null;
+  const s = m.leg;
+  if (s.kind === "atc") {
+    const t = atcTarget(s.progress[m.current]);
+    return t === null ? null : `Ziel: ${t === 25 ? "Bull" : t}`;
+  }
+  if (s.kind === "shanghai") {
+    const n = s.turnsDone[m.current];
+    return `Runde ${n + 1}${n < s.rounds ? ` von ${s.rounds}` : " (Verlängerung)"} · Ziel: ${shanghaiTarget(n)}`;
+  }
+  return null;
+}
+
+type BoardProps = { state: ModeMatch; game: Game; players: Map<string, Player>; ranks: Map<string, number> };
+
+function NameCell({ pid, players, ranks, active }: { pid: string; players: Map<string, Player>; ranks: Map<string, number>; active: boolean }) {
+  const p = players.get(pid);
+  const rank = ranks.get(pid);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Flag code={p?.flag} />
+      <span className={`truncate text-[18px] font-bold ${active ? "" : "text-[#d5d9e0]"}`}>
+        {p?.name ?? "?"}
+        {rank && <span className="ml-1 text-[14px] font-medium text-[#9aa0ad]">({rank})</span>}
+      </span>
+    </span>
+  );
+}
+
+function Mark({ n }: { n: number }) {
+  if (n <= 0) return <span className="inline-block h-6 w-6" />;
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-label={`${n} von 3`} className={n >= 3 ? "text-cy" : "text-white"}>
+      <path d="M6 18L18 6" />
+      {n >= 2 && <path d="M6 6l12 12" />}
+      {n >= 3 && <circle cx="12" cy="12" r="10" strokeWidth="2" />}
+    </svg>
+  );
+}
+
+function CricketBoard({ state, game, players, ranks }: BoardProps) {
+  if (state.leg.kind !== "cricket") return null;
+  const s = state.leg;
+  const n = game.players.length;
+  const cols = `grid-cols-[52px_repeat(${n},minmax(0,1fr))]`;
+  return (
+    <div className="plate grit num overflow-hidden">
+      <div className={`grid ${cols} items-end gap-x-1 border-b border-plate-line px-2 pb-1.5 pt-2`} style={{ gridTemplateColumns: `52px repeat(${n}, minmax(0, 1fr))` }}>
+        <span />
+        {game.players.map((pid, i) => (
+          <div key={pid} className={`relative flex min-w-0 flex-col items-center ${i === state.current ? "" : "opacity-80"}`}>
+            <NameCell pid={pid} players={players} ranks={ranks} active={i === state.current} />
+            <span className="text-[12px] font-semibold text-plate-mut">Legs {state.legsTotal[i]}</span>
+            <span key={s.score[i]} className="pop text-[30px] font-bold leading-tight text-cy">{s.score[i]}</span>
+            {i === state.current && <span className="absolute -bottom-1.5 left-1/4 right-1/4 h-1 bg-cy" />}
+          </div>
+        ))}
+      </div>
+      {CRICKET_NUMBERS.map((num, k) => {
+        const closedAll = s.marks.every((m) => m[k] >= 3);
+        return (
+          <div key={num} className={`grid h-9 items-center gap-x-1 border-t border-plate-line px-2 first:border-t-0 ${closedAll ? "opacity-35" : ""}`} style={{ gridTemplateColumns: `52px repeat(${n}, minmax(0, 1fr))` }}>
+            <span className="text-[18px] font-extrabold">{num === 25 ? "Bull" : num}</span>
+            {game.players.map((pid, i) => (
+              <span key={pid} className="flex justify-center">
+                <Mark n={s.marks[i][k]} />
+              </span>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TargetBoard({ state, game, players, ranks }: BoardProps) {
+  const s = state.leg;
+  if (s.kind === "cricket") return null;
+  return (
+    <div className="plate grit num">
+      <div className="grid grid-cols-[14px_1fr_44px_76px] items-center pb-1 pt-1.5 text-[12px] font-semibold text-plate-mut">
+        <span />
+        <span>First to {state.legsToWin}</span>
+        <span className="text-center">Legs</span>
+        <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : "Punkte"}</span>
+      </div>
+      {game.players.map((pid, i) => {
+        const active = i === state.current;
+        const big = s.kind === "atc" ? (atcTarget(s.progress[i]) === 25 ? "Bull" : (atcTarget(s.progress[i]) ?? "✓")) : s.score[i];
+        return (
+          <div key={pid} className="relative border-t border-plate-line">
+            <div className="grid h-12 grid-cols-[14px_1fr_44px_76px] items-center">
+              {active ? <span className="blink ml-1 h-0 w-0 border-y-[6px] border-l-[8px] border-y-transparent border-l-hi" /> : <span />}
+              <span className="pl-1">
+                <NameCell pid={pid} players={players} ranks={ranks} active={active} />
+              </span>
+              <span className="text-center text-[19px] font-medium">{state.legsTotal[i]}</span>
+              <span key={String(big)} className="pop pr-3.5 text-right text-[30px] font-bold tracking-tight text-cy">
+                {big}
+              </span>
+            </div>
+            {s.kind === "atc" && (
+              <div className="flex gap-[2px] px-3 pb-2">
+                {ATC_TARGETS.map((t, k) => (
+                  <span key={t} className={`h-1.5 flex-1 rounded-sm ${k < s.progress[i] ? "bg-cy" : k === s.progress[i] && active ? "bg-hi" : "bg-plate-line"}`} />
+                ))}
+              </div>
+            )}
+            {active && <span className="absolute inset-y-0 right-0 w-1 bg-cy" />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
+  const w = state.winner!;
+  const rows = summary(state);
+  return (
+    <div className="mt-1 flex flex-col gap-2.5">
+      <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
+        <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+        <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".2s" }} />
+        <div className="relative text-[18px] font-semibold text-cy">{name(w)}</div>
+        <div className="zoom relative">
+          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
+        </div>
+        <div className="num chalk relative mt-2 text-[30px] font-extrabold">{state.legsTotal.join(" : ")}</div>
+      </div>
+      <div className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
+        <table className="num w-full text-[14px]">
+          <thead>
+            <tr className="text-[12px] text-mut">
+              <th className="px-3 py-2 text-left font-semibold">{MODE_LABEL[state.mode]}</th>
+              {game.players.map((_, i) => (
+                <th key={i} className="px-3 py-2 text-right font-semibold">
+                  {name(i)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, values]) => (
+              <tr key={label} className="border-t border-line">
+                <td className="px-3 py-2 text-mut">{label}</td>
+                {values.map((v, i) => (
+                  <td key={i} className={`px-3 py-2 text-right ${i === w ? "font-extrabold" : "font-semibold"}`}>
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {next && (
+        <Button onClick={next.onClick} className="uppercase tracking-wide">
+          {next.label}
+        </Button>
+      )}
+      <Button kind="plain" onClick={onBack}>
+        Zur Übersicht
+      </Button>
+      <button onClick={onUndo} className="min-h-[44px] text-[15px] font-semibold text-mut">
+        Letzten Dart zurücknehmen
+      </button>
+    </div>
+  );
+}
+
+/** Numbers for the result table, per player. */
+export function summary(m: ModeMatch): [string, string[]][] {
+  const n = m.players;
+  const darts = new Array(n).fill(0);
+  const marks = new Array(n).fill(0);
+  const hits = new Array(n).fill(0);
+  let shanghais = new Array(n).fill(0);
+  for (const leg of m.legs)
+    for (const t of leg.turns) {
+      darts[t.player] += t.darts.length;
+      if (t.shanghai) shanghais = shanghais.map((x, i) => (i === t.player ? x + 1 : x));
+      for (const d of t.darts) {
+        if ((CRICKET_NUMBERS as readonly number[]).includes(d.segment)) marks[t.player] += d.multiplier;
+        if (d.multiplier > 0) hits[t.player]++;
+      }
+    }
+  const fmt = (x: number) => x.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = m.leg;
+  if (s.kind === "cricket")
+    return [
+      ["Punkte (letztes Leg)", s.score.map(String)],
+      ["Marks pro Runde", marks.map((x, i) => (darts[i] ? fmt((x / darts[i]) * 3) : "–"))],
+      ["Darts", darts.map(String)],
+    ];
+  if (s.kind === "atc")
+    return [
+      ["Darts", darts.map(String)],
+      ["Fortschritt (letztes Leg)", s.progress.map((p) => `${p} / ${ATC_TARGETS.length}`)],
+    ];
+  return [
+    ["Punkte (letztes Leg)", s.score.map(String)],
+    ["Shanghais", shanghais.map(String)],
+    ["Darts", darts.map(String)],
+  ];
+}

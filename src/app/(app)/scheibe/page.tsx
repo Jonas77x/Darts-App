@@ -7,7 +7,7 @@ import { useDoc } from "@/data/hooks";
 import { startMatch } from "@/logic/evening";
 import { useEvening, usePlayers, useSaveGame } from "@/logic/useEvening";
 import { Button } from "@/ui/bits";
-import Scoring from "@/ui/Scoring";
+import GameScreen from "@/ui/GameScreen";
 import { Shell } from "@/ui/Shell";
 
 export default function ScheibePage() {
@@ -81,7 +81,7 @@ function Scheibe() {
 
   return (
     <Shell bare>
-      <Scoring
+      <GameScreen
         key={game.id}
         game={game}
         players={players}
