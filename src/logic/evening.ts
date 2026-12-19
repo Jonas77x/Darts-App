@@ -3,10 +3,10 @@
  * tournament / game engines: who plays where, what's next, who won.
  */
 import { playMatch, type X01Settings } from "@/game/x01";
-import { buildStructure, placements, resolve, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
+import { buildStructure, placements, resolve, roundName, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
 import { fillBoards, queue, type Assignments } from "@/tournament/scheduler";
 import type { Store } from "@/data/store";
-import { gameId, newId, type Game, type Tournament } from "@/data/types";
+import { gameId, newId, type Game, type StageLength, type Tournament } from "@/data/types";
 
 export type EveningView = {
   matches: ResolvedMatch[];
@@ -44,10 +44,30 @@ export function eveningView(t: Tournament, games: Game[]): EveningView {
   };
 }
 
+/** Stage key of a match: "group", or "ko1" (final), "ko2" (semi-final), ... */
+export function stageKey(m: { stage: "group" | "ko"; round: number }, koRounds: number): string {
+  return m.stage === "group" ? "group" : `ko${koRounds - m.round}`;
+}
+
+/** Stages of a structure in playing order, with a German name. */
+export function stagesOf(structure: { matches: { stage: "group" | "ko"; round: number }[]; koRounds: number }): { key: string; label: string }[] {
+  const out: { key: string; label: string }[] = [];
+  if (structure.matches.some((m) => m.stage === "group")) out.push({ key: "group", label: "Gruppe" });
+  for (let left = structure.koRounds; left >= 1; left--) out.push({ key: `ko${left}`, label: roundName(left) });
+  return out;
+}
+
+/** Settings for one match: the tournament's settings with that stage's length. */
+export function settingsFor(t: Tournament, m: { stage: "group" | "ko"; round: number }): X01Settings {
+  const len = t.stageLength?.[stageKey(m, t.structure.koRounds)];
+  return len ? { ...t.settings, ...len } : t.settings;
+}
+
 export type NewTournament = {
   name: string;
   seasonId: string | null;
   playoff?: boolean;
+  excluded?: boolean;
   format: Format;
   players: string[];
   /** Keep the given order as seeding (play-offs) instead of a random draw. */
@@ -55,6 +75,7 @@ export type NewTournament = {
   groups?: number;
   advance?: number;
   settings: X01Settings;
+  stageLength?: Record<string, StageLength>;
   boards: number;
   createdBy: string | null;
 };
@@ -68,10 +89,12 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
     name: o.name,
     seasonId: o.seasonId,
     playoff: o.playoff,
+    ...(o.excluded ? { excluded: true } : {}),
     createdAt: Date.now(),
     createdBy: o.createdBy,
     format: o.format,
     settings: o.settings,
+    ...(o.stageLength && Object.keys(o.stageLength).length ? { stageLength: o.stageLength } : {}),
     boards: o.boards,
     structure,
     status: "running",
@@ -92,7 +115,7 @@ export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, 
     slotId: m.id,
     board,
     players: [m.playerA!, m.playerB!],
-    settings: t.settings,
+    settings: settingsFor(t, m),
     starter: 0,
     turns: [],
     createdAt: Date.now(),

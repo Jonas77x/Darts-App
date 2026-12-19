@@ -103,7 +103,7 @@ describe("boards", () => {
 
 describe("season", () => {
   it("adds up 5/3/2 points and makes play-offs of the top four", () => {
-    expect([1, 2, 3, 4, 5].map(seasonPoints)).toEqual([5, 3, 2, 2, 0]);
+    expect([1, 2, 3, 4, 5].map((p) => seasonPoints(p))).toEqual([5, 3, 2, 2, 0]);
     const s = buildStructure({ format: "ko", players: P(8) });
     const evening = { structure: s, results: playAll(s) };
     const table = seasonTable([evening, evening]);

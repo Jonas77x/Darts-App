@@ -320,10 +320,14 @@ export function placements(structure: Structure, results: Record<string, Result>
   return place;
 }
 
-/** Season points for a placement (Premier League style): 5 / 3 / 2 / 0. */
-export function seasonPoints(place: number): number {
-  if (place === 1) return 5;
-  if (place === 2) return 3;
-  if (place === 3 || place === 4) return 2;
+/** Points for winner, finalist and semi-finalists (place 3 and 4); everyone else 0. */
+export type PointsRule = { win: number; final: number; semi: number };
+export const DEFAULT_POINTS: PointsRule = { win: 5, final: 3, semi: 2 };
+
+/** Season points for a placement: 5 / 3 / 2 / 0 unless the season says otherwise. */
+export function seasonPoints(place: number, rule: PointsRule = DEFAULT_POINTS): number {
+  if (place === 1) return rule.win;
+  if (place === 2) return rule.final;
+  if (place === 3 || place === 4) return rule.semi;
   return 0;
 }

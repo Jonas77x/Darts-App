@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
+import { useApp } from "@/data/AppProvider";
 import { useDoc, useColl } from "@/data/hooks";
 import type { Player, Tournament } from "@/data/types";
 import { describeSettings } from "@/game/x01";
-import { type EveningView } from "@/logic/evening";
+import { stagesOf, type EveningView } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
-import { groupTable, roundName, seasonPoints, type ResolvedMatch } from "@/tournament/tournament";
+import { DEFAULT_POINTS, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
@@ -71,7 +72,10 @@ function Winner({ t, players }: { t: Tournament; players: Map<string, Player> })
 }
 
 function Detail({ id }: { id: string }) {
+  const { store } = useApp();
   const t = useDoc("tournaments", id);
+  const seasons = useColl("seasons");
+  const season = t?.seasonId ? (seasons ?? []).find((s) => s.id === t.seasonId) : undefined;
   const players = usePlayers();
   const { view } = useEvening(t);
   const hasGroups = t?.format !== "ko";
@@ -92,11 +96,30 @@ function Detail({ id }: { id: string }) {
     <Shell>
       <PageHeader title={t.name} sub={`${FORMAT[t.format]} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
       <div className="safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
-        <div className="text-[14px] text-mut">{describeSettings(t.settings)}</div>
+        <div className="text-[14px] text-mut">
+          {describeSettings(t.settings)}
+          {t.stageLength &&
+            ` · ${stagesOf(t.structure)
+              .map((st) => {
+                const l = t.stageLength![st.key];
+                return l ? `${st.label} ${l.setsToWin > 0 ? `Bo${l.setsToWin * 2 - 1} Sets` : `Bo${l.legsToWin * 2 - 1}`}` : null;
+              })
+              .filter(Boolean)
+              .join(" · ")}`}
+        </div>
+        {season && !t.playoff && (
+          <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px]">
+            <span>
+              Zählt für die Rangliste
+              <span className="block text-[13px] text-mut">{season.name}</span>
+            </span>
+            <input type="checkbox" checked={!t.excluded} onChange={(e) => void store.put("tournaments", { ...t, excluded: !e.target.checked, updatedAt: Date.now() })} className="h-6 w-6 accent-[var(--a-link)]" />
+          </label>
+        )}
         {options.length > 1 && <Segmented label="Ansicht" value={current} options={options} onChange={setTab} />}
         {current === "groups" && <Groups t={t} view={view} players={players} />}
         {current === "ko" && <Bracket t={t} view={view} players={players} />}
-        {current === "result" && <Placements view={view} players={players} />}
+        {current === "result" && <Placements view={view} players={players} rule={!season || t.excluded || t.playoff ? null : (season.points ?? DEFAULT_POINTS)} />}
         {t.status === "running" && (
           <Button kind="plain" href="/">
             Zur Übersicht vom Abend
@@ -234,7 +257,7 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
   );
 }
 
-function Placements({ view, players }: { view: EveningView; players: Map<string, Player> }) {
+function Placements({ view, players, rule }: { view: EveningView; players: Map<string, Player>; rule: PointsRule | null }) {
   const rows = [...(view.placements ?? [])].sort((a, b) => a[1] - b[1]);
   return (
     <Card>
@@ -245,7 +268,7 @@ function Placements({ view, players }: { view: EveningView; players: Map<string,
             <span className="num w-6 font-bold text-mut">{place}.</span>
             <Badge player={players.get(pid)} />
             <span className="flex-1 font-semibold">{players.get(pid)?.name ?? "?"}</span>
-            <span className="num text-[14px] text-mut">+{seasonPoints(place)} Pkt</span>
+            {rule && <span className="num text-[14px] text-mut">+{seasonPoints(place, rule)} Pkt</span>}
           </Row>
         </div>
       ))}

@@ -15,13 +15,13 @@ export function useRanks(): Map<string, number> {
     const ranks = new Map<string, number>();
     if (!season || !tournaments || !games) return ranks;
     const evenings = tournaments
-      .filter((t) => t.seasonId === season.id && !t.playoff)
+      .filter((t) => t.seasonId === season.id && !t.playoff && !t.excluded)
       .map((t) => {
         const results: Record<string, Result> = {};
         for (const g of games) if (g.tournamentId === t.id && g.slotId && g.result) results[g.slotId] = g.result;
         return { structure: t.structure, results };
       });
-    seasonTable(evenings).forEach((r, i) => {
+    seasonTable(evenings, [], season.points).forEach((r, i) => {
       if (r.points > 0 || r.legsFor > 0) ranks.set(r.player, i + 1);
     });
     return ranks;

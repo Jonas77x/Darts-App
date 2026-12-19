@@ -1,4 +1,4 @@
-import type { Result, Structure, Format } from "@/tournament/tournament";
+import type { Result, Structure, Format, PointsRule } from "@/tournament/tournament";
 import type { Turn, X01Settings } from "@/game/x01";
 
 export type Coll = "players" | "seasons" | "tournaments" | "games";
@@ -17,7 +17,18 @@ export type Player = Doc & {
   flag?: string | null;
 };
 
-export type Season = Doc & { name: string; evenings: number; createdAt: number; closed?: boolean };
+export type StageLength = { legsToWin: number; setsToWin: number };
+
+export type Season = Doc & {
+  name: string;
+  evenings: number;
+  createdAt: number;
+  closed?: boolean;
+  /** Points per evening for winner / finalist / semi-finalists (default 5 / 3 / 2). */
+  points?: PointsRule;
+  /** How many go to the play-offs: 0 (none), 2 (final only), 4 (default) or 8. */
+  playoffs?: number;
+};
 
 export type Tournament = Doc & {
   name: string;
@@ -28,6 +39,10 @@ export type Tournament = Doc & {
   createdBy: string | null;
   format: Format;
   settings: X01Settings;
+  /** Match length per stage ("group", "ko1" = final, "ko2" = semi-final, ...). Missing = settings. */
+  stageLength?: Record<string, StageLength>;
+  /** Left out of the season table (friendly evening). */
+  excluded?: boolean;
   boards: number;
   structure: Structure;
   status: "running" | "finished" | "cancelled";

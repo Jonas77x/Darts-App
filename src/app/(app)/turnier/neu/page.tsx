@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
-import type { Tournament } from "@/data/types";
+import type { StageLength, Tournament } from "@/data/types";
 import { DEFAULT_SETTINGS, type X01Settings } from "@/game/x01";
-import { createTournament } from "@/logic/evening";
+import { createTournament, stagesOf } from "@/logic/evening";
 import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
@@ -20,7 +20,7 @@ export default function NeuesTurnier() {
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
   const season = useMemo(() => (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [seasons]);
-  const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && t.seasonId === season.id && !t.playoff).length + 1, [tournaments, season]);
+  const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && t.seasonId === season.id && !t.playoff && !t.excluded).length + 1, [tournaments, season]);
 
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -35,16 +35,19 @@ export default function NeuesTurnier() {
   const countsForSeason = inSeason && !!season;
   const defaultName = countsForSeason ? `Abend ${eveningNo}` : `Turnier ${new Date().toLocaleDateString("de-DE")}`;
 
-  // Check the structure up front so the button can explain what is wrong.
-  const problem = useMemo(() => {
-    if (selected.length < 2) return "Wähle mindestens 2 Spieler.";
+  // Build the structure up front: the button can explain what is wrong, and we know the rounds.
+  const preview = useMemo(() => {
+    if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [] };
     try {
-      buildStructure({ format, players: selected, groups, advance });
-      return null;
+      return { problem: null, stages: stagesOf(buildStructure({ format, players: selected, groups, advance })) };
     } catch (e) {
-      return (e as Error).message;
+      return { problem: (e as Error).message, stages: [] };
     }
   }, [selected, format, groups, advance]);
+  const problem = preview.problem;
+  const [perStage, setPerStage] = useState(false);
+  const [stageLength, setStageLength] = useState<Record<string, StageLength>>({});
+  const lengthOf = (key: string): StageLength => stageLength[key] ?? { legsToWin: settings.legsToWin, setsToWin: settings.setsToWin };
 
   const create = async () => {
     if (problem) return;
@@ -52,12 +55,14 @@ export default function NeuesTurnier() {
     try {
       await createTournament(store, {
         name: name.trim() || defaultName,
-        seasonId: countsForSeason ? season!.id : null,
+        seasonId: season?.id ?? null,
+        excluded: season ? !inSeason : undefined,
         format,
         players: selected,
         groups,
         advance,
         settings,
+        stageLength: perStage ? Object.fromEntries(preview.stages.map((st) => [st.key, lengthOf(st.key)])) : undefined,
         boards,
         createdBy: meId,
       });
@@ -121,6 +126,46 @@ export default function NeuesTurnier() {
         <Card className="p-3">
           <SettingsForm value={settings} onChange={setSettings} />
         </Card>
+
+        {preview.stages.length > 1 && (
+          <>
+            <SectionTitle>Spiellänge pro Runde</SectionTitle>
+            <Card className="flex flex-col gap-3 p-3">
+              <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
+                <span>
+                  Jede Runde einzeln einstellen
+                  <span className="block text-[13px] text-mut">z. B. Finale länger als die Gruppenspiele</span>
+                </span>
+                <input type="checkbox" checked={perStage} onChange={(e) => setPerStage(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+              </label>
+              {perStage &&
+                preview.stages.map((st) => {
+                  const len = lengthOf(st.key);
+                  const set = (patch: Partial<StageLength>) => setStageLength({ ...stageLength, [st.key]: { ...len, ...patch } });
+                  return (
+                    <div key={st.key} className="flex items-center gap-2 border-t border-line pt-3">
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{st.label}</span>
+                      <select aria-label={`${st.label}: Legs`} value={len.legsToWin} onChange={(e) => set({ legsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>
+                            {len.setsToWin > 0 ? `Set: Bo${n * 2 - 1} Legs` : `Best of ${n * 2 - 1} Legs`}
+                          </option>
+                        ))}
+                      </select>
+                      <select aria-label={`${st.label}: Sets`} value={len.setsToWin} onChange={(e) => set({ setsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
+                        <option value={0}>ohne Sets</option>
+                        {[2, 3, 4].map((n) => (
+                          <option key={n} value={n}>
+                            Best of {n * 2 - 1} Sets
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+            </Card>
+          </>
+        )}
 
         <div className="mt-5 flex flex-col gap-1">
           <Button onClick={create} disabled={!!problem || busy}>
