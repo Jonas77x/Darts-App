@@ -10,10 +10,11 @@ import { describeSettings, playMatch } from "@/game/x01";
 import { matchStats } from "@/game/stats";
 import { startMatch } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
-import { Badge, Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
+import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
+import { HomeIdle } from "@/ui/Home";
 
 export default function Heute() {
   const tournaments = useColl("tournaments");
@@ -33,34 +34,7 @@ export default function Heute() {
 
 function Idle({ last }: { last: Tournament | null }) {
   const players = usePlayers();
-  const { view } = useEvening(last);
-  const winner = view?.placements ? [...view.placements].find(([, p]) => p === 1)?.[0] : null;
-  return (
-    <div className="flex flex-col gap-3">
-      <Card className="flex flex-col gap-3 p-5">
-        <p className="text-[17px]">Kein Turnier läuft gerade.</p>
-        <Button href="/turnier/neu/">Turnier erstellen</Button>
-        <Button kind="plain" href="/spiel/?neu=1">
-          Freies Spiel
-        </Button>
-      </Card>
-      {last && (
-        <>
-          <SectionTitle>Letztes Turnier</SectionTitle>
-          <Card>
-            <Row href={`/turnier/?id=${last.id}`}>
-              {winner && <Badge player={players.get(winner)} />}
-              <div className="flex-1">
-                <div className="font-semibold">{last.name}</div>
-                <div className="text-[13px] text-mut">{winner ? `Sieger: ${players.get(winner)?.name}` : FORMAT[last.format]}</div>
-              </div>
-              <span className="text-mut">›</span>
-            </Row>
-          </Card>
-        </>
-      )}
-    </div>
-  );
+  return <HomeIdle last={last} players={players} />;
 }
 
 function Running({ t }: { t: Tournament }) {
