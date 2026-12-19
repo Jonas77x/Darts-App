@@ -5,10 +5,11 @@ import { useApp } from "@/data/AppProvider";
 import { byId, useColl } from "@/data/hooks";
 import type { Game, Player, Tournament } from "@/data/types";
 import { eveningView, type EveningView } from "./evening";
+import { PlayerMap } from "./bots";
 
 export function usePlayers(): Map<string, Player> {
   const players = useColl("players");
-  return useMemo(() => byId(players), [players]);
+  return useMemo(() => new PlayerMap(byId(players)), [players]);
 }
 
 /** Tournament + its games, kept live. Marks the tournament finished once all matches are played. */

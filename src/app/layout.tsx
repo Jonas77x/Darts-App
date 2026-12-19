@@ -6,7 +6,7 @@ const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 export const metadata: Metadata = {
   title: "Darts",
   description: "Dart-Zähler mit Kamera-Erkennung für unsere Freundesgruppe",
-  appleWebApp: { capable: true, title: "Darts", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Darts", statusBarStyle: "black" },
   icons: { icon: `${base}/icon-192.png`, apple: `${base}/apple-touch-icon.png` },
 };
 

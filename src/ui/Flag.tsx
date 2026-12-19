@@ -21,8 +21,10 @@ export const FLAGS: Record<string, { label: string; code: string; bg: string }> 
   HR: { label: "Kroatien", code: "CRO", bg: H("#ff0000", "#fff", "#171796") },
 };
 
+const BOT = { label: "Computer", code: "BOT", bg: "repeating-linear-gradient(90deg, #62d8e8 0 3px, #1c1f26 0 5px)" };
+
 export function Flag({ code, showCode = true }: { code?: string | null; showCode?: boolean }) {
-  const f = FLAGS[code ?? "DE"] ?? FLAGS.DE;
+  const f = code === "BOT" ? BOT : (FLAGS[code ?? "DE"] ?? FLAGS.DE);
   return (
     <span className="inline-flex flex-col items-center gap-px text-[8px] font-bold leading-none tracking-wide text-plate-mut" title={f.label}>
       <i aria-hidden="true" className="block h-[14px] w-[22px] rounded-[1px] shadow-[0_0_0_0.5px_rgba(255,255,255,0.3)]" style={{ background: f.bg }} />
