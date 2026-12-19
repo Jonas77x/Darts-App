@@ -1,0 +1,285 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useApp } from "@/data/AppProvider";
+import { useColl } from "@/data/hooks";
+import { newId, type Game, type Season, type Tournament } from "@/data/types";
+import { addStats, average, checkoutRate, emptyStats, fmtAvg, fmtPct, matchStats, type PlayerStats } from "@/game/stats";
+import { DEFAULT_SETTINGS, playMatch } from "@/game/x01";
+import { createTournament } from "@/logic/evening";
+import { usePlayers } from "@/logic/useEvening";
+import { seasonTable, type EveningResult } from "@/tournament/season";
+import { placements, type Result } from "@/tournament/tournament";
+import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { PageHeader, Shell } from "@/ui/Shell";
+
+const SEASON_EVENINGS = 10;
+
+export default function Rangliste() {
+  const { store } = useApp();
+  const seasons = useColl("seasons");
+  const tournaments = useColl("tournaments");
+  const games = useColl("games");
+  const players = usePlayers();
+  const [tab, setTab] = useState<"table" | "stats">("table");
+  const sortedSeasons = useMemo(() => [...(seasons ?? [])].sort((a, b) => b.createdAt - a.createdAt), [seasons]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const season = sortedSeasons.find((s) => s.id === picked) ?? sortedSeasons[0] ?? null;
+
+  const data = useMemo(() => (season && tournaments && games ? seasonData(season, tournaments, games) : null), [season, tournaments, games]);
+
+  const startSeason = async () => {
+    const n = (seasons?.length ?? 0) + 1;
+    for (const s of seasons ?? []) if (!s.closed) await store.put("seasons", { ...s, closed: true });
+    const s: Season = { id: newId(), name: `Saison ${n}`, evenings: SEASON_EVENINGS, createdAt: Date.now(), updatedAt: Date.now() };
+    await store.put("seasons", s);
+    setPicked(s.id);
+  };
+
+  if (seasons === undefined) return <Shell><PageHeader title="Rangliste" /></Shell>;
+
+  return (
+    <Shell>
+      <PageHeader title="Rangliste" sub={season ? `${season.name} · ${data?.played ?? 0} von ${season.evenings} Abenden` : undefined} />
+      <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col gap-3 pb-8">
+        {!season ? (
+          <Card className="flex flex-col gap-3 p-5">
+            <p>
+              Noch keine Saison. Eine Saison hat {SEASON_EVENINGS} Turnierabende. Pro Abend gibt es Punkte: Sieg 5, Finale 3, Halbfinale 2. Danach spielen die besten vier die Play-offs.
+            </p>
+            <Button onClick={startSeason}>Saison starten</Button>
+          </Card>
+        ) : (
+          <>
+            {sortedSeasons.length > 1 && (
+              <select value={season.id} onChange={(e) => setPicked(e.target.value)} aria-label="Saison" className="min-h-[44px] rounded-xl bg-card px-3 text-[16px]">
+                {sortedSeasons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.closed ? " (beendet)" : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Segmented label="Ansicht" value={tab} onChange={setTab} options={[{ value: "table", label: "Tabelle" }, { value: "stats", label: "Statistiken" }]} />
+            {data && tab === "table" && <Table season={season} data={data} players={players} onNewSeason={startSeason} />}
+            {data && tab === "stats" && <Stats data={data} players={players} />}
+          </>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+type SeasonData = {
+  evenings: Tournament[];
+  playoff: Tournament | null;
+  played: number;
+  table: ReturnType<typeof seasonTable>;
+  stats: Map<string, PlayerStats>;
+  champion: string | null;
+};
+
+function resultsOf(t: Tournament, games: Game[]): Record<string, Result> {
+  const r: Record<string, Result> = {};
+  for (const g of games) if (g.tournamentId === t.id && g.slotId && g.result) r[g.slotId] = g.result;
+  return r;
+}
+
+function seasonData(season: Season, tournaments: Tournament[], games: Game[]): SeasonData {
+  const mine = tournaments.filter((t) => t.seasonId === season.id).sort((a, b) => a.createdAt - b.createdAt);
+  const evenings = mine.filter((t) => !t.playoff);
+  const playoff = mine.find((t) => t.playoff) ?? null;
+  const evResults: EveningResult[] = evenings.map((t) => ({ structure: t.structure, results: resultsOf(t, games) }));
+  const played = evResults.filter((e) => placements(e.structure, e.results) !== null).length;
+  const table = seasonTable(evResults);
+  const stats = new Map<string, PlayerStats>();
+  const ids = new Set(mine.map((t) => t.id));
+  for (const g of games) {
+    if (!g.tournamentId || !ids.has(g.tournamentId) || g.turns.length === 0) continue;
+    const per = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
+    g.players.forEach((p, i) => stats.set(p, addStats(stats.get(p) ?? emptyStats(), per[i])));
+  }
+  let champion: string | null = null;
+  if (playoff) {
+    const pl = placements(playoff.structure, resultsOf(playoff, games));
+    champion = pl ? ([...pl].find(([, p]) => p === 1)?.[0] ?? null) : null;
+  }
+  return { evenings, playoff, played, table, stats, champion };
+}
+
+function Table({ season, data, players, onNewSeason }: { season: Season; data: SeasonData; players: ReturnType<typeof usePlayers>; onNewSeason: () => void }) {
+  const { store, meId } = useApp();
+  const router = useRouter();
+  const name = (id: string) => players.get(id)?.name ?? "?";
+  const canPlayoff = !data.playoff && data.table.length >= 4 && data.played > 0;
+  const regularDone = data.played >= season.evenings;
+
+  const startPlayoffs = async () => {
+    const top = data.table.slice(0, 4).map((r) => r.player);
+    await createTournament(store, {
+      name: `Play-offs ${season.name}`,
+      seasonId: season.id,
+      playoff: true,
+      format: "ko",
+      players: top,
+      seeded: true,
+      settings: data.evenings.at(-1)?.settings ?? DEFAULT_SETTINGS,
+      boards: 2,
+      createdBy: meId,
+    });
+    router.push("/");
+  };
+
+  return (
+    <>
+      {data.champion && (
+        <Card className="pop flex items-center gap-4 p-4">
+          <Badge player={players.get(data.champion)} size={52} />
+          <div>
+            <div className="text-[13px] font-semibold uppercase tracking-wide text-mut">Saisonsieger</div>
+            <div className="text-[24px] font-bold">{name(data.champion)}</div>
+          </div>
+        </Card>
+      )}
+      {data.table.length === 0 ? (
+        <Card className="p-5 text-mut">Noch kein Abend gespielt. Lege unter „Turnier“ einen Abend an, der für die Rangliste zählt.</Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <table className="num w-full text-[15px]">
+            <thead>
+              <tr className="text-[12px] text-mut">
+                <th className="py-2 pl-4 text-left font-semibold">#</th>
+                <th className="py-2 text-left font-semibold">Spieler</th>
+                <th className="py-2 text-right font-semibold">Abende</th>
+                <th className="py-2 text-right font-semibold">Siege</th>
+                <th className="py-2 text-right font-semibold">Legs ±</th>
+                <th className="py-2 pr-4 text-right font-semibold">Pkt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.table.map((r, i) => {
+                const diff = r.legsFor - r.legsAgainst;
+                return (
+                  <tr key={r.player} className={`border-t border-line ${i === 3 ? "border-b-2 border-b-acc border-dashed" : ""}`}>
+                    <td className={`py-2.5 pl-4 font-bold ${i < 4 ? "text-acc" : "text-mut"}`}>{i + 1}</td>
+                    <td className="py-2.5">
+                      <span className="flex items-center gap-2 font-semibold">
+                        <Badge player={players.get(r.player)} size={24} />
+                        {name(r.player)}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-right text-mut">{r.evenings}</td>
+                    <td className="py-2.5 text-right text-mut">{r.wins}</td>
+                    <td className="py-2.5 text-right text-mut">{diff > 0 ? `+${diff}` : diff}</td>
+                    <td className="py-2.5 pr-4 text-right font-bold">{r.points}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      <p className="px-1 text-[13px] text-mut">Über der Linie: Play-offs (1 gegen 4, 2 gegen 3, dann Finale). Pro Abend: Sieg 5, Finale 3, Halbfinale 2 Punkte. Bei Gleichstand zählt die Leg-Differenz.</p>
+
+      {canPlayoff && !season.closed && (
+        <Card className="flex flex-col gap-2 p-4">
+          <div className="font-semibold">Play-offs</div>
+          <p className="text-[14px] text-mut">{regularDone ? "Alle Abende sind gespielt." : `Erst ${data.played} von ${season.evenings} Abenden gespielt. Ihr könnt trotzdem schon starten.`}</p>
+          <Button onClick={startPlayoffs} kind={regularDone ? "primary" : "plain"}>
+            Play-offs starten
+          </Button>
+        </Card>
+      )}
+      {data.playoff && (
+        <Card>
+          <Row href={`/turnier/?id=${data.playoff.id}`}>
+            <span className="flex-1">Play-offs ansehen</span>
+            <span className="text-mut">›</span>
+          </Row>
+        </Card>
+      )}
+      {data.champion && !season.closed && (
+        <Button kind="plain" onClick={onNewSeason}>
+          Neue Saison starten
+        </Button>
+      )}
+
+      {data.evenings.length > 0 && (
+        <>
+          <SectionTitle>Abende</SectionTitle>
+          <Card>
+            {[...data.evenings].reverse().map((t, i) => (
+              <div key={t.id}>
+                {i > 0 && <Divider />}
+                <Row href={`/turnier/?id=${t.id}`}>
+                  <span className="flex-1">{t.name}</span>
+                  <span className="text-[13px] text-mut">{new Date(t.createdAt).toLocaleDateString("de-DE")}</span>
+                  <span className="text-mut">›</span>
+                </Row>
+              </div>
+            ))}
+          </Card>
+        </>
+      )}
+    </>
+  );
+}
+
+function Stats({ data, players }: { data: SeasonData; players: ReturnType<typeof usePlayers> }) {
+  const rows = [...data.stats].filter(([, s]) => s.darts > 0);
+  if (rows.length === 0) return <Card className="p-5 text-mut">Noch keine Würfe in dieser Saison.</Card>;
+  const name = (id: string) => players.get(id)?.name ?? "?";
+  const best = (f: (s: PlayerStats) => number, fmt: (x: number) => string) => {
+    const [id, s] = rows.reduce((a, b) => (f(b[1]) > f(a[1]) ? b : a));
+    return { who: name(id), value: f(s) > 0 ? fmt(f(s)) : "–" };
+  };
+  const tiles = [
+    { label: "Bester Average", ...best(average, fmtAvg) },
+    { label: "Meiste 180er", ...best((s) => s.t180, String) },
+    { label: "Höchstes Finish", ...best((s) => s.highestFinish, String) },
+    { label: "Checkout-Quote", ...best(checkoutRate, fmtPct) },
+  ];
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {tiles.map((t) => (
+          <Card key={t.label} className="p-3">
+            <div className="text-[13px] text-mut">{t.label}</div>
+            <div className="num text-[26px] font-bold leading-tight">{t.value}</div>
+            <div className="text-[14px]">{t.who}</div>
+          </Card>
+        ))}
+      </div>
+      <Card className="overflow-x-auto">
+        <table className="num w-full min-w-[440px] text-[15px]">
+          <thead>
+            <tr className="text-[12px] text-mut">
+              <th className="py-2 pl-4 text-left font-semibold">Spieler</th>
+              <th className="py-2 text-right font-semibold">Ø</th>
+              <th className="py-2 text-right font-semibold">180</th>
+              <th className="py-2 text-right font-semibold">140+</th>
+              <th className="py-2 text-right font-semibold">Finish</th>
+              <th className="py-2 pr-4 text-right font-semibold">Check-out</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows
+              .sort((a, b) => average(b[1]) - average(a[1]))
+              .map(([id, s]) => (
+                <tr key={id} className="border-t border-line">
+                  <td className="py-2.5 pl-4 font-semibold">{name(id)}</td>
+                  <td className="py-2.5 text-right font-bold">{fmtAvg(average(s))}</td>
+                  <td className="py-2.5 text-right">{s.t180}</td>
+                  <td className="py-2.5 text-right">{s.t140}</td>
+                  <td className="py-2.5 text-right">{s.highestFinish || "–"}</td>
+                  <td className="py-2.5 pr-4 text-right">{fmtPct(checkoutRate(s))}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </Card>
+    </>
+  );
+}

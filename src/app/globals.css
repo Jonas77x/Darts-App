@@ -30,3 +30,133 @@ body {
 button {
   touch-action: manipulation;
 }
+
+/* ---------- App (everything except the camera station) ---------- */
+.app {
+  --a-bg: #f2f2f7;
+  --a-card: #ffffff;
+  --a-ink: #0b0b0f;
+  --a-mut: #5f6068;
+  --a-line: #e2e2e8;
+  --a-fill: #e9e9ee;
+  --a-acc: #1f7a3f;
+  --a-acc-ink: #ffffff;
+  --a-live: #d62828;
+  --a-hi: #e8590c;
+  --a-key: #ffffff;
+  --a-bar: rgba(250, 250, 252, 0.92);
+  --a-radius: 16px;
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+.app[data-theme="dark"] {
+  --a-bg: #000000;
+  --a-card: #1c1c1e;
+  --a-ink: #ffffff;
+  --a-mut: #a1a1aa;
+  --a-line: #2c2c2e;
+  --a-fill: #2c2c2e;
+  --a-acc: #30d158;
+  --a-acc-ink: #04140a;
+  --a-live: #ff453a;
+  --a-hi: #ff8a3d;
+  --a-key: #2a2a2d;
+  --a-bar: rgba(22, 22, 24, 0.92);
+  color-scheme: dark;
+}
+body:has(.app) {
+  background: var(--a-bg);
+}
+body:has(.app[data-theme="dark"]) {
+  background: #000;
+}
+
+@theme inline {
+  --color-app: var(--a-bg);
+  --color-card: var(--a-card);
+  --color-ink: var(--a-ink);
+  --color-mut: var(--a-mut);
+  --color-line: var(--a-line);
+  --color-fill: var(--a-fill);
+  --color-acc: var(--a-acc);
+  --color-acc-ink: var(--a-acc-ink);
+  --color-live: var(--a-live);
+  --color-hi: var(--a-hi);
+  --color-key: var(--a-key);
+}
+
+.app .num {
+  font-variant-numeric: tabular-nums;
+}
+.app .safe-top {
+  padding-top: max(env(safe-area-inset-top), 12px);
+}
+.app .safe-x {
+  padding-left: max(env(safe-area-inset-left), 16px);
+  padding-right: max(env(safe-area-inset-right), 16px);
+}
+.app .safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+}
+
+@keyframes a-pulse { 50% { opacity: 0.3; } }
+@keyframes a-up { from { transform: translateY(10px); opacity: 0; } }
+@keyframes a-pop { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes a-slide { from { transform: translateX(-30px); opacity: 0; } }
+@keyframes a-burst { 0% { transform: scale(0.4); opacity: 0; } 25% { transform: scale(1.1); opacity: 1; } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.05); opacity: 0; } }
+.app .pulse { animation: a-pulse 1.4s ease-in-out infinite; }
+.app .up { animation: a-up 0.35s ease-out both; }
+.app .pop { animation: a-pop 0.4s ease-out; }
+.app .slide { animation: a-slide 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.app .burst { animation: a-burst 1.6s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .app .pulse, .app .up, .app .pop, .app .slide, .app .burst { animation: none; }
+}
+
+/* Shell: tab bar at the bottom in portrait, rail on the left on a phone in landscape. */
+.app .shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.app .shell-main { flex: 1; min-width: 0; }
+.app .shell-nav {
+  position: sticky; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--a-bar); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-top: 0.5px solid var(--a-line);
+  padding: 6px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 8px);
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .shell { flex-direction: row-reverse; }
+  .app .shell-nav {
+    position: sticky; top: 0; height: 100dvh; width: calc(76px + env(safe-area-inset-left));
+    grid-template-columns: 1fr; grid-auto-rows: 64px; align-content: center;
+    border-top: 0; border-right: 0.5px solid var(--a-line);
+    padding: 0 0 0 env(safe-area-inset-left);
+  }
+}
+
+/* Scoring: stacked in portrait, score left / keypad right in landscape. */
+.app .scoring-grid { flex: 1; grid-template-rows: auto 1fr; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .scoring-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: none; align-items: start; }
+  .app .scoring-grid > :last-child { margin-top: 0; }
+}
+.app .kp { min-height: 46px; }
+.app .kp-l { min-height: 52px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .kp, .app .kp-l { min-height: 38px; }
+}
+
+/* Tournament bracket: one round at a time on a narrow phone, all rounds side by side when there is room. */
+.app .bracket { display: grid; gap: 12px; }
+.app .bracket-col { display: none; flex-direction: column; gap: 8px; }
+.app .bracket-col.is-current { display: flex; }
+.app .bracket-head { display: none; }
+.app .bracket-list { display: flex; flex-direction: column; gap: 10px; }
+@media (min-width: 700px) {
+  .app .bracket-tabs { display: none; }
+  .app .bracket { grid-template-columns: repeat(var(--rounds), minmax(170px, 1fr)); overflow-x: auto; }
+  .app .bracket-col { display: flex; }
+  .app .bracket-head { display: block; padding: 0 4px; }
+  .app .bracket-list { flex: 1; justify-content: space-around; }
+}

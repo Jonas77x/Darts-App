@@ -1,0 +1,84 @@
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import type { Coll, DocOf } from "./types";
+import { parentOf, type Filter, type Store } from "./store";
+
+type Row = { coll: string; id: string; parent: string | null; data: unknown; updated_at: string };
+
+/** Shared data in Supabase: one table `docs`, live updates via Realtime. */
+export class SupabaseStore implements Store {
+  readonly mode = "online" as const;
+  constructor(private sb: SupabaseClient) {}
+
+  async all<C extends Coll>(coll: C, filter?: Filter) {
+    let q = this.sb.from("docs").select("data").eq("coll", coll);
+    if (filter) q = q.eq("parent", filter.parent);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data as Pick<Row, "data">[]).map((r) => r.data as DocOf<C>);
+  }
+
+  async get<C extends Coll>(coll: C, id: string) {
+    const { data, error } = await this.sb.from("docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+    if (error) throw error;
+    return data ? ((data as Pick<Row, "data">).data as DocOf<C>) : null;
+  }
+
+  async put<C extends Coll>(coll: C, doc: DocOf<C>) {
+    const d = { ...doc, updatedAt: Date.now() };
+    const { error } = await this.sb.from("docs").upsert({ coll, id: d.id, parent: parentOf(coll, d as never), data: d });
+    if (error) throw error;
+  }
+
+  async remove(coll: Coll, id: string) {
+    const { error } = await this.sb.from("docs").delete().eq("coll", coll).eq("id", id);
+    if (error) throw error;
+  }
+
+  watch<C extends Coll>(coll: C, cb: (docs: DocOf<C>[]) => void, filter?: Filter) {
+    const docs = new Map<string, DocOf<C>>();
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const emit = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!closed) cb([...docs.values()]);
+      }, 30);
+    };
+    const load = () =>
+      this.all(coll, filter)
+        .then((list) => {
+          docs.clear();
+          for (const d of list) docs.set(d.id, d);
+          emit();
+        })
+        .catch(() => {});
+    const name = `docs-${coll}-${filter?.parent ?? "all"}-${Math.random().toString(36).slice(2)}`;
+    const channel: RealtimeChannel = this.sb
+      .channel(name)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "docs", filter: filter ? `parent=eq.${filter.parent}` : `coll=eq.${coll}` },
+        (p) => {
+          const row = (p.new && Object.keys(p.new).length ? p.new : p.old) as Partial<Row>;
+          if (row.coll && row.coll !== coll) return;
+          if (p.eventType === "DELETE") {
+            if (row.id) docs.delete(row.id);
+          } else if (row.data) {
+            const d = row.data as DocOf<C>;
+            docs.set(d.id, d);
+          }
+          emit();
+        },
+      )
+      .subscribe((status) => {
+        // (Re)load whenever the live connection is (re)established, so nothing is missed.
+        if (status === "SUBSCRIBED") void load();
+      });
+    void load();
+    return () => {
+      closed = true;
+      void this.sb.removeChannel(channel);
+    };
+  }
+}
