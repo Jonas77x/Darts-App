@@ -10,8 +10,9 @@ import { DEFAULT_SETTINGS, playMatch } from "@/game/x01";
 import { createTournament } from "@/logic/evening";
 import { usePlayers } from "@/logic/useEvening";
 import { seasonTable, type EveningResult } from "@/tournament/season";
-import { placements, type Result } from "@/tournament/tournament";
+import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { Field } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 const SEASON_EVENINGS = 10;
@@ -88,12 +89,12 @@ function resultsOf(t: Tournament, games: Game[]): Record<string, Result> {
 }
 
 function seasonData(season: Season, tournaments: Tournament[], games: Game[]): SeasonData {
-  const mine = tournaments.filter((t) => t.seasonId === season.id).sort((a, b) => a.createdAt - b.createdAt);
+  const mine = tournaments.filter((t) => t.seasonId === season.id && !t.excluded).sort((a, b) => a.createdAt - b.createdAt);
   const evenings = mine.filter((t) => !t.playoff);
   const playoff = mine.find((t) => t.playoff) ?? null;
   const evResults: EveningResult[] = evenings.map((t) => ({ structure: t.structure, results: resultsOf(t, games) }));
   const played = evResults.filter((e) => placements(e.structure, e.results) !== null).length;
-  const table = seasonTable(evResults);
+  const table = seasonTable(evResults, [], season.points);
   const stats = new Map<string, PlayerStats>();
   const ids = new Set(mine.map((t) => t.id));
   for (const g of games) {
@@ -113,11 +114,14 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
   const { store, meId } = useApp();
   const router = useRouter();
   const name = (id: string) => players.get(id)?.name ?? "?";
-  const canPlayoff = !data.playoff && data.table.length >= 4 && data.played > 0;
+  const size = season.playoffs ?? 4;
+  const canPlayoff = size >= 2 && !data.playoff && data.table.length >= size && data.played > 0;
   const regularDone = data.played >= season.evenings;
+  const pts = season.points ?? DEFAULT_POINTS;
+  const [editing, setEditing] = useState(false);
 
   const startPlayoffs = async () => {
-    const top = data.table.slice(0, 4).map((r) => r.player);
+    const top = data.table.slice(0, size).map((r) => r.player);
     await createTournament(store, {
       name: `Play-offs ${season.name}`,
       seasonId: season.id,
@@ -162,8 +166,8 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
               {data.table.map((r, i) => {
                 const diff = r.legsFor - r.legsAgainst;
                 return (
-                  <tr key={r.player} className={`border-t border-line ${i === 3 ? "border-b-2 border-b-link border-dashed" : ""}`}>
-                    <td className={`py-2.5 pl-4 font-bold ${i < 4 ? "text-link" : "text-mut"}`}>{i + 1}</td>
+                  <tr key={r.player} className={`border-t border-line ${size >= 2 && i === size - 1 ? "border-b-2 border-dashed border-b-link" : ""}`}>
+                    <td className={`py-2.5 pl-4 font-bold ${i < size ? "text-link" : "text-mut"}`}>{i + 1}</td>
                     <td className="py-2.5">
                       <span className="flex items-center gap-2 font-semibold">
                         <Badge player={players.get(r.player)} size={24} />
@@ -181,7 +185,15 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
           </table>
         </Card>
       )}
-      <p className="px-1 text-[13px] text-mut">Über der Linie: Play-offs (1 gegen 4, 2 gegen 3, dann Finale). Pro Abend: Sieg 5, Finale 3, Halbfinale 2 Punkte. Bei Gleichstand zählt die Leg-Differenz.</p>
+      <p className="px-1 text-[13px] text-mut">
+        {size >= 2 ? `Über der Linie: Play-offs der besten ${size}. ` : "Keine Play-offs: Wer am Ende vorne liegt, gewinnt die Saison. "}
+        Pro Abend: Sieg {pts.win}, Finale {pts.final}, Halbfinale {pts.semi} Punkte. Bei Gleichstand zählt die Leg-Differenz.
+      </p>
+      {!season.closed && (editing ? <SeasonSettings season={season} onDone={() => setEditing(false)} /> : (
+        <Button kind="plain" onClick={() => setEditing(true)}>
+          Saison einstellen
+        </Button>
+      ))}
 
       {canPlayoff && !season.closed && (
         <Card className="flex flex-col gap-2 p-4">
@@ -281,5 +293,40 @@ function Stats({ data, players }: { data: SeasonData; players: ReturnType<typeof
         </table>
       </Card>
     </>
+  );
+}
+
+function SeasonSettings({ season, onDone }: { season: Season; onDone: () => void }) {
+  const { store } = useApp();
+  const [name, setName] = useState(season.name);
+  const [evenings, setEvenings] = useState(season.evenings);
+  const [pts, setPts] = useState<PointsRule>(season.points ?? DEFAULT_POINTS);
+  const [playoffs, setPlayoffs] = useState(season.playoffs ?? 4);
+  const num = (v: number, set: (n: number) => void, label: string, max = 20) => (
+    <label className="flex items-center justify-between gap-3 text-[15px]">
+      <span>{label}</span>
+      <input type="number" inputMode="numeric" min={0} max={max} value={v} onChange={(e) => set(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} className="num min-h-[40px] w-20 rounded-md bg-fill px-3 text-right text-[16px]" />
+    </label>
+  );
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">Saison einstellen</div>
+      <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name der Saison" maxLength={30} className="min-h-[44px] rounded-lg bg-fill px-4 text-[16px]" />
+      {num(evenings, setEvenings, "Abende in der Saison", 52)}
+      {num(pts.win, (n) => setPts({ ...pts, win: n }), "Punkte für den Sieg")}
+      {num(pts.final, (n) => setPts({ ...pts, final: n }), "Punkte für das Finale")}
+      {num(pts.semi, (n) => setPts({ ...pts, semi: n }), "Punkte für das Halbfinale")}
+      <Field label="Play-offs am Ende">
+        <Segmented label="Play-offs" value={String(playoffs)} onChange={(v) => setPlayoffs(Number(v))} options={[{ value: "0", label: "Keine" }, { value: "2", label: "Top 2" }, { value: "4", label: "Top 4" }, { value: "8", label: "Top 8" }]} />
+      </Field>
+      <Button
+        onClick={async () => {
+          await store.put("seasons", { ...season, name: name.trim() || season.name, evenings: Math.max(1, evenings), points: pts, playoffs, updatedAt: Date.now() });
+          onDone();
+        }}
+      >
+        Speichern
+      </Button>
+    </Card>
   );
 }
