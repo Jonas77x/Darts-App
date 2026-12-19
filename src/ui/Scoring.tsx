@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, addTotal, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
+import { botDart, spreadForAverage } from "@/game/bot";
+import { botLevel, isBot } from "@/logic/bots";
 import { useRanks } from "@/logic/useRanks";
 import { withResult } from "@/logic/evening";
 import { keepAwake } from "@/lib/camera";
@@ -88,6 +90,29 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
     }
     save(addDart(state, game.turns, d));
   };
+
+  /** Undo the last dart of a person; darts a bot threw after it go too (it throws them again). */
+  const undoMine = () => {
+    let turns = game.turns;
+    while (turns.length > 0) {
+      const all = playMatch(game.settings, game.players.length, turns, game.starter).legs.flatMap((l) => l.turns);
+      const last = all[all.length - 1];
+      turns = undo(turns);
+      if (!last || !isBot(game.players[last.player])) break;
+    }
+    setEdit(null);
+    save(turns);
+  };
+
+  const hasBot = game.players.some(isBot);
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit ? game.players[state.current] : null;
+  const botThrow = useEffectEvent((id: string) => save(addDart(state, game.turns, botDart(state, spreadForAverage(botLevel(id))))));
+  const firstOfTurn = state.currentDarts.length === 0;
+  useEffect(() => {
+    if (!botToThrow) return;
+    const timer = setTimeout(() => botThrow(botToThrow), firstOfTurn ? 1300 : 800);
+    return () => clearTimeout(timer);
+  }, [botToThrow, game.turns, firstOfTurn]);
 
   const submitTotal = () => {
     const n = Number(total);
@@ -184,7 +209,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
             </div>
           </div>
 
-          {!started && game.players.length > 1 && (
+          {!started && game.players.length > 1 && !hasBot && (
             <div className="rounded-[10px] bg-card p-3">
               <div className="pb-2 text-[13px] font-semibold text-mut">Wer beginnt? (z. B. nach Ausbullen)</div>
               <div className="flex flex-wrap gap-2">
@@ -248,10 +273,20 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
                 Summe
               </button>
             </div>
-            {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={() => (setEdit(null), save(undo(game.turns)))} /> : <TotalPad value={total} setValue={setTotal} onSubmit={submitTotal} onUndo={() => save(undo(game.turns))} />}
+            <div className={`relative flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
+              {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} /> : <TotalPad value={total} setValue={setTotal} onSubmit={submitTotal} onUndo={undoMine} />}
+            </div>
+            {botToThrow && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="blink text-[14px] font-bold uppercase tracking-wide text-hi">{name(game.players.indexOf(botToThrow))} wirft …</span>
+                <button onClick={undoMine} className="pointer-events-auto min-h-[40px] text-[15px] font-semibold text-link">
+                  Meinen letzten Dart zurück
+                </button>
+              </div>
+            )}
           </div>
         ) : (
-          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={() => save(undo(game.turns))} />
+          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
         )}
       </div>
 

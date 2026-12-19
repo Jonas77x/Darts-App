@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import { newId, type Game, type Season, type Tournament } from "@/data/types";
@@ -13,17 +13,27 @@ import { seasonTable, type EveningResult } from "@/tournament/season";
 import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { Field } from "@/ui/SettingsForm";
+import { Duels } from "@/ui/Duels";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 const SEASON_EVENINGS = 10;
 
-export default function Rangliste() {
+export default function RanglistePage() {
+  return (
+    <Suspense>
+      <Rangliste />
+    </Suspense>
+  );
+}
+
+function Rangliste() {
   const { store } = useApp();
+  const params = useSearchParams();
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
   const games = useColl("games");
   const players = usePlayers();
-  const [tab, setTab] = useState<"table" | "stats">("table");
+  const [tab, setTab] = useState<"table" | "stats" | "duels">(params.get("tab") === "duelle" ? "duels" : "table");
   const sortedSeasons = useMemo(() => [...(seasons ?? [])].sort((a, b) => b.createdAt - a.createdAt), [seasons]);
   const [picked, setPicked] = useState<string | null>(null);
   const season = sortedSeasons.find((s) => s.id === picked) ?? sortedSeasons[0] ?? null;
@@ -44,7 +54,19 @@ export default function Rangliste() {
     <Shell>
       <PageHeader title="Rangliste" sub={season ? `${season.name} · ${data?.played ?? 0} von ${season.evenings} Abenden` : undefined} />
       <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col gap-3 pb-8">
-        {!season ? (
+        <Segmented
+          label="Ansicht"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "table", label: "Tabelle" },
+            { value: "stats", label: "Statistiken" },
+            { value: "duels", label: "Duelle" },
+          ]}
+        />
+        {tab === "duels" ? (
+          <Duels games={games ?? []} players={players} />
+        ) : !season ? (
           <Card className="flex flex-col gap-3 p-5">
             <p>
               Noch keine Saison. Eine Saison hat {SEASON_EVENINGS} Turnierabende. Pro Abend gibt es Punkte: Sieg 5, Finale 3, Halbfinale 2. Danach spielen die besten vier die Play-offs.
@@ -63,7 +85,6 @@ export default function Rangliste() {
                 ))}
               </select>
             )}
-            <Segmented label="Ansicht" value={tab} onChange={setTab} options={[{ value: "table", label: "Tabelle" }, { value: "stats", label: "Statistiken" }]} />
             {data && tab === "table" && <Table season={season} data={data} players={players} onNewSeason={startSeason} />}
             {data && tab === "stats" && <Stats data={data} players={players} />}
           </>
