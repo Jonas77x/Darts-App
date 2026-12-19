@@ -64,6 +64,11 @@ def make_scene_samples(seed: int, per_scene: int = 6):
     rng = random.Random(seed)
     width, height = rng.choice([(1280, 960), (1280, 720), (960, 720), (1440, 1080)])
     scene = Scene.random(rng, width, height, shadows=rng.random() < 0.6, ppm=2.0, radius=460.0)
+    return samples_from_scene(scene, rng, per_scene)
+
+
+def samples_from_scene(scene, rng: random.Random, per_scene: int):
+    """Before/after crops and tip labels for new darts thrown into `scene`."""
     out = []
     attempts = 0
     while len(out) < per_scene and attempts < per_scene * 6:
