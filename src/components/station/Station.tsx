@@ -26,6 +26,7 @@ import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { nextZoom, zoomToFit } from "@/vision/zoom";
 import { log } from "@/lib/stationLog";
+import { configureUpload, sendLog, sendReport } from "@/lib/stationUpload";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -99,6 +100,8 @@ export default function Station() {
   /** When the zoom was last changed by itself during setup (old board positions are ignored for a moment). */
   const zoomedAt = useRef(0);
   const autoZoom = useRef(true);
+  /** Ticks since the last camera picture sent to Claude. */
+  const pictureTicks = useRef(0);
   const [autoZoomOn, setAutoZoomOn] = useState(true);
   const setAuto = (on: boolean) => {
     autoZoom.current = on;
@@ -126,7 +129,7 @@ export default function Station() {
   const [moving, setMoving] = useState(false);
   const [diag, setDiag] = useState({ settles: 0, noise: 0, brightness: 0, darts: 0 });
   const [stats, setStats] = useState<Stats>({ visits: 0, visitsCorrected: 0, darts: 0, dartsCorrected: 0 });
-  const [options, setOptions] = useState<Options>({ ignoreShadows: true, saveTraining: true, showDebug: false });
+  const [options, setOptions] = useState<Options>({ ignoreShadows: true, saveTraining: true, showDebug: false, shareWithClaude: true });
   const [samples, setSamples] = useState(0);
   const [modelState, setModelState] = useState<"loading" | "ready" | "none">("loading");
   const [showPreview, setShowPreview] = useState(true);
@@ -155,6 +158,7 @@ export default function Station() {
 
   useEffect(() => {
     sessionId.current = `s${Date.now().toString(36)}`;
+    configureUpload(loadOptions().shareWithClaude, sessionId.current);
     // Settings live in localStorage, which only exists in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStats(loadStats());
@@ -284,6 +288,7 @@ export default function Station() {
       startWatch(video);
       warmup.current = WARMUP_TICKS;
       setCameraInfo((c) => ({ restarts: (c?.restarts ?? 0) + 1, reason }));
+      sendLog();
       flash("Kamerabild hing – Kamera neu gestartet.");
     } catch (e) {
       console.error(e);
@@ -363,7 +368,10 @@ export default function Station() {
     pipelineRef.current = p;
     visitFrame.current.clear();
     const video = videoRef.current!;
-    p.resetEmpty(fullGrab.current!.grab(video));
+    const first = fullGrab.current!.grab(video);
+    p.resetEmpty(first);
+    sendLog();
+    sendReport("camera", { why: "Start", points: c.points, zoom: zoomRange(streamRef.current)?.value ?? null }, first, 1280);
     setPhase("live");
     setStatus("Bereit – wirf!");
     refresh();
@@ -451,6 +459,12 @@ export default function Station() {
         return;
       }
       const now = frameClock(video);
+      // for Claude: a camera picture about once a minute, and the log
+      if (++pictureTicks.current * TICK_MS >= 60000) {
+        pictureTicks.current = 0;
+        sendLog();
+        sendReport("camera", { why: "regelmäßig", diag: { settles: p.settleCount, realigns: p.realignCount } }, fullGrab.current!.grab(video), 1280);
+      }
       const st = p.tick(small, now);
       setMoving(st.moving);
       setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
@@ -504,6 +518,7 @@ export default function Station() {
         case "camera-realigned": {
           const full = p.lastSettled?.full;
           if (full) saveCalibration({ points: p.currentPoints(), width: full.width, height: full.height });
+          sendReport("camera", { why: "neu ausgerichtet", recovery: p.lastRecovery, points: p.currentPoints() }, full, 1280);
           flash("Handy hat sich bewegt – Bild automatisch neu ausgerichtet.");
           break;
         }
@@ -553,6 +568,14 @@ export default function Station() {
     saveStats(s);
     setStats(s);
     void storeTraining(v);
+    const p = pipelineRef.current;
+    const frame = p?.recent.get(visitFrame.current.get(v.id) ?? -1) ?? p?.lastSettled;
+    sendLog();
+    sendReport(
+      "visit",
+      { id: v.id, darts: v.darts.map((d) => ({ score: d.score.label, tip: d.tip, source: d.source, corrected: d.corrected, uncertain: d.uncertain ?? false })), frame: frame?.index ?? null },
+      frame?.canonical,
+    );
   };
 
   /** Save the image with all of the visit's darts plus the final positions. */
@@ -582,6 +605,8 @@ export default function Station() {
     if (!found) return;
     const wasCorrected = found.visit.darts.some((d) => d.corrected);
     log("correction", { visit: correcting.visitId, from: correcting.dart?.score.label ?? null, to: score.label, tip, oldTip: correcting.dart?.tip ?? null });
+    sendLog();
+    sendReport("correction", { visit: correcting.visitId, from: correcting.dart?.score.label ?? null, to: score.label, tip, oldTip: correcting.dart?.tip ?? null }, correcting.image);
     if (correcting.dart) t.correctDart(correcting.dart.id, tip, score);
     else t.addManualDart(tip, score);
     if (found.done) {
@@ -1101,6 +1126,17 @@ export default function Station() {
               <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
                 <span>Schatten-Filter (empfohlen)</span>
                 <input type="checkbox" checked={options.ignoreShadows} onChange={(e) => updateOptions({ ...options, ignoreShadows: e.target.checked })} />
+              </label>
+              <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
+                <span>Claude schaut mit (Bilder und Protokoll online)</span>
+                <input
+                  type="checkbox"
+                  checked={options.shareWithClaude}
+                  onChange={(e) => {
+                    updateOptions({ ...options, shareWithClaude: e.target.checked });
+                    configureUpload(e.target.checked, sessionId.current);
+                  }}
+                />
               </label>
               <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
                 <span>Trainingsbilder speichern</span>
