@@ -23,7 +23,7 @@ export default function Profil() {
         title="Profil"
         sub={online ? session?.user.email : "Nur auf diesem Gerät"}
         right={
-          <Link href="/einstellungen/" transitionTypes={["nav-forward"]} aria-label="Einstellungen" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#111] text-acc">
+          <Link href="/einstellungen/" aria-label="Einstellungen" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#111] text-acc">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
               <circle cx="12" cy="12" r="6.5" />
@@ -74,7 +74,7 @@ export default function Profil() {
           </Row>
         </Card>
 
-        {online && <Invites />}
+        {online && isAdmin && <Invites />}
         {online && isAdmin && <MembersAdmin />}
 
         <SectionTitle>Spieler</SectionTitle>

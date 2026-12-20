@@ -30,7 +30,7 @@ function PreviewSheet({ structure, boards, onClose }: { structure: Structure; bo
   const rr = structure.format === "round_robin";
   const passes = Math.ceil(p.matches / Math.max(1, boards));
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 text-left text-[15px] font-normal normal-case tracking-normal text-ink backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-label="Voraussichtlicher Turnierbaum" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 text-left text-[15px] font-normal normal-case tracking-normal text-ink sm:items-center" role="dialog" aria-modal="true" aria-label="Voraussichtlicher Turnierbaum" onClick={onClose}>
       <div className="up flex max-h-[88dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-t-2xl bg-app sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="plate grit relative px-5 pb-4 pt-5">
           <div className="text-[11px] font-extrabold tracking-[.1em] text-cy">VORSCHAU</div>

@@ -1,7 +1,7 @@
 /** Head to head: every finished game between exactly two players. */
+import { replay, statsOf } from "@/game/replay";
 import type { Game } from "@/data/types";
-import { addStats, emptyStats, matchStats, type PlayerStats } from "@/game/stats";
-import { playMatch } from "@/game/x01";
+import { addStats, emptyStats, type PlayerStats } from "@/game/stats";
 import { isX01 } from "./evening";
 
 export type DuelGame = { id: string; at: number; winner: 0 | 1; score: [number, number]; sets: boolean; tournamentId: string | null };
@@ -29,8 +29,8 @@ export function headToHead(games: Game[], a: string, b: string): Duel {
     let score: number[] = [g.result.legsA, g.result.legsB];
     let legs = score;
     if (isX01(g)) {
-      const m = playMatch(g.settings, 2, g.turns, g.starter);
-      const st = matchStats(m);
+      const m = replay(g);
+      const st = statsOf(g);
       d.stats = [addStats(d.stats[0], st[ia]), addStats(d.stats[1], st[ib])];
       sets = g.settings.setsToWin > 0;
       score = sets ? m.sets : m.legsTotal;

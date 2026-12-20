@@ -72,7 +72,7 @@ function Winner({ t, players }: { t: Tournament; players: Map<string, Player> })
 }
 
 function Detail({ id }: { id: string }) {
-  const { store } = useApp();
+  const { store, online, isAdmin, meId } = useApp();
   const t = useDoc("tournaments", id);
   const seasons = useColl("seasons");
   const season = t?.seasonId ? (seasons ?? []).find((s) => s.id === t.seasonId) : undefined;
@@ -107,7 +107,7 @@ function Detail({ id }: { id: string }) {
               .filter(Boolean)
               .join(" · ")}`}
         </div>
-        {season && !t.playoff && (
+        {season && !t.playoff && (!online || isAdmin || t.createdBy === meId) && (
           <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px]">
             <span>
               Zählt für die Rangliste

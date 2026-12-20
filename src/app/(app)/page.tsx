@@ -1,13 +1,13 @@
 "use client";
 
+import { statsOf } from "@/game/replay";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { Tournament } from "@/data/types";
-import { describeSettings, playMatch } from "@/game/x01";
-import { matchStats } from "@/game/stats";
+import { describeSettings } from "@/game/x01";
 import { isX01, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
@@ -16,7 +16,7 @@ import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { HomeIdle } from "@/ui/Home";
 
-export default function Heute() {
+export default function Start() {
   const tournaments = useColl("tournaments");
   const current = useMemo(() => (tournaments ?? []).filter((t) => t.status === "running").sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [tournaments]);
   const last = useMemo(() => (tournaments ?? []).filter((t) => t.status === "finished").sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [tournaments]);
@@ -24,7 +24,7 @@ export default function Heute() {
 
   return (
     <Shell>
-      <PageHeader title={current ? current.name : "Heute"} sub={today} />
+      <PageHeader title={current ? current.name : "Nüchtern Darts"} sub={today} />
       <div className="safe-x mx-auto flex max-w-[900px] flex-col pb-8">
         {tournaments === undefined ? null : current ? <Running t={current} /> : <Idle last={last} />}
       </div>
@@ -47,7 +47,7 @@ function Running({ t }: { t: Tournament }) {
     let top: { finish: number; player: string; label: string } | null = null;
     for (const [slot, g] of view.games) {
       if (!isX01(g)) continue;
-      const st = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
+      const st = statsOf(g);
       st.forEach((s, i) => {
         if (s.highestFinish > (top?.finish ?? 0)) top = { finish: s.highestFinish, player: g.players[i], label: view.matches.find((m) => m.id === slot)?.label ?? "" };
       });

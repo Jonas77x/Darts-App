@@ -43,11 +43,9 @@ function drillValue(g: Game): number | null {
 export default function TrainingPage() {
   const { store, meId } = useApp();
   const router = useRouter();
-  const players = useColl("players");
   const games = useColl("games");
-  const sorted = useMemo(() => [...(players ?? [])].sort((a, b) => a.name.localeCompare(b.name, "de")), [players]);
-  const [picked, setPicked] = useState<string | null>(null);
-  const me = picked ?? (sorted.some((p) => p.id === meId) ? meId : null) ?? sorted[0]?.id ?? null;
+  // Training is personal: always the player of this account (or of this phone).
+  const me = meId;
   const a = useMemo(() => (me && games ? analyse(games, me) : null), [games, me]);
   const tipList = useMemo(() => (a ? tips(a) : []), [a]);
   const tournaments = useColl("tournaments");
@@ -79,21 +77,13 @@ export default function TrainingPage() {
     <Shell>
       <PageHeader title="Training" sub="Heatmap, Quoten, Tipps und Übungen" />
       <div className="safe-x mx-auto flex w-full max-w-[720px] flex-col gap-3 pb-10">
-        {sorted.length === 0 ? (
+        {!me ? (
           <Card className="flex flex-col gap-3 p-5">
-            <p>Leg zuerst dich als Spieler an, dann kannst du hier trainieren.</p>
-            <Button href="/profil/">Spieler anlegen</Button>
+            <p>Leg im Profil fest, wer du bist. Dann siehst du hier dein Training.</p>
+            <Button href="/profil/">Zum Profil</Button>
           </Card>
         ) : (
           <>
-            <select value={me ?? ""} onChange={(e) => setPicked(e.target.value)} aria-label="Wer trainiert?" className="min-h-[48px] rounded-lg bg-card px-3 text-[17px] font-bold">
-              {sorted.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-
             {facts && <Badges facts={facts} />}
 
             <Section title="Übungen">

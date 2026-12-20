@@ -2,11 +2,11 @@
  * Badges: little achievements per player, all computed from the games and
  * tournaments (nothing extra is stored, so corrections fix badges too).
  */
+import { replay, statsOf } from "@/game/replay";
 import type { Game, Tournament } from "@/data/types";
 import { placements, type Result } from "@/tournament/tournament";
 import { playMode } from "./modes";
-import { average, matchStats } from "./stats";
-import { playMatch } from "./x01";
+import { average } from "./stats";
 
 export type Facts = {
   matches: number;
@@ -93,8 +93,8 @@ export function factsFor(player: string, games: Game[], tournaments: Tournament[
       }
     }
     if (!g.mode || g.mode === "x01") {
-      const m = playMatch(g.settings, g.players.length, g.turns, g.starter);
-      const st = matchStats(m)[idx];
+      const m = replay(g);
+      const st = statsOf(g)[idx];
       f.t180 += st.t180;
       f.bestFinish = Math.max(f.bestFinish, st.highestFinish);
       if (g.settings.start === 501 && st.bestLeg && (f.shortestLeg === 0 || st.bestLeg < f.shortestLeg)) f.shortestLeg = st.bestLeg;

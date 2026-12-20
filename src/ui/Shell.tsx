@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, ViewTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Gate } from "./Gate";
 import { Tour } from "./Tour";
 
@@ -42,35 +42,25 @@ function useTheme(): "light" | "dark" {
 }
 
 const TABS = [
-  { href: "/", label: "Heute", icon: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></> },
+  { href: "/", label: "Start", icon: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></> },
   { href: "/turnier/", label: "Turnier", icon: <path d="M3 5h5v4H3zM3 15h5v4H3zM8 7h3v10H8M11 12h4M15 10h6v4h-6z" /> },
   { href: "/rangliste/", label: "Rangliste", icon: <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" /> },
   { href: "/profil/", label: "Profil", icon: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></> },
 ];
 
+const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+/** Chalk and scratch textures as small images: drawing them live (SVG noise) made scrolling stutter on the iPhone. */
+const TEXTURES = { "--tex-chalk": `url(${base}/tex/chalk.webp)`, "--tex-grit": `url(${base}/tex/grit.webp)` } as React.CSSProperties;
+
 export function AppRoot({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   return (
-    <div className="app" data-theme={theme}>
+    <div className="app" data-theme={theme} style={TEXTURES}>
       <Gate>
         {children}
         <Tour />
       </Gate>
     </div>
-  );
-}
-
-/** Directions for page changes: "nav-forward" slides the new page in from the right, "nav-back" from the left. */
-export type NavType = "nav-forward" | "nav-back";
-
-const SLIDES = { "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" } as const;
-
-/** Page that slides in and out when a navigation carries a direction. It must be the outermost element of the page, or React does not animate it. */
-function Page({ children }: { children: React.ReactNode }) {
-  return (
-    <ViewTransition enter={SLIDES} exit={SLIDES} default="none">
-      {children}
-    </ViewTransition>
   );
 }
 
@@ -100,7 +90,7 @@ function useTabSwipe(path: string) {
     if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - s.t > 700) return;
     const i = tabIndex(path);
     const next = TABS[i + (dx < 0 ? 1 : -1)];
-    if (next) router.push(next.href, { transitionTypes: [dx < 0 ? "nav-forward" : "nav-back"] });
+    if (next) router.push(next.href);
   };
   return { onTouchStart, onTouchEnd };
 }
@@ -109,30 +99,18 @@ function useTabSwipe(path: string) {
 export function Shell({ children, bare = false }: { children: React.ReactNode; bare?: boolean }) {
   const path = usePathname() ?? "/";
   const swipe = useTabSwipe(path);
-  if (bare)
-    return (
-      <Page>
-        <div className="shell">{children}</div>
-      </Page>
-    );
+  if (bare) return <div className="shell">{children}</div>;
   const current = tabIndex(path);
   return (
-    <Page>
-      <div className="shell">
-        <main className="shell-main" {...swipe}>
-          {children}
-        </main>
-        <nav className="shell-nav" aria-label="Hauptmenü" style={{ viewTransitionName: "tabbar" }}>
+    <div className="shell">
+      <main className="shell-main" {...swipe}>
+        {children}
+      </main>
+      <nav className="shell-nav" aria-label="Hauptmenü">
         {TABS.map((t, i) => {
           const active = i === current;
           return (
-            <Link
-              key={t.href}
-              href={t.href}
-              transitionTypes={active ? undefined : [i > current ? "nav-forward" : "nav-back"]}
-              aria-current={active ? "page" : undefined}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}
-            >
+            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}>
               <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                 {t.icon}
               </svg>
@@ -140,9 +118,8 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
             </Link>
           );
         })}
-        </nav>
-      </div>
-    </Page>
+      </nav>
+    </div>
   );
 }
 

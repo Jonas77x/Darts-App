@@ -1,12 +1,13 @@
 "use client";
 
+import { statsOf } from "@/game/replay";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import { newId, type Game, type Season, type Tournament } from "@/data/types";
-import { addStats, average, checkoutRate, emptyStats, fmtAvg, fmtPct, matchStats, type PlayerStats } from "@/game/stats";
-import { DEFAULT_SETTINGS, playMatch } from "@/game/x01";
+import { addStats, average, checkoutRate, emptyStats, fmtAvg, fmtPct, type PlayerStats } from "@/game/stats";
+import { DEFAULT_SETTINGS } from "@/game/x01";
 import { isX01, createTournament } from "@/logic/evening";
 import { usePlayers } from "@/logic/useEvening";
 import { seasonTable, type EveningResult } from "@/tournament/season";
@@ -27,7 +28,9 @@ export default function RanglistePage() {
 }
 
 function Rangliste() {
-  const { store } = useApp();
+  const { store, online, isAdmin } = useApp();
+  // Seasons are run by the admins; everyone else only looks.
+  const manage = !online || isAdmin;
   const params = useSearchParams();
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
@@ -71,7 +74,7 @@ function Rangliste() {
             <p>
               Noch keine Saison. Eine Saison hat {SEASON_EVENINGS} Turnierabende. Pro Abend gibt es Punkte: Sieg 5, Finale 3, Halbfinale 2. Danach spielen die besten vier die Play-offs.
             </p>
-            <Button onClick={startSeason}>Saison starten</Button>
+            {manage ? <Button onClick={startSeason}>Saison starten</Button> : <p className="text-[14px] text-mut">Ein Admin startet die Saison.</p>}
           </Card>
         ) : (
           <>
@@ -85,7 +88,7 @@ function Rangliste() {
                 ))}
               </select>
             )}
-            {data && tab === "table" && <Table season={season} data={data} players={players} onNewSeason={startSeason} />}
+            {data && tab === "table" && <Table season={season} data={data} players={players} onNewSeason={startSeason} manage={manage} />}
             {data && tab === "stats" && <Stats data={data} players={players} />}
           </>
         )}
@@ -120,7 +123,7 @@ function seasonData(season: Season, tournaments: Tournament[], games: Game[]): S
   const ids = new Set(mine.map((t) => t.id));
   for (const g of games) {
     if (!g.tournamentId || !ids.has(g.tournamentId) || g.turns.length === 0 || !isX01(g)) continue;
-    const per = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
+    const per = statsOf(g);
     g.players.forEach((p, i) => stats.set(p, addStats(stats.get(p) ?? emptyStats(), per[i])));
   }
   let champion: string | null = null;
@@ -131,7 +134,7 @@ function seasonData(season: Season, tournaments: Tournament[], games: Game[]): S
   return { evenings, playoff, played, table, stats, champion };
 }
 
-function Table({ season, data, players, onNewSeason }: { season: Season; data: SeasonData; players: ReturnType<typeof usePlayers>; onNewSeason: () => void }) {
+function Table({ season, data, players, onNewSeason, manage }: { season: Season; data: SeasonData; players: ReturnType<typeof usePlayers>; onNewSeason: () => void; manage: boolean }) {
   const { store, meId } = useApp();
   const router = useRouter();
   const name = (id: string) => players.get(id)?.name ?? "?";
@@ -210,13 +213,13 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
         {size >= 2 ? `Über der Linie: Play-offs der besten ${size}. ` : "Keine Play-offs: Wer am Ende vorne liegt, gewinnt die Saison. "}
         Pro Abend: Sieg {pts.win}, Finale {pts.final}, Halbfinale {pts.semi} Punkte. Bei Gleichstand zählt die Leg-Differenz.
       </p>
-      {!season.closed && (editing ? <SeasonSettings season={season} onDone={() => setEditing(false)} /> : (
+      {manage && !season.closed && (editing ? <SeasonSettings season={season} onDone={() => setEditing(false)} /> : (
         <Button kind="plain" onClick={() => setEditing(true)}>
           Saison einstellen
         </Button>
       ))}
 
-      {canPlayoff && !season.closed && (
+      {manage && canPlayoff && !season.closed && (
         <Card className="flex flex-col gap-2 p-4">
           <div className="font-semibold">Play-offs</div>
           <p className="text-[14px] text-mut">{regularDone ? "Alle Abende sind gespielt." : `Erst ${data.played} von ${season.evenings} Abenden gespielt. Ihr könnt trotzdem schon starten.`}</p>
@@ -233,7 +236,7 @@ function Table({ season, data, players, onNewSeason }: { season: Season; data: S
           </Row>
         </Card>
       )}
-      {data.champion && !season.closed && (
+      {manage && data.champion && !season.closed && (
         <Button kind="plain" onClick={onNewSeason}>
           Neue Saison starten
         </Button>

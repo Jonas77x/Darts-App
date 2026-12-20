@@ -60,12 +60,14 @@ function PlayGame({ id }: { id: string }) {
 }
 
 function NewGame() {
-  const { store } = useApp();
+  const { store, meId } = useApp();
   const router = useRouter();
   const params = useSearchParams();
   const all = useColl("players");
   const [vs, setVs] = useState<"people" | "bot">(params.get("bot") ? "bot" : "people");
-  const [sel, setSel] = useState<string[]>([]);
+  // You play yourself unless you pick otherwise.
+  const [picked, setSel] = useState<string[] | null>(null);
+  const sel = picked ?? (meId ? [meId] : []);
   const startMode = params.get("mode");
   const [setup, setSetup] = useState<GameSetup>({ mode: startMode === "cricket" || startMode === "atc" || startMode === "shanghai" ? startMode : "x01", modeOpts: {}, settings: DEFAULT_SETTINGS });
   const [level, setLevel] = useState(50);
@@ -74,19 +76,19 @@ function NewGame() {
   const people = bot ? sel.slice(0, 1) : sel;
   return (
     <Shell>
-      <PageHeader title="Freies Spiel" sub="Ohne Turnier, zählt nicht für die Saison" />
+      <PageHeader title="1 gegen 1" sub="Ungewertet, zählt nicht für die Rangliste" />
       <div className="safe-x mx-auto flex max-w-[640px] flex-col gap-5 pb-10">
         <Segmented
           label="Gegner"
           value={vs}
           options={[
-            { value: "people", label: "Mit Freunden" },
+            { value: "people", label: "Gegen einen Freund" },
             { value: "bot", label: "Gegen den Bot" },
           ]}
           onChange={setVs}
         />
-        <Field label={bot ? "Wer spielt gegen den Bot?" : "Spieler (Reihenfolge = Wurfreihenfolge)"}>
-          <PlayerPicker players={all ?? []} selected={people} onChange={(ids) => setSel(bot ? ids.slice(-1) : ids)} max={bot ? 2 : 6} />
+        <Field label={bot ? "Wer spielt gegen den Bot?" : "Wer spielt? (Reihenfolge = Wurfreihenfolge)"}>
+          <PlayerPicker players={all ?? []} selected={people} onChange={(ids) => setSel(bot ? ids.slice(-1) : ids.slice(-2))} max={2} />
         </Field>
         {bot && (
           <>
@@ -124,7 +126,7 @@ function NewGame() {
         )}
         <GameForm value={setup} onChange={setSetup} />
         <Button
-          disabled={people.length < 1}
+          disabled={bot ? people.length < 1 : people.length < 2}
           onClick={async () => {
             const ids = bot ? [people[0], botId(level)] : people;
             const g = newFreeGame(ids, setup.settings, setup.mode, setup.modeOpts);
