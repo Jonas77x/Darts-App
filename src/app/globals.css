@@ -51,7 +51,7 @@ button {
   --a-plate-line: #2c3039;
   --a-plate-mut: #c9ced8;
   --a-key: #ffffff;
-  --a-bar: rgba(255, 255, 255, 0.94);
+  --a-bar: #ffffff;
   --a-radius: 10px;
   background: var(--a-bg);
   color: var(--a-ink);
@@ -68,7 +68,7 @@ button {
   --a-link: #62d8e8;
   --a-live: #ff4d4d;
   --a-key: #22262e;
-  --a-bar: rgba(0, 0, 0, 0.92);
+  --a-bar: #050607;
   color-scheme: dark;
 }
 body:has(.app) {
@@ -98,9 +98,9 @@ body:has(.app[data-theme="dark"]) {
 }
 
 /* Chalky lettering (like the WINNER / SET WIN plates) and scratched plate texture. */
-.app .chalk{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.025%200.8%22%20numOctaves%3D%223%22%20seed%3D%224%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20-14%2010.6%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-18%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.025%200.8%22%20numOctaves%3D%223%22%20seed%3D%224%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%20-14%2010.6%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-18%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");-webkit-mask-size:600px;mask-size:600px}
+.app .chalk{-webkit-mask-image:var(--tex-chalk);mask-image:var(--tex-chalk);-webkit-mask-size:600px;mask-size:600px}
 .app .chalkw{background:linear-gradient(#fff 45%,#c3c7ce);-webkit-background-clip:text;background-clip:text;color:transparent}
-.app .grit{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22600%22%20height%3D%22600%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.012%200.5%22%20numOctaves%3D%223%22%20seed%3D%229%22/%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200.9%20-0.5%22/%3E%3C/filter%3E%3Cg%20transform%3D%22rotate%28-22%20300%20300%29%22%3E%3Crect%20x%3D%22-200%22%20y%3D%22-200%22%20width%3D%221000%22%20height%3D%221000%22%20filter%3D%22url%28%23n%29%22/%3E%3C/g%3E%3C/svg%3E");background-size:600px}
+.app .grit{background-image:var(--tex-grit);background-size:600px}
 .app .plate{position:relative;overflow:hidden;background-color:var(--a-plate);color:#fff;border-radius:var(--a-radius)}
 .app .streak{position:absolute;height:14px;border-radius:7px;opacity:.9;transform:rotate(-14deg);pointer-events:none}
 @keyframes a-streak{from{transform:translateX(-60px) rotate(-14deg);opacity:0}}
@@ -131,7 +131,7 @@ body:has(.app[data-theme="dark"]) {
 @keyframes a-slide { from { transform: translateX(-30px); opacity: 0; } }
 @keyframes a-burst { 0% { transform: scale(0.4); opacity: 0; } 25% { transform: scale(1.1); opacity: 1; } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.05); opacity: 0; } }
 .app .pulse { animation: a-pulse 1.4s ease-in-out infinite; }
-.app .up { animation: a-up 0.35s ease-out both; }
+.app .up { animation: a-up 0.2s ease-out both; }
 .app .pop { animation: a-pop 0.4s ease-out; }
 .app .slide { animation: a-slide 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .app .burst { animation: a-burst 1.6s ease-out both; }
@@ -145,7 +145,7 @@ body:has(.app[data-theme="dark"]) {
 .app .shell-nav {
   position: sticky; bottom: 0; z-index: 20;
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--a-bar); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  background: var(--a-bar);
   border-top: 0.5px solid var(--a-line);
   padding: 6px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 8px);
 }
@@ -193,19 +193,3 @@ body:has(.app[data-theme="dark"]) {
   .app .bracket-head { display: block; padding: 0 4px; }
   .app .bracket-list { flex: 1; justify-content: space-around; }
 }
-
-/* Page changes: slide sideways like an iPhone app (tabs, wipe, links). */
-::view-transition { pointer-events: none; }
-::view-transition-old(.nav-forward) { --slide: -28%; animation: 220ms ease-in both vt-fade reverse, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide reverse; }
-::view-transition-new(.nav-forward) { --slide: 36%; animation: 260ms ease-out 60ms both vt-fade, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide; }
-::view-transition-old(.nav-back) { --slide: 28%; animation: 220ms ease-in both vt-fade reverse, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide reverse; }
-::view-transition-new(.nav-back) { --slide: -36%; animation: 260ms ease-out 60ms both vt-fade, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide; }
-@keyframes vt-slide { from { translate: var(--slide) 0; } to { translate: 0 0; } }
-@keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
-}
-/* The tab bar stays put while the page slides. */
-::view-transition-group(tabbar) { animation: none; z-index: 10; }
-::view-transition-old(tabbar) { display: none; }
-::view-transition-new(tabbar) { animation: none; }

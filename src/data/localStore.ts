@@ -63,6 +63,10 @@ export class LocalStore implements Store {
     this.notify(coll);
   }
 
+  async putIfAbsent<C extends Coll>(coll: C, doc: DocOf<C>) {
+    if (!this.read(coll)[doc.id]) await this.put(coll, doc);
+  }
+
   async remove(coll: Coll, id: string) {
     const data = this.read(coll);
     delete data[id];

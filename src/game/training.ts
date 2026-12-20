@@ -3,9 +3,10 @@
  * finish, and practical tips from that. Built from all X01 games where the
  * darts were entered one by one.
  */
+import { replay, statsOf } from "@/game/replay";
 import { SEGMENTS, type Score } from "@/vision/board";
-import { addStats, average, checkoutRate, emptyStats, first9, matchStats, type PlayerStats } from "./stats";
-import { oneDartFinish, playMatch, type MatchState, type X01Settings, type Turn } from "./x01";
+import { addStats, average, checkoutRate, emptyStats, first9, type PlayerStats } from "./stats";
+import { oneDartFinish, type MatchState, type X01Settings, type Turn } from "./x01";
 
 export type GameLike = { players: string[]; settings: X01Settings; turns: Turn[]; starter: number; finishedAt: number | null; createdAt: number; mode?: string };
 
@@ -53,8 +54,8 @@ export function analyse(games: GameLike[], player: string): Analysis {
     if (g.mode && g.mode !== "x01") continue;
     const idx = g.players.indexOf(player);
     if (idx < 0 || g.turns.length === 0) continue;
-    const m: MatchState = playMatch(g.settings, g.players.length, g.turns, g.starter);
-    const st = matchStats(m)[idx];
+    const m: MatchState = replay(g);
+    const st = statsOf(g)[idx];
     if (st.darts === 0) continue;
     nGames++;
     stats = addStats(stats, st);

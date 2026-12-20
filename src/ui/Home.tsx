@@ -1,11 +1,11 @@
 "use client";
 
+import { statsOf } from "@/game/replay";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useColl } from "@/data/hooks";
 import type { Game, Player, Season, Tournament } from "@/data/types";
-import { average, fmtAvg, matchStats } from "@/game/stats";
-import { playMatch } from "@/game/x01";
+import { average, fmtAvg } from "@/game/stats";
 import { isBot } from "@/logic/bots";
 import { isX01 } from "@/logic/evening";
 import { useEvening } from "@/logic/useEvening";
@@ -17,17 +17,6 @@ import { BoardRow } from "./LiveGame";
 type Players = { get(id: string): Player | undefined };
 
 const ICON = {
-  play: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 12m-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0" />,
-  bot: (
-    <>
-      <rect x="4" y="8" width="16" height="11" rx="3" />
-      <path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5" />
-    </>
-  ),
-  duel: <path d="M5 4l7 7M19 4l-7 7M4 15l5 5M15 20l5-5M8 16l8-8M16 16L8 8" />,
-  cricket: <path d="M4 20L20 4M4 4l6 6M14 14l6 6M7 4H4v3M17 20h3v-3" />,
-  trophy: <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />,
-  bracket: <path d="M3 5h5v4H3zM3 15h5v4H3zM8 7h3v10H8M11 12h4M15 10h6v4h-6z" />,
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
 };
 
@@ -41,40 +30,27 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
   const rec = useMemo(() => records(games ?? []), [games]);
   const recent = useMemo(() => (games ?? []).filter((g) => g.result && g.players.length === 2).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 5), [games]);
   const name = (id: string) => players.get(id)?.name ?? "?";
-  const played = (games ?? []).filter((g) => g.result).length;
-  const cups = (tournaments ?? []).length;
-  const people = (useColl("players") ?? []).length;
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Hero */}
-      <div className="plate grit up relative overflow-hidden px-4 pb-4 pt-4">
-        <span className="streak w-[150px]" style={{ top: 8, right: -30, height: 16, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
-        <span className="streak w-[90px]" style={{ top: 30, right: 40, height: 10, background: "#d63cf0", opacity: 0.8, animationDelay: ".12s" }} />
-        <div className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">{season ? `${season.name.toUpperCase()} · ABEND ${Math.min((table?.played ?? 0) + 1, season.evenings)} VON ${season.evenings}` : "DARTS-ABEND"}</div>
-        <div className="chalk chalkw relative mt-1 text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.02em]">
-          Game on!
-        </div>
-        <div className="relative mt-3 grid grid-cols-3 gap-2">
-          {[
-            [played, played === 1 ? "Match" : "Matches"],
-            [cups, cups === 1 ? "Turnier" : "Turniere"],
-            [people, "Spieler"],
-          ].map(([n, l]) => (
-            <div key={String(l)} className="rounded-md bg-white/10 px-2 py-1.5">
-              <div className="num chalk chalkw text-[26px] font-extrabold leading-none">{n}</div>
-              <div className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-plate-mut">{l}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Quick actions */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <Tile href="/spiel/?neu=1" icon={ICON.play} title="Freies Spiel" sub="Ohne Wertung" />
-        <Tile href="/spiel/?neu=1&bot=1" icon={ICON.bot} title="Gegen den Bot" sub="Stärke 20 bis 120" />
-        <Tile href="/rangliste/?tab=duelle" icon={ICON.duel} title="Duelle" sub="Wer führt gegen wen?" />
-        <Tile href="/training/" icon={ICON.chart} title="Training" sub="Heatmap, Tipps, Übungen" />
+      {/* Big actions: a match against a friend or the bot, and training */}
+      <div className="grid grid-cols-[1.35fr_1fr] gap-2.5">
+        <Link href="/spiel/?neu=1" className="plate grit up relative flex min-h-[132px] flex-col justify-between overflow-hidden p-4 transition active:scale-[0.98]">
+          <span className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">FREUND ODER BOT</span>
+          <span className="relative">
+            <span className="chalk chalkw block text-[44px] font-extrabold uppercase leading-none">1 vs 1</span>
+            <span className="mt-1 block text-[13px] font-semibold text-plate-mut">Ungewertet, zählt nicht für die Rangliste</span>
+          </span>
+        </Link>
+        <Link href="/training/" className="up flex min-h-[132px] flex-col justify-between rounded-[10px] bg-acc p-4 text-acc-ink transition active:scale-[0.98]">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {ICON.chart}
+          </svg>
+          <span>
+            <span className="block text-[24px] font-black uppercase leading-none">Training</span>
+            <span className="mt-1 block text-[13px] font-semibold">Heatmap, Tipps, Übungen</span>
+          </span>
+        </Link>
       </div>
 
       {/* Season leaders as a results board */}
@@ -129,20 +105,6 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
       {last && <LastTournament t={last} players={players} />}
     </div>
-  );
-}
-
-function Tile({ href, icon, title, sub }: { href: string; icon: React.ReactNode; title: string; sub: string }) {
-  return (
-    <Link href={href} transitionTypes={["nav-forward"]} className="up flex min-h-[92px] flex-col justify-between rounded-[10px] bg-card p-3 transition active:scale-[0.98]">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-hi">
-        {icon}
-      </svg>
-      <span>
-        <span className="block text-[16px] font-extrabold leading-tight">{title}</span>
-        <span className="block text-[12px] font-medium text-mut">{sub}</span>
-      </span>
-    </Link>
   );
 }
 
@@ -202,7 +164,7 @@ export function records(games: Game[]): Record_[] {
   const t180 = new Map<string, number>();
   for (const g of games) {
     if (!g.result || g.turns.length === 0 || !isX01(g)) continue;
-    const st = matchStats(playMatch(g.settings, g.players.length, g.turns, g.starter));
+    const st = statsOf(g);
     st.forEach((s, i) => {
       const p = g.players[i];
       if (isBot(p)) return;

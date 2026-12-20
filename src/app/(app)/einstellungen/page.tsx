@@ -26,7 +26,7 @@ export default function Einstellungen() {
       <PageHeader
         title="Einstellungen"
         sub={
-          <Link href="/profil/" transitionTypes={["nav-back"]} className="inline-flex min-h-[28px] items-center">
+          <Link href="/profil/" className="inline-flex min-h-[28px] items-center">
             ‹ Profil
           </Link>
         }

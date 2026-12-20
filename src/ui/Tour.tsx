@@ -39,7 +39,7 @@ const STEPS: { kicker: string; title: string; text: string; points: string[]; ic
     kicker: "WILLKOMMEN",
     title: "Game on!",
     text: "Eure Dart-App für den Abend: Turniere, Zählen wie im Fernsehen, Saison-Rangliste und Statistiken.",
-    points: ["Unten wechselst du zwischen Heute, Turnier, Rangliste und Profil.", "Alles klappt im Hoch- und im Querformat."],
+    points: ["Unten wechselst du zwischen Start, Turnier, Rangliste und Profil (oder wisch einfach zur Seite).", "Alles klappt im Hoch- und im Querformat."],
     icon: (
       <>
         <circle cx="12" cy="12" r="9" />
@@ -100,7 +100,7 @@ export function Tour() {
     setStep(0);
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-label="Einführung">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" role="dialog" aria-modal="true" aria-label="Einführung">
       <div className="safe-x w-full max-w-[460px] pb-[max(env(safe-area-inset-bottom),16px)] sm:pb-0">
         <div key={step} className="up plate grit relative overflow-hidden px-5 pb-5 pt-6">
           <span className="streak w-[150px]" style={{ top: 10, right: -30, height: 16, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />

@@ -7,6 +7,7 @@ import { useColl } from "@/data/hooks";
 import type { StageLength, Tournament } from "@/data/types";
 import { DEFAULT_SETTINGS, type X01Settings } from "@/game/x01";
 import { createTournament, stagesOf } from "@/logic/evening";
+import { byStrength, canBalance, MIN_MATCHES, strengths } from "@/logic/strength";
 import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
@@ -20,6 +21,8 @@ export default function NeuesTurnier() {
   const players = useColl("players");
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
+  const games = useColl("games");
+  const strength = useMemo(() => strengths(games ?? []), [games]);
   const season = useMemo(() => (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [seasons]);
   const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && t.seasonId === season.id && !t.playoff && !t.excluded).length + 1, [tournaments, season]);
 
@@ -30,6 +33,9 @@ export default function NeuesTurnier() {
   const [advance, setAdvance] = useState(2);
   const [boards, setBoards] = useState(2);
   const [inSeason, setInSeason] = useState(true);
+  const [balanceWish, setBalance] = useState(true);
+  const balanceable = format === "groups_ko" && canBalance(selected, strength);
+  const balance = balanceable && balanceWish;
   const [setup, setSetup] = useState<GameSetup>({ mode: "x01", modeOpts: {}, settings: DEFAULT_SETTINGS });
   const settings: X01Settings = setup.settings;
   const [busy, setBusy] = useState(false);
@@ -41,12 +47,12 @@ export default function NeuesTurnier() {
   const preview = useMemo(() => {
     if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [], structure: null };
     try {
-      const structure = buildStructure({ format, players: selected, groups, advance });
+      const structure = buildStructure({ format, players: balance ? byStrength(selected, strength) : selected, groups, advance });
       return { problem: null, stages: stagesOf(structure), structure };
     } catch (e) {
       return { problem: (e as Error).message, stages: [], structure: null };
     }
-  }, [selected, format, groups, advance]);
+  }, [selected, format, groups, advance, balance, strength]);
   const problem = preview.problem;
   const [perStage, setPerStage] = useState(false);
   const [stageLength, setStageLength] = useState<Record<string, StageLength>>({});
@@ -61,7 +67,8 @@ export default function NeuesTurnier() {
         seasonId: season?.id ?? null,
         excluded: season ? !inSeason : undefined,
         format,
-        players: selected,
+        players: balance ? byStrength(selected, strength) : selected,
+        balanced: balance,
         groups,
         advance,
         settings,
@@ -120,6 +127,15 @@ export default function NeuesTurnier() {
               <Field label="Weiter pro Gruppe">
                 <Segmented label="Weiter pro Gruppe" value={String(advance)} onChange={(v) => setAdvance(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
               </Field>
+              <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
+                <span>
+                  Gruppen nach Stärke ausgleichen
+                  <span className="block text-[13px] text-mut">
+                    {balanceable ? "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark." : `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`}
+                  </span>
+                </span>
+                <input type="checkbox" checked={balance} disabled={!balanceable} onChange={(e) => setBalance(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
+              </label>
             </>
           )}
           <Field label="Scheiben">

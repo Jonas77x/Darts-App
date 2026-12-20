@@ -73,6 +73,8 @@ export type NewTournament = {
   players: string[];
   /** Keep the given order as seeding (play-offs) instead of a random draw. */
   seeded?: boolean;
+  /** Groups dealt by strength: players come strongest first and are spread over the groups (snake order). */
+  balanced?: boolean;
   groups?: number;
   advance?: number;
   settings: X01Settings;
@@ -85,7 +87,8 @@ export type NewTournament = {
 
 export async function createTournament(store: Store, o: NewTournament): Promise<Tournament> {
   const seed = Math.floor(Math.random() * 2 ** 31);
-  const order = o.seeded ? o.players : shuffle(o.players, seed);
+  // Seeded (play-offs) or balanced groups keep the given order (strongest first); otherwise a random draw.
+  const order = o.seeded || o.balanced ? o.players : shuffle(o.players, seed);
   const structure = buildStructure({ format: o.format, players: order, groups: o.groups, advance: o.advance });
   const t: Tournament = {
     id: newId(),
@@ -108,7 +111,7 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
   return t;
 }
 
-/** Put a match on a board (creates its game). Safe to call twice: the id is fixed. */
+/** Put a match on a board (creates its game). Safe to call twice, also from two phones: the id is fixed. */
 export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, board: number): Promise<Game> {
   const id = gameId(t.id, m.id);
   const existing = await store.get("games", id);
@@ -129,8 +132,9 @@ export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, 
     result: null,
     updatedAt: Date.now(),
   };
-  await store.put("games", g);
-  return g;
+  // Two phones may start the same match at once: only the first one creates it.
+  await store.putIfAbsent("games", g);
+  return (await store.get("games", id)) ?? g;
 }
 
 export function newFreeGame(players: string[], settings: X01Settings, mode: GameMode = "x01", modeOpts: ModeOptions = {}): Game {
