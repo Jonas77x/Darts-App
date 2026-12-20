@@ -15,6 +15,7 @@ import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tour
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { Field } from "@/ui/SettingsForm";
 import { Duels } from "@/ui/Duels";
+import { EloTable } from "@/ui/EloTable";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 const SEASON_EVENINGS = 10;
@@ -36,7 +37,7 @@ function Rangliste() {
   const tournaments = useColl("tournaments");
   const games = useColl("games");
   const players = usePlayers();
-  const [tab, setTab] = useState<"table" | "stats" | "duels">(params.get("tab") === "duelle" ? "duels" : "table");
+  const [tab, setTab] = useState<"table" | "stats" | "duels" | "elo">(params.get("tab") === "duelle" ? "duels" : params.get("tab") === "elo" ? "elo" : "table");
   const sortedSeasons = useMemo(() => [...(seasons ?? [])].sort((a, b) => b.createdAt - a.createdAt), [seasons]);
   const [picked, setPicked] = useState<string | null>(null);
   const season = sortedSeasons.find((s) => s.id === picked) ?? sortedSeasons[0] ?? null;
@@ -63,12 +64,15 @@ function Rangliste() {
           onChange={setTab}
           options={[
             { value: "table", label: "Tabelle" },
-            { value: "stats", label: "Statistiken" },
+            { value: "stats", label: "Statistik" },
             { value: "duels", label: "Duelle" },
+            { value: "elo", label: "Elo" },
           ]}
         />
         {tab === "duels" ? (
           <Duels games={games ?? []} players={players} />
+        ) : tab === "elo" ? (
+          <EloTable games={games ?? []} players={players} />
         ) : !season ? (
           <Card className="flex flex-col gap-3 p-5">
             <p>

@@ -13,6 +13,7 @@ import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { Keypad, MatchBadges } from "./Scoring";
+import { WatchPanel } from "./WatchPanel";
 import { callPhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
 
@@ -23,12 +24,14 @@ type Props = {
   onSave: (g: Game) => void;
   onBack: () => void;
   next?: { label: string; onClick: () => void } | null;
+  /** Another phone counts this game: show it read-only, with this to take over. */
+  watch?: (() => void) | null;
 };
 
 type Flash = { key: number; text: string; sub?: string } | null;
 
 /** Scoring screen for Cricket, Around the Clock and Shanghai. */
-export default function ModeScoring({ game, players, title, onSave, onBack, next }: Props) {
+export default function ModeScoring({ game, players, title, onSave, onBack, next, watch }: Props) {
   const mode = game.mode as Exclude<GameMode, "x01">;
   const modeName = game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[mode];
   const opts = useMemo(() => game.modeOpts ?? {}, [game.modeOpts]);
@@ -86,7 +89,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     save(turns);
   };
 
-  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null ? game.players[state.current] : null;
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null && !watch ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(asX01(state), game.turns, throwAt(modeAim(state, opts), spreadForAverage(botLevel(id))))));
   const firstOfTurn = state.currentDarts.length === 0;
   useEffect(() => {
@@ -159,7 +162,9 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
           )}
         </div>
 
-        {!finished ? (
+        {!finished && watch ? (
+          <WatchPanel onTakeOver={watch} />
+        ) : !finished ? (
           <div className="mt-auto flex flex-col gap-1.5">
             <div className={`flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
               <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} />

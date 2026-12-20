@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useDoc } from "@/data/hooks";
 import { startMatch } from "@/logic/evening";
-import { useEvening, usePlayers, useSaveGame } from "@/logic/useEvening";
+import { useEvening, usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
 import { Button } from "@/ui/bits";
 import GameScreen from "@/ui/GameScreen";
 import { Shell } from "@/ui/Shell";
@@ -39,6 +39,7 @@ function Scheibe() {
   const heldGame = held ? view?.games.get(held) : undefined;
   const planned = slot ? view?.games.get(slot) : undefined;
   const game = heldGame ?? (planned && !planned.result ? planned : undefined);
+  const watch = useWatching(game);
 
   // Start the planned match automatically, unless a result is still on screen.
   useEffect(() => {
@@ -85,6 +86,7 @@ function Scheibe() {
         key={game.id}
         game={game}
         players={players}
+        watch={watch}
         title={`Scheibe ${board} · ${match?.label ?? ""}`}
         onBack={() => router.push("/")}
         onSave={(g) => {

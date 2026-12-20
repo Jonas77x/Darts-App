@@ -34,8 +34,10 @@ export default function NeuesTurnier() {
   const [boards, setBoards] = useState(2);
   const [inSeason, setInSeason] = useState(true);
   const [balanceWish, setBalance] = useState(true);
-  const balanceable = format === "groups_ko" && canBalance(selected, strength);
+  const balanceable = format !== "round_robin" && canBalance(selected, strength);
   const balance = balanceable && balanceWish;
+  // Worked out once, so the preview shows exactly the draw that is created (equal players are shuffled).
+  const seeding = useMemo(() => byStrength(selected, strength), [selected, strength]);
   const [setup, setSetup] = useState<GameSetup>({ mode: "x01", modeOpts: {}, settings: DEFAULT_SETTINGS });
   const settings: X01Settings = setup.settings;
   const [busy, setBusy] = useState(false);
@@ -47,12 +49,12 @@ export default function NeuesTurnier() {
   const preview = useMemo(() => {
     if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [], structure: null };
     try {
-      const structure = buildStructure({ format, players: balance ? byStrength(selected, strength) : selected, groups, advance });
+      const structure = buildStructure({ format, players: balance ? seeding : selected, groups, advance });
       return { problem: null, stages: stagesOf(structure), structure };
     } catch (e) {
       return { problem: (e as Error).message, stages: [], structure: null };
     }
-  }, [selected, format, groups, advance, balance, strength]);
+  }, [selected, format, groups, advance, balance, seeding]);
   const problem = preview.problem;
   const [perStage, setPerStage] = useState(false);
   const [stageLength, setStageLength] = useState<Record<string, StageLength>>({});
@@ -67,7 +69,7 @@ export default function NeuesTurnier() {
         seasonId: season?.id ?? null,
         excluded: season ? !inSeason : undefined,
         format,
-        players: balance ? byStrength(selected, strength) : selected,
+        players: balance ? seeding : selected,
         balanced: balance,
         groups,
         advance,
@@ -105,7 +107,7 @@ export default function NeuesTurnier() {
 
         <SectionTitle right={<span className="num">{selected.length}</span>}>Spieler</SectionTitle>
         {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
-        <p className="px-1 pt-2 text-[13px] text-mut">Die Auslosung ist zufällig. Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
+        <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
 
         <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} />}>Modus</SectionTitle>
         <Card className="flex flex-col gap-3 p-3">
@@ -127,16 +129,22 @@ export default function NeuesTurnier() {
               <Field label="Weiter pro Gruppe">
                 <Segmented label="Weiter pro Gruppe" value={String(advance)} onChange={(v) => setAdvance(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
               </Field>
-              <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
-                <span>
-                  Gruppen nach Stärke ausgleichen
-                  <span className="block text-[13px] text-mut">
-                    {balanceable ? "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark." : `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`}
-                  </span>
-                </span>
-                <input type="checkbox" checked={balance} disabled={!balanceable} onChange={(e) => setBalance(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
-              </label>
             </>
+          )}
+          {format !== "round_robin" && (
+            <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
+              <span>
+                {format === "ko" ? "K.-o.-Baum nach Stärke setzen" : "Gruppen nach Stärke ausgleichen"}
+                <span className="block text-[13px] text-mut">
+                  {!balanceable
+                    ? `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`
+                    : format === "ko"
+                      ? "Die Stärksten (nach Average) treffen erst spät aufeinander, wie bei den Profis."
+                      : "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark."}
+                </span>
+              </span>
+              <input type="checkbox" checked={balance} disabled={!balanceable} onChange={(e) => setBalance(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
+            </label>
           )}
           <Field label="Scheiben">
             <Segmented label="Scheiben" value={String(boards)} onChange={(v) => setBoards(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />

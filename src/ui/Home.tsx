@@ -38,7 +38,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
         <Link href="/spiel/?neu=1" className="plate grit up relative flex min-h-[132px] flex-col justify-between overflow-hidden p-4 transition active:scale-[0.98]">
           <span className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">FREUND ODER BOT</span>
           <span className="relative">
-            <span className="chalk chalkw block text-[44px] font-extrabold uppercase leading-none">1 vs 1</span>
+            <span className="chalk chalkw block text-[48px] font-extrabold leading-none">1v1</span>
             <span className="mt-1 block text-[13px] font-semibold text-plate-mut">Ungewertet, zählt nicht für die Rangliste</span>
           </span>
         </Link>

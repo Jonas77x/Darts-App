@@ -6,6 +6,7 @@ import { byId, useColl } from "@/data/hooks";
 import type { Game, Player, Tournament } from "@/data/types";
 import { eveningView, type EveningView } from "./evening";
 import { PlayerMap } from "./bots";
+import { deviceId } from "@/lib/device";
 
 export function usePlayers(): Map<string, Player> {
   const players = useColl("players");
@@ -26,10 +27,22 @@ export function useEvening(t: Tournament | null | undefined): { games: Game[] | 
 /** Saves a game; tells the host when a tournament match has just ended (push, online only). */
 export function useSaveGame() {
   const { store, sb, online } = useApp();
-  return async (g: Game, before: Game | null, notify?: { title: string; body: string }) => {
+  return async (game: Game, before: Game | null, notify?: { title: string; body: string }) => {
+    // Online, the first phone that enters something counts the game; the others watch.
+    const g = online && !game.scorer ? { ...game, scorer: deviceId() } : game;
     await store.put("games", g);
     if (online && sb && g.tournamentId && g.result && !before?.result && notify) {
       void sb.functions.invoke("notify", { body: { tournamentId: g.tournamentId, title: notify.title, body: notify.body, tag: g.id } }).catch(() => {});
     }
   };
+}
+
+/**
+ * Online: another phone counts this game. Returns how to take over here
+ * (e.g. when that phone ran out of battery), or null when this phone counts.
+ */
+export function useWatching(game: Game | null | undefined): (() => void) | null {
+  const { store, online } = useApp();
+  if (!online || !game || game.result || !game.scorer || game.scorer === deviceId()) return null;
+  return () => void store.put("games", { ...game, scorer: deviceId(), updatedAt: Date.now() });
 }

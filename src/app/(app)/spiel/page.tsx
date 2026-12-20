@@ -6,7 +6,7 @@ import { useApp } from "@/data/AppProvider";
 import { useColl, useDoc } from "@/data/hooks";
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { newFreeGame } from "@/logic/evening";
-import { usePlayers, useSaveGame } from "@/logic/useEvening";
+import { usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
 import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
 import { PlayerPicker } from "@/ui/PlayerPicker";
@@ -36,6 +36,7 @@ function PlayGame({ id }: { id: string }) {
   const t = useDoc("tournaments", tid);
   const players = usePlayers();
   const save = useSaveGame();
+  const watch = useWatching(game);
   if (game === undefined) return <Shell bare><div className="p-6 text-mut">Lädt …</div></Shell>;
   if (!game) return <Shell bare><div className="p-6">Spiel nicht gefunden.</div></Shell>;
   const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || !!game.modeOpts?.atcDoubles);
@@ -46,6 +47,7 @@ function PlayGame({ id }: { id: string }) {
       <GameScreen
         game={game}
         players={players}
+        watch={watch}
         title={t ? `${title} · ${t.name}` : title}
         onBack={() => router.push(t ? "/" : "/")}
         onSave={(g) => {
@@ -76,7 +78,7 @@ function NewGame() {
   const people = bot ? sel.slice(0, 1) : sel;
   return (
     <Shell>
-      <PageHeader title="1 gegen 1" sub="Ungewertet, zählt nicht für die Rangliste" />
+      <PageHeader title="1v1" sub="Ungewertet, zählt nicht für die Rangliste" />
       <div className="safe-x mx-auto flex max-w-[640px] flex-col gap-5 pb-10">
         <Segmented
           label="Gegner"
