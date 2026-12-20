@@ -100,4 +100,14 @@ select pg_temp.ok((select used_at is not null from invites where code = 'ABC123'
 set role anon;
 select pg_temp.ok(pg_temp.fails($q$ select count(*) from docs $q$), 'not signed in: no access');
 reset role;
+-- Station reports: anyone may add, nobody may read them directly, only with the reader key.
+insert into station_readers (key_hash) values (encode(extensions.digest('geheim-lesen', 'sha256'), 'hex'));
+set role anon;
+insert into station_reports (device, session, kind, data) values ('d1', 's1', 'still', '{"i":1}');
+select pg_temp.ok(pg_temp.fails($q$ select count(*) from station_reports $q$), 'station reports can''t be read directly');
+select pg_temp.ok(pg_temp.fails($q$ delete from station_reports $q$), 'station reports can''t be deleted');
+select pg_temp.ok(pg_temp.fails($q$ select * from station_reports_since('falsch') $q$), 'wrong reader key is refused');
+select pg_temp.ok((select count(*) from station_reports_since('geheim-lesen')) = 1, 'reader key reads the reports');
+select pg_temp.ok(pg_temp.fails($q$ select count(*) from station_readers $q$), 'reader keys can''t be read');
+reset role;
 select 'ALL DATABASE RULE CHECKS PASSED';

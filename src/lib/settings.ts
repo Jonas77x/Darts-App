@@ -34,12 +34,12 @@ export function saveStats(s: Stats) {
   localStorage.setItem(STATS_KEY, JSON.stringify(s));
 }
 
-export type Options = { ignoreShadows: boolean; saveTraining: boolean; showDebug: boolean };
+export type Options = { ignoreShadows: boolean; saveTraining: boolean; showDebug: boolean; shareWithClaude: boolean };
 
 export function loadOptions(): Options {
   // Shadow filter on by default: together with the tip model it never made
   // things worse in tests and helps a lot under a lamp.
-  const d: Options = { ignoreShadows: true, saveTraining: true, showDebug: false };
+  const d: Options = { ignoreShadows: true, saveTraining: true, showDebug: false, shareWithClaude: true };
   try {
     const raw = localStorage.getItem(OPTS_KEY);
     if (raw) return { ...d, ...(JSON.parse(raw) as Partial<Options>) };
