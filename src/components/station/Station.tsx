@@ -26,7 +26,7 @@ import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { nextZoom, zoomToFit } from "@/vision/zoom";
 import { log } from "@/lib/stationLog";
-import { configureUpload, sendLog, sendReport } from "@/lib/stationUpload";
+import { configureUpload, sendLog, sendReport, sendTrainingSamples } from "@/lib/stationUpload";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -159,6 +159,8 @@ export default function Station() {
   useEffect(() => {
     sessionId.current = `s${Date.now().toString(36)}`;
     configureUpload(loadOptions().shareWithClaude, sessionId.current);
+    // the pictures saved before "Claude schaut mit" existed go online once, in the background
+    window.setTimeout(() => void sendTrainingSamples(), 5000);
     // Settings live in localStorage, which only exists in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStats(loadStats());
@@ -1135,6 +1137,7 @@ export default function Station() {
                   onChange={(e) => {
                     updateOptions({ ...options, shareWithClaude: e.target.checked });
                     configureUpload(e.target.checked, sessionId.current);
+                    if (e.target.checked) void sendTrainingSamples();
                   }}
                 />
               </label>
