@@ -33,3 +33,19 @@ describe("zoom to fit", () => {
     expect(nextZoom(1, 0.9, 1, 5)).toBeNull();
   });
 });
+
+describe("closest turn", () => {
+  it("keeps the numbers where the player set them when the board is found again", async () => {
+    const { closestTurn } = await import("../pipeline");
+    const { rotatePoints } = await import("../autocalib");
+    const { computeHomography } = await import("../homography");
+    const truth = frontal(540, 960, 1.5);
+    const H = computeHomography(calibrationBoardPoints(), truth);
+    for (const t of [36, 72, 108, 324]) {
+      // found again, turned by some segments and shifted a little
+      const found = rotatePoints(H, t).map((p) => ({ x: p.x + 6, y: p.y - 4 }));
+      const best = closestTurn(found, H);
+      best.forEach((p, i) => expect(Math.hypot(p.x - truth[i].x - 6, p.y - truth[i].y + 4)).toBeLessThan(1e-6));
+    }
+  });
+});
