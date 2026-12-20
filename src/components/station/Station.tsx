@@ -20,6 +20,11 @@ import Calibrator from "./Calibrator";
 import AutoSetup from "./AutoSetup";
 import { autoCalibrate, GOOD_QUALITY } from "@/vision/autocalib";
 import CorrectionDialog from "./CorrectionDialog";
+import { practice501, type PracticeState } from "@/game/practice";
+import { callPhrase, type Phrase } from "@/game/caller";
+import { checkoutLabel } from "@/game/checkout";
+import { callerLang, say } from "@/lib/caller";
+import type { Dart } from "@/game/x01";
 
 type Phase = "intro" | "starting" | "auto" | "calibrate" | "live" | "error";
 
@@ -30,6 +35,17 @@ type VisitView = { id: number; darts: TrackedDart[]; phase: Visit["phase"]; tota
 
 const TICK_MS = 80;
 const SMALL_WIDTH = 320;
+
+const visitDarts = (v: Visit): Dart[] => v.darts.map((d) => d.score);
+const openDarts = (v: Visit): Dart[] => v.darts.filter((d) => d.source !== "missing").map((d) => d.score);
+
+/** The 501 state with the given visit as the last (open) one. */
+function visitState(p: StationPipeline, v: Visit, carried: Dart[][], from: number): PracticeState {
+  const all = [...carried, ...p.tracker.history.map(visitDarts)];
+  const k = p.tracker.history.indexOf(v);
+  const before = k >= 0 ? all.slice(0, carried.length + k) : all;
+  return practice501(before.slice(from), openDarts(v));
+}
 
 function snapshotVisit(v: Visit, done: boolean): VisitView {
   return {
@@ -80,6 +96,16 @@ export default function Station() {
   const recorder = useRef<TestRecording | null>(null);
   const lastRelocate = useRef(-1);
   const [correcting, setCorrecting] = useState<Correcting | null>(null);
+  /** Points of the board found during setup, for the live picture. */
+  const [setupPoints, setSetupPoints] = useState<Point[] | null>(null);
+  /** Solo 501 leg (double out) played with the detected darts. */
+  const [practice, setPractice] = useState<PracticeState | null>(null);
+  /** Visits of earlier pipelines (the station restarts when the camera moved). */
+  const carried = useRef<Dart[][]>([]);
+  /** Visits before this index do not belong to the 501 game (after "Neues Leg"). */
+  const practiceFrom = useRef(0);
+  /** Visits whose score the caller has already announced. */
+  const called = useRef(new Set<number>());
 
   useEffect(() => {
     sessionId.current = `s${Date.now().toString(36)}`;
@@ -108,6 +134,8 @@ export default function Station() {
   // ------------------------------------------------------------------ camera
 
   const start = async () => {
+    // iOS only lets a page speak after a tap: say nothing now, so the caller works later.
+    say([{ text: " " }]);
     setPhase("starting");
     setError(null);
     try {
@@ -170,9 +198,12 @@ export default function Station() {
     if (!p) return;
     setCurrent(snapshotVisit(p.tracker.visit, false));
     setHistory(p.tracker.history.slice(-8).reverse().map((v) => snapshotVisit(v, true)));
+    setPractice(practice501([...carried.current, ...p.tracker.history.map(visitDarts)].slice(practiceFrom.current), openDarts(p.tracker.visit)));
   }, []);
 
   const beginLive = (c: Calibration) => {
+    const old = pipelineRef.current;
+    if (old) carried.current.push(...old.tracker.history.map((v) => v.darts.map((d) => d.score)));
     setCal(c);
     const opts = loadOptions();
     const p = new StationPipeline(c, { ignoreShadows: opts.ignoreShadows });
@@ -238,6 +269,7 @@ export default function Station() {
 
   const handleEvents = (events: TrackerEvent[], frameIndex: number) => {
     const p = pipelineRef.current!;
+    announce(p, events);
     for (const e of events) {
       switch (e.type) {
         case "dart":
@@ -273,6 +305,26 @@ export default function Station() {
     }
     if (events.length) refresh();
     void p;
+  };
+
+  /** Caller: the score after the third dart (a bust or a checkout right away), like on TV. */
+  const announce = (p: StationPipeline, events: TrackerEvent[]) => {
+    const doneEv = events.find((e) => e.type === "visit-done");
+    const v = doneEv && doneEv.type === "visit-done" ? doneEv.visit : p.tracker.visit;
+    if (called.current.has(v.id) || v.darts.length === 0) return;
+    const st = visitState(p, v, carried.current, practiceFrom.current);
+    const real = v.darts.filter((d) => d.source !== "missing").length;
+    if (!doneEv && !st.won && !st.bust && real < 3) return;
+    const de = callerLang() === "de";
+    const phrases: Phrase[] = [];
+    if (st.won) phrases.push({ text: de ? "Game Shot und das Leg!" : "Game shot, and the leg!", slow: true });
+    else if (st.bust) phrases.push(callPhrase({ kind: "bust" }, de ? "de" : "en"));
+    else {
+      phrases.push(callPhrase({ kind: "score", points: visitTotal(v) }, de ? "de" : "en"));
+      if (st.remaining <= 170 && checkoutLabel(st.remaining, 3, "double")) phrases.push({ text: de ? `Noch ${st.remaining}.` : `You require ${st.remaining}.` });
+    }
+    called.current.add(v.id);
+    say(phrases);
   };
 
   const onVisitDone = (v: Visit) => {
@@ -338,6 +390,13 @@ export default function Station() {
     refresh();
   };
 
+  const newLeg = () => {
+    const p = pipelineRef.current;
+    if (!p) return;
+    practiceFrom.current = carried.current.length + p.tracker.history.length;
+    refresh();
+  };
+
   const nextVisit = () => {
     const p = pipelineRef.current;
     const video = videoRef.current;
@@ -352,7 +411,14 @@ export default function Station() {
   // ------------------------------------------------------------------ overlay
 
   useEffect(() => {
-    if (phase !== "live" || !cal || !showPreview) return;
+    // live picture with the board lines: while playing, and while setting up (to aim the camera)
+    const setupCal = phase === "auto" && setupPoints && videoRef.current?.videoWidth ? calibrate(setupPoints, videoRef.current.videoWidth, videoRef.current.videoHeight) : null;
+    const lines = phase === "live" ? cal : setupCal && !validateCalibration(setupCal) ? setupCal : null;
+    if (!lines || (phase === "live" && !showPreview)) {
+      const cv = overlayRef.current;
+      cv?.getContext("2d")?.clearRect(0, 0, cv.width, cv.height);
+      return;
+    }
     let raf = 0;
     const draw = () => {
       const cv = overlayRef.current;
@@ -370,13 +436,13 @@ export default function Station() {
         const s = Math.min(r.width / video.videoWidth, r.height / video.videoHeight);
         const ox = (r.width - video.videoWidth * s) / 2;
         const oy = (r.height - video.videoHeight * s) / 2;
-        const toScreen: Mat3 = mul3([s, 0, ox, 0, s, oy, 0, 0, 1], cal.boardToImage);
-        drawBoardWires(ctx, toScreen, "rgba(0,255,140,0.45)", 1, false);
-        const t = pipelineRef.current?.tracker;
+        const toScreen: Mat3 = mul3([s, 0, ox, 0, s, oy, 0, 0, 1], lines.boardToImage);
+        drawBoardWires(ctx, toScreen, phase === "auto" ? "rgba(0,255,140,0.9)" : "rgba(0,255,140,0.45)", phase === "auto" ? 1.5 : 1, phase === "auto");
+        const t = phase === "live" ? pipelineRef.current?.tracker : null;
         if (t) {
           for (const d of t.visit.darts) {
             if (!d.tip) continue;
-            const ip = boardToImagePoint(cal, d.tip);
+            const ip = boardToImagePoint(lines, d.tip);
             drawMarker(ctx, { x: ip.x * s + ox, y: ip.y * s + oy }, d.corrected ? "#38bdf8" : "#facc15", d.score.label, 6);
           }
         }
@@ -385,7 +451,7 @@ export default function Station() {
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [phase, cal, showPreview]);
+  }, [phase, cal, showPreview, setupPoints]);
 
   // ------------------------------------------------------------------ render
 
@@ -454,7 +520,7 @@ export default function Station() {
       {/* The video element always exists so the camera can attach to it. */}
       {/* Never display:none – iOS stops delivering frames for hidden videos. */}
       <div
-        className={`relative overflow-hidden rounded-xl bg-black ${phase === "live" && showPreview ? "" : "pointer-events-none fixed left-0 top-0 h-[2px] w-[2px] opacity-[0.01]"}`}
+        className={`relative overflow-hidden rounded-xl bg-black ${(phase === "live" && showPreview) || phase === "auto" ? "" : "pointer-events-none fixed left-0 top-0 h-[2px] w-[2px] opacity-[0.01]"}`}
       >
         <video ref={videoRef} playsInline muted className="block max-h-[45dvh] w-full object-contain" />
         <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -491,7 +557,13 @@ export default function Station() {
       )}
 
       {phase === "auto" && (
-        <AutoSetup grab={grabStill} onAccept={acceptCalibration} onManual={openManual} onCancel={cal ? () => beginLive(cal) : undefined} />
+        <AutoSetup
+          grab={grabStill}
+          onAccept={acceptCalibration}
+          onManual={openManual}
+          onCancel={cal ? () => beginLive(cal) : undefined}
+          onPoints={setSetupPoints}
+        />
       )}
 
       {phase === "calibrate" && calFrame && (
@@ -514,6 +586,50 @@ export default function Station() {
               <span className="font-semibold">Beenden</span>
             </button>
           )}
+          {practice && (
+            <section className="rounded-xl bg-panel p-3">
+              <div className="flex items-end justify-between">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-foreground/60">
+                    501 · Doppel-Aus · Leg {practice.done.length + 1}
+                  </div>
+                  <div className={`text-6xl font-black tabular-nums leading-none ${practice.won ? "text-accent" : practice.bust ? "text-warn" : ""}`}>
+                    {practice.won ? "Check!" : practice.remaining}
+                  </div>
+                </div>
+                <div className="text-right text-sm text-foreground/70">
+                  <div>
+                    Ø <b className="tabular-nums text-foreground">{practice.average === null ? "–" : practice.average.toFixed(1)}</b>
+                  </div>
+                  <div className="tabular-nums">{practice.darts} Darts</div>
+                </div>
+              </div>
+              <div className="mt-2 min-h-6 text-sm">
+                {practice.won ? (
+                  <span className="text-accent">
+                    Leg geschafft in {practice.won.darts} Darts mit {practice.won.checkout} Check-out! Darts ziehen, dann startet das nächste Leg.
+                  </span>
+                ) : practice.bust ? (
+                  <span className="text-warn">Überworfen – du bleibst auf {practice.remaining}.</span>
+                ) : practice.checkout ? (
+                  <span>
+                    Weg zum Finish: <b>{practice.checkout}</b>
+                  </span>
+                ) : practice.remaining <= 170 && practice.dartsLeft > 0 ? (
+                  <span className="text-foreground/60">Mit {practice.dartsLeft === 1 ? "einem Dart" : `${practice.dartsLeft} Darts`} nicht zu checken.</span>
+                ) : null}
+              </div>
+              {practice.done.length > 0 && (
+                <div className="mt-1 text-xs text-foreground/60">
+                  Fertige Legs: {practice.done.map((l) => `${l.darts} Darts`).join(", ")} · bestes {Math.min(...practice.done.map((l) => l.darts))} Darts
+                </div>
+              )}
+              <button className="mt-2 rounded-lg bg-background px-3 py-2 text-sm" onClick={newLeg}>
+                Neues Leg (wieder 501)
+              </button>
+            </section>
+          )}
+
           <section className="rounded-xl bg-panel p-3">
             <div className="mb-2 flex items-center justify-between">
               <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
@@ -546,7 +662,7 @@ export default function Station() {
             </div>
           </section>
 
-          <section className="rounded-xl bg-panel p-3">
+          <section className="rounded-xl bg-panel p-3" data-section="history">
             <h2 className="mb-2 text-sm font-semibold text-foreground/70">Letzte Aufnahmen</h2>
             {history.length === 0 && <div className="text-sm text-foreground/50">Noch keine.</div>}
             <div className="flex flex-col gap-1.5">

@@ -60,7 +60,7 @@ const expected = meta.visits.length;
 const deadline = Date.now() + 150000;
 let visits = [];
 while (Date.now() < deadline) {
-  visits = await page.$$eval("section:nth-of-type(2) div.flex.items-center.gap-2", (rows) =>
+  visits = await page.$$eval('section[data-section="history"] div.flex.items-center.gap-2', (rows) =>
     rows.map((r) => Array.from(r.querySelectorAll("button")).map((b) => b.textContent.trim())),
   );
   if (visits.length >= expected + 1) break;
