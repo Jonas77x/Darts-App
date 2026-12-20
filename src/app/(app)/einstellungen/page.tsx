@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
@@ -21,7 +22,14 @@ export default function Einstellungen() {
 
   return (
     <Shell>
-      <PageHeader title="Einstellungen" sub="Gilt für dieses Handy" />
+      <PageHeader
+        title="Einstellungen"
+        sub={
+          <Link href="/profil/" className="inline-flex min-h-[28px] items-center">
+            ‹ Profil
+          </Link>
+        }
+      />
       <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
         <SectionTitle>Darstellung</SectionTitle>
         <Segmented

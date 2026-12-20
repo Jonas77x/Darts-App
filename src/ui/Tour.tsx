@@ -39,7 +39,7 @@ const STEPS: { kicker: string; title: string; text: string; points: string[]; ic
     kicker: "WILLKOMMEN",
     title: "Game on!",
     text: "Eure Dart-App für den Abend: Turniere, Zählen wie im Fernsehen, Saison-Rangliste und Statistiken.",
-    points: ["Unten wechselst du zwischen Heute, Turnier, Rangliste, Profil und Einstellungen.", "Alles klappt im Hoch- und im Querformat."],
+    points: ["Unten wechselst du zwischen Heute, Turnier, Rangliste und Profil.", "Alles klappt im Hoch- und im Querformat."],
     icon: (
       <>
         <circle cx="12" cy="12" r="9" />
@@ -78,7 +78,7 @@ const STEPS: { kicker: string; title: string; text: string; points: string[]; ic
     kicker: "ALLEIN ÜBEN",
     title: "Bot und Training",
     text: "Spiel gegen den Bot mit einstellbarer Stärke, probier Cricket, Around the Clock und Shanghai oder trainiere mit Heatmap, Tipps und Übungen.",
-    points: ["Tipp: Im Safari-Menü „Zum Home-Bildschirm“ wählen, dann läuft die App im Vollbild.", "Diese Einführung findest du jederzeit in den Einstellungen, dort stellst du auch Ansage und Farben ein."],
+    points: ["Tipp: Im Safari-Menü „Zum Home-Bildschirm“ wählen, dann läuft die App im Vollbild.", "Diese Einführung findest du jederzeit im Profil unter Einstellungen (Zahnrad)."],
     icon: (
       <>
         <rect x="4" y="8" width="16" height="11" rx="3" />

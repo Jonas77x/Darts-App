@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
@@ -19,7 +20,19 @@ export default function Profil() {
   const me = meId ? players.get(meId) : undefined;
   return (
     <Shell>
-      <PageHeader title="Profil" sub={online ? session?.user.email : "Nur auf diesem Gerät"} />
+      <PageHeader
+        title="Profil"
+        sub={online ? session?.user.email : "Nur auf diesem Gerät"}
+        right={
+          <Link href="/einstellungen/" aria-label="Einstellungen" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#111] text-acc">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <circle cx="12" cy="12" r="6.5" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
+            </svg>
+          </Link>
+        }
+      />
       <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
         <Card className="flex items-center gap-4 p-4">
           <Badge player={me} size={56} />
@@ -40,6 +53,16 @@ export default function Profil() {
             </select>
           </div>
         )}
+
+        <Card className="mt-3">
+          <Row href="/einstellungen/">
+            <span className="flex-1">
+              Einstellungen
+              <span className="block text-[13px] text-mut">Hell/Dunkel, Caller-Ansage, Mitteilungen, Einführung</span>
+            </span>
+            <span className="text-mut">›</span>
+          </Row>
+        </Card>
 
         {online && <Invites />}
 
