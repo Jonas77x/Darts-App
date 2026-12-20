@@ -224,7 +224,7 @@ export default function Station() {
       setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
       if (st.settled) {
         const full = fullGrab.current!.grab(video);
-        const { events, frame } = await p.settleRefined(full);
+        const { events, frame } = await p.settleRefined(full, video.currentTime * 1000);
         handleEvents(events, frame.index);
         if (events.some((e) => e.type === "camera-moved") && relocate(full)) return;
         if (debugRef.current && loadOptions().showDebug) drawDebug(debugRef.current, p);
@@ -261,6 +261,10 @@ export default function Station() {
           break;
         case "camera-moved":
           setStatus("Kamera verschoben? Im Menü „Scheibe neu suchen“ antippen.");
+          break;
+        case "dart-retracted":
+          setDiag((d) => ({ ...d, darts: Math.max(0, d.darts - 1) }));
+          setStatus("Bereit – wirf!");
           break;
         case "occluded":
         case "dart-removed":

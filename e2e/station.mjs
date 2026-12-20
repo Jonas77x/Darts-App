@@ -53,26 +53,28 @@ await page.screenshot({ path: `${outDir}/live-start.png` });
 await page.waitForTimeout(3000);
 console.log("tip model:", (await page.locator("text=KI-Modell für die Spitze").locator("..").innerText()).replace(/\s+/g, " "));
 
-// Wait for the visits to be scored (video length + margin).
+// Wait for the visits to be scored. The fake camera loops the video and the
+// station may start in the middle of a visit, so wait for one more visit than
+// expected and look for every expected visit among those found.
 const expected = meta.visits.length;
-const deadline = Date.now() + 120000;
+const deadline = Date.now() + 150000;
 let visits = [];
 while (Date.now() < deadline) {
   visits = await page.$$eval("section:nth-of-type(2) div.flex.items-center.gap-2", (rows) =>
     rows.map((r) => Array.from(r.querySelectorAll("button")).map((b) => b.textContent.trim())),
   );
-  if (visits.length >= expected) break;
+  if (visits.length >= expected + 1) break;
   await page.waitForTimeout(1000);
 }
 await page.screenshot({ path: `${outDir}/live-end.png`, fullPage: true });
-const got = visits.reverse();
+const got = visits.reverse().map((v) => v.slice().sort().join(" "));
+console.log(`erkannt (in Reihenfolge): ${got.join(" | ")}`);
 let ok = 0;
 meta.visits.forEach((v, i) => {
   const exp = v.darts.map((d) => d.label).sort().join(" ");
-  const g = (got[i] ?? []).slice().sort().join(" ");
-  const good = exp === g;
+  const good = got.includes(exp);
   if (good) ok++;
-  console.log(`Aufnahme ${i + 1}: erwartet ${exp} | erkannt ${g} ${good ? "OK" : "FEHLER"}`);
+  console.log(`Aufnahme ${i + 1}: erwartet ${exp} ${good ? "OK" : "FEHLER"}`);
 });
 console.log(`${ok}/${meta.visits.length} Aufnahmen richtig`);
 await browser.close();

@@ -1,6 +1,7 @@
 import { RADII } from "./board";
 import { boardToCanonical, boardToImagePoint, canonicalToBoard, canonicalToImageH, DEFAULT_VIEW, type Calibration, type CanonicalView } from "./calibration";
-import { scaleImageSide, type Mat3 } from "./homography";
+import { alignToReference, type AlignResult } from "./align";
+import { mul3, scaleImageSide, type Mat3 } from "./homography";
 import { warpPerspective, type RGBAImage } from "./image";
 import { MotionGate, type MotionState } from "./motion";
 import { DartTracker, type TrackerEvent } from "./tracker";
@@ -53,6 +54,10 @@ export class StationPipeline {
   private hFull: Mat3;
   private frameCount = 0;
   lastMotion: MotionState | null = null;
+  /** Follow slow camera drift (phone sagging in the holder) by aligning every still with the empty board. */
+  stabilize = true;
+  /** Result of the last alignment (diagnostics). */
+  lastAlign: AlignResult | null = null;
   /** Number of still pictures analysed so far (diagnostics). */
   get settleCount(): number {
     return this.frameCount;
@@ -93,8 +98,8 @@ export class StationPipeline {
    * Like settle(), then lets the tip model re-measure every new dart. The
    * model only replaces the classical estimate when it is confident and close.
    */
-  async settleRefined(full: RGBAImage): Promise<{ events: TrackerEvent[]; frame: SettledFrame }> {
-    const res = this.settle(full);
+  async settleRefined(full: RGBAImage, timeMs?: number): Promise<{ events: TrackerEvent[]; frame: SettledFrame }> {
+    const res = this.settle(full, timeMs);
     const before = this.tracker.lastBefore;
     if (!before) return res;
     for (const e of res.events) {
@@ -111,13 +116,22 @@ export class StationPipeline {
   }
 
   /** Feed the full-resolution frame taken when the picture settled. */
-  settle(full: RGBAImage): { events: TrackerEvent[]; frame: SettledFrame } {
+  settle(full: RGBAImage, timeMs?: number): { events: TrackerEvent[]; frame: SettledFrame } {
     if (full.width !== this.cal.imageWidth || full.height !== this.cal.imageHeight) {
       throw new Error("Kamerabild hat eine andere Größe als bei der Kalibrierung");
     }
-    const canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
+    let canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
+    const ref = this.tracker.reference;
+    if (this.stabilize && ref) {
+      const a = alignToReference(ref, canonical);
+      this.lastAlign = a;
+      if (a.ok && a.shift > 0.3) {
+        this.hFull = mul3(this.hFull, a.H);
+        canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
+      }
+    }
     const frame: SettledFrame = { canonical, full, index: ++this.frameCount };
-    const events = this.tracker.process(canonical);
+    const events = this.tracker.process(canonical, timeMs);
     this.lastSettled = frame;
     this.recent.set(frame.index, frame);
     // keep memory bounded: about two visits worth of frames

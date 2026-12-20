@@ -1,6 +1,7 @@
 import { distanceToWire, MISS, scoreAt, type Point, type Score } from "./board";
 import { canonicalToBoard, boardToCanonical, pxPerMm, type CanonicalView } from "./calibration";
-import { components, coverage, diffImages, type Component, type DiffResult } from "./diff";
+import { boardColours, fieldClasses, revealsBoard, type BoardColours } from "./boardModel";
+import { components, coverage, diffImages, dilate, type Component, type DiffResult } from "./diff";
 import type { RGBAImage } from "./image";
 import { estimateTip, groupAlongRays, mergeComponents } from "./tip";
 
@@ -33,6 +34,8 @@ export type TrackedDart = {
   pixels: Int32Array;
   /** Index of the settled frame in which the dart was found. */
   frame: number;
+  /** Time (ms) of the still picture it appeared in, if the caller gave one. */
+  seenAt?: number;
   /** Debug info: dart axis in canonical px. */
   axis?: Point;
   length?: number;
@@ -51,6 +54,8 @@ export type TrackerEvent =
   | { type: "visit-complete"; visit: Visit }
   | { type: "pulling"; visit: Visit; missing: number }
   | { type: "dart-removed"; visit: Visit; dart: TrackedDart }
+  /** A "dart" that vanished right after it appeared, without any pulling: it was not a dart. */
+  | { type: "dart-retracted"; visit: Visit; dart: TrackedDart }
   | { type: "dart-updated"; visit: Visit; dart: TrackedDart; before: Score }
   | { type: "visit-done"; visit: Visit }
   | { type: "occluded" }
@@ -67,6 +72,9 @@ export type TrackerOptions = {
   ignoreShadows?: boolean;
 };
 
+/** A "dart" that is gone again within this time was a flicker. */
+const FLICKER_MS = 1500;
+
 const MM2 = (view: CanonicalView) => pxPerMm(view) ** 2;
 
 export class DartTracker {
@@ -81,6 +89,11 @@ export class DartTracker {
   private nextDartId = 1;
   private nextVisitId = 1;
   private occludedCount = 0;
+  /** Still pictures in a row with all known darts pulled but the board not quite like the empty one. */
+  private quietPulled = 0;
+  private classes: Uint8Array;
+  private colours: BoardColours | null = null;
+  private coloursOf: RGBAImage | null = null;
   visit: Visit;
   history: Visit[] = [];
   lastDiff: DiffResult | null = null;
@@ -94,6 +107,7 @@ export class DartTracker {
     this.dartsPerVisit = opts.dartsPerVisit ?? 3;
     this.refineTip = opts.refineTip;
     this.ignoreShadows = opts.ignoreShadows ?? false;
+    this.classes = fieldClasses(opts.view);
     this.visit = this.newVisit();
   }
 
@@ -107,15 +121,21 @@ export class DartTracker {
     return { centre: { x: c, y: c }, radius: c - 1 };
   }
 
+  /** The picture of the empty board that new frames are compared with. */
+  get reference(): RGBAImage | null {
+    return this.empty;
+  }
+
   /** Use the given frame as the empty board (e.g. right after calibration). */
   reset(frame: RGBAImage): void {
     this.empty = frame;
     this.previous = frame;
     this.visit = this.newVisit();
+    this.quietPulled = 0;
   }
 
   /** Feed a settled canonical frame. Returns what happened. */
-  process(frame: RGBAImage): TrackerEvent[] {
+  process(frame: RGBAImage, timeMs?: number): TrackerEvent[] {
     const events: TrackerEvent[] = [];
     this.frameIndex++;
     if (!this.empty || !this.previous) {
@@ -144,7 +164,7 @@ export class DartTracker {
       return events;
     }
     this.occludedCount = 0;
-    if (dP.changedFraction < 0.00005 && compsP.length === 0) {
+    if (dP.changedFraction < 0.00005 && compsP.length === 0 && this.visit.phase !== "pulling") {
       this.previous = frame;
       return events;
     }
@@ -153,9 +173,19 @@ export class DartTracker {
 
     // 1. Known darts that are gone now.
     let removedNow = 0;
-    for (const d of this.visit.darts) {
+    for (const d of [...this.visit.darts]) {
       if (d.removed || !d.pixels.length) continue;
       if (coverage(d.pixels, dE.mask) < 0.25) {
+        // Gone again about a second after it appeared, while nobody was
+        // pulling: a flicker (light, camera wobble), not a dart. Nobody can
+        // walk to the board and pull a dart that fast. Forget it.
+        const age = timeMs !== undefined && d.seenAt !== undefined ? timeMs - d.seenAt : Infinity;
+        if (this.visit.phase !== "pulling" && d.source === "auto" && age < FLICKER_MS) {
+          this.visit.darts = this.visit.darts.filter((x) => x !== d);
+          if (this.visit.phase === "complete") this.visit.phase = "throwing";
+          events.push({ type: "dart-retracted", visit: this.visit, dart: d });
+          continue;
+        }
         d.removed = true;
         removedNow++;
         if (this.visit.phase !== "pulling") this.startPulling(events);
@@ -175,9 +205,16 @@ export class DartTracker {
     }
     const compsA = components(added, dP.width, dP.height, 2).filter((c) => c.area / mm2 >= 1);
     const groups = groupAlongRays(compsA, dP.width, this.foot, 6, 90 * pxPerMm(this.view)).map(mergeComponents);
+    const revealed: Int32Array[] = [];
     for (const comp of groups) {
       const areaMm = comp.area / mm2;
       if (areaMm < 25 || areaMm > 9000) continue;
+      // Not a new dart but bare board where the empty picture still had
+      // something (a dart that was in the board when the station started).
+      if (this.revealsBoard(comp.pixels, frame)) {
+        revealed.push(comp.pixels);
+        continue;
+      }
       // A known dart that was nudged by the new one: update it instead of adding.
       const owner = this.visit.darts.find((d) => !d.removed && overlapFraction(comp.pixels, d.pixels) > 0.7);
       if (owner) {
@@ -203,6 +240,7 @@ export class DartTracker {
         removed: false,
         pixels: comp.pixels,
         frame: this.frameIndex,
+        seenAt: timeMs,
         axis: est.axis,
         length: est.length / pxPerMm(this.view),
       };
@@ -214,11 +252,26 @@ export class DartTracker {
       }
     }
 
+    for (const px of revealed) this.patchEmpty(px, frame);
+
     // 3. Board empty again after pulling: visit done.
     if (this.visit.phase === "pulling") {
       const present = this.visit.darts.filter((d) => !d.removed && d.pixels.length);
-      const compsE = components(dE.mask, dE.width, dE.height, 3).filter((c) => c.area / mm2 >= 20);
-      if (present.length === 0 && compsE.length === 0) {
+      const compsE = components(dE.mask, dE.width, dE.height, 3).filter((c) => {
+        if (c.area / mm2 < 20) return false;
+        // bare board that the empty picture did not show yet: learn it
+        if (present.length === 0 && this.revealsBoard(c.pixels, frame)) {
+          this.patchEmpty(c.pixels, frame);
+          return false;
+        }
+        return true;
+      });
+      // All known darts pulled and the picture is quiet, but it still differs
+      // a little from the old empty board (a moved surround, light change):
+      // after a few such pictures take this one as the new empty board.
+      if (present.length === 0 && compsE.length > 0 && dP.changedFraction < 0.002) this.quietPulled++;
+      else this.quietPulled = 0;
+      if (present.length === 0 && (compsE.length === 0 || this.quietPulled >= 3)) {
         this.finishVisit(events);
         this.empty = frame;
       }
@@ -321,6 +374,37 @@ export class DartTracker {
     }
   }
 
+  private revealsBoard(pixels: Int32Array, frame: RGBAImage): boolean {
+    if (!this.empty) return false;
+    if (this.coloursOf !== this.empty || !this.colours) {
+      // colours of the fields barely change when the empty picture is patched
+      if (!this.colours || !this.coloursOf || this.coloursOf.width !== this.empty.width) this.colours = boardColours(this.empty, this.classes);
+      this.coloursOf = this.empty;
+    }
+    return revealsBoard(pixels, frame, this.empty, this.classes, this.colours);
+  }
+
+  /** Copy the given spot (a little enlarged) of the current picture into the empty board picture. */
+  private patchEmpty(pixels: Int32Array, frame: RGBAImage): void {
+    if (!this.empty) return;
+    const w = this.empty.width, h = this.empty.height;
+    const m = new Uint8Array(w * h);
+    for (let k = 0; k < pixels.length; k++) m[pixels[k]] = 1;
+    const grown = dilate(m, w, h, 4);
+    const data = new Uint8ClampedArray(this.empty.data);
+    for (let i = 0; i < grown.length; i++) {
+      if (!grown[i]) continue;
+      const o = i * 4;
+      data[o] = frame.data[o];
+      data[o + 1] = frame.data[o + 1];
+      data[o + 2] = frame.data[o + 2];
+      data[o + 3] = frame.data[o + 3];
+    }
+    const patched = { width: w, height: h, data };
+    if (this.coloursOf === this.empty) this.coloursOf = patched;
+    this.empty = patched;
+  }
+
   private startPulling(events: TrackerEvent[]): void {
     this.visit.phase = "pulling";
     const missing = Math.max(0, this.dartsPerVisit - this.visit.darts.length);
@@ -334,6 +418,7 @@ export class DartTracker {
     events.push({ type: "visit-done", visit: this.visit });
     this.history.push(this.visit);
     this.visit = this.newVisit();
+    this.quietPulled = 0;
   }
 
   private missingDart(): TrackedDart {

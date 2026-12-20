@@ -101,7 +101,7 @@ async function main() {
       }
       console.log(`${t}s board found, quality ${found.quality.toFixed(2)}; ${found.warnings.join(" | ") || "checks ok"}`);
       console.log("points", found.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("  "));
-      p = new StationPipeline(calibrate(found.points, width, height));
+      p = new StationPipeline(calibrate(found.points, width, height), { ignoreShadows: !args.includes("--no-shadow-filter") });
       p.tipModel = model;
       p.resetEmpty(full);
       savePng(p.warp(full), path.join(outDir, "empty.png"));
@@ -109,13 +109,14 @@ async function main() {
     }
     const st = p.tick(resize(full, SMALL_WIDTH, smallH));
     if (!st.settled) continue;
-    const { events, frame } = await p.settleRefined(full);
+    const { events, frame } = await p.settleRefined(full, Number(t) * 1000);
     const d = p.tracker.lastDiff;
     const desc = events.map((e) => e.type + (e.type === "dart" || e.type === "dart-updated" ? ` ${e.dart.score.label}${e.dart.tip ? "" : "(?)"}` : "")).join(", ");
     console.log(
       `${t}s still #${frame.index} noise ${st.noise.toFixed(1)} light ${st.brightness.toFixed(0)}` +
-        (d ? ` chg ${d.changedFraction.toFixed(4)} thr ${d.threshold.toFixed(1)}` : "") +
-        (desc ? `  -> ${desc}` : ""),
+        (d ? ` chg ${d.changedFraction.toFixed(4)}` : "") + (p.lastAlign ? ` al ${p.lastAlign.ok ? "" : "!"}${p.lastAlign.shift.toFixed(1)}` : "") +
+        (desc ? `  -> ${desc}` : "") +
+        `  [${p.tracker.visit.phase} ${p.tracker.visit.darts.map((x) => x.score.label + (x.removed ? "x" : "")).join(",")}]`,
     );
     // debug picture: top-down view, change mask red, tips green
     const c = frame.canonical;
