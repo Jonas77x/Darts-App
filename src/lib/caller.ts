@@ -2,18 +2,18 @@
 
 /**
  * Speaks the caller's phrases with the phone's built-in voices (Web Speech API).
- * Works offline. iPhones have good English voices (e.g. "Daniel", British);
- * the voice can be picked in the profile. Real recorded calls could replace
+ * Works offline. The best voice the phone offers is used first (Siri or
+ * Premium voices, where the browser lists them); it can be changed in the settings. Real recorded calls could replace
  * this later without touching the game code.
  */
 import { useSyncExternalStore } from "react";
-import type { CallLang, Phrase } from "@/game/caller";
+import { voiceQuality, voiceRank, type CallLang, type Phrase } from "@/game/caller";
 
-export type CallerPrefs = { on: boolean; voice: string | null };
+export type CallerPrefs = { on: boolean; voice: string | null; tone: "natural" | "deep" };
 
 const KEY = "darts.caller.v1";
 const EVENT = "darts-caller";
-const DEFAULT: CallerPrefs = { on: true, voice: null };
+const DEFAULT: CallerPrefs = { on: true, voice: null, tone: "natural" };
 
 let cached: { raw: string | null; prefs: CallerPrefs } | null = null;
 
@@ -51,15 +51,13 @@ export function speechAvailable(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-/** English and German voices, the deep British ones first. */
+/** English and German voices, best first (Siri, Premium, British). Apple's joke voices are left out. */
 export function callerVoices(): SpeechSynthesisVoice[] {
   if (!speechAvailable()) return [];
-  const score = (v: SpeechSynthesisVoice) =>
-    (v.lang.startsWith("en-GB") ? 0 : v.lang.startsWith("en") ? 10 : 20) + (/daniel|arthur|oliver|fred|gordon|male|george/i.test(v.name) ? 0 : 5) + (v.localService ? 0 : 1);
   return speechSynthesis
     .getVoices()
-    .filter((v) => v.lang.startsWith("en") || v.lang.startsWith("de"))
-    .sort((a, b) => score(a) - score(b));
+    .filter((v) => (v.lang.startsWith("en") || v.lang.startsWith("de")) && voiceQuality(v) !== "fun")
+    .sort((a, b) => voiceRank(a) - voiceRank(b));
 }
 
 function pickVoice(prefs: CallerPrefs): SpeechSynthesisVoice | null {
@@ -86,9 +84,10 @@ export function say(phrases: Phrase[], force = false, onStart?: () => void) {
       u.voice = voice;
       u.lang = voice.lang;
     }
-    // A bit lower and slower sounds more like a caller on stage.
-    u.pitch = p.slow ? 0.75 : 0.85;
-    u.rate = p.slow ? 0.78 : 0.95;
+    // "Tief" lowers the voice a little; the natural voice sounds best on most phones.
+    const deep = prefs.tone === "deep";
+    u.pitch = deep ? (p.slow ? 0.8 : 0.88) : 1;
+    u.rate = p.slow ? 0.85 : 1;
     u.volume = 1;
     if (onStart && p === phrases[0]) u.onstart = onStart;
     speechSynthesis.speak(u);

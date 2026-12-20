@@ -4,14 +4,11 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { Player } from "@/data/types";
-import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
 import { usePlayers } from "@/logic/useEvening";
-import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
-import { openTour } from "@/ui/Tour";
-import { CallerSettings } from "@/ui/CallerSettings";
+import { Badge, Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { PLAYER_COLORS } from "@/ui/colors";
 import { Flag, FLAGS } from "@/ui/Flag";
-import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
+import { PageHeader, Shell } from "@/ui/Shell";
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -20,15 +17,6 @@ export default function Profil() {
   const list = useColl("players");
   const players = usePlayers();
   const me = meId ? players.get(meId) : undefined;
-  const [theme, setTheme] = useState<ThemePref>("auto");
-  const [standalone, setStandalone] = useState(true);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read device settings once after mount
-    setTheme(loadThemePref());
-    setStandalone(isStandalone());
-  }, []);
-
   return (
     <Shell>
       <PageHeader title="Profil" sub={online ? session?.user.email : "Nur auf diesem Gerät"} />
@@ -53,60 +41,10 @@ export default function Profil() {
           </div>
         )}
 
-        <SectionTitle>Darstellung</SectionTitle>
-        <Segmented
-          label="Darstellung"
-          value={theme}
-          onChange={(v) => {
-            setTheme(v);
-            saveThemePref(v);
-          }}
-          options={[
-            { value: "auto", label: "Automatisch" },
-            { value: "light", label: "Hell" },
-            { value: "dark", label: "Dunkel" },
-          ]}
-        />
-
-        {!standalone && (
-          <>
-            <SectionTitle>Vollbild auf dem iPhone</SectionTitle>
-            <Card className="p-4 text-[15px] leading-relaxed">
-              <ol className="list-decimal pl-5">
-                <li>Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil).</li>
-                <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
-                <li>Die App ab jetzt über das neue Symbol öffnen: Sie läuft dann im Vollbild, auch quer.</li>
-              </ol>
-            </Card>
-          </>
-        )}
-
-        {online && <Notifications />}
         {online && <Invites />}
-
-        <SectionTitle>Caller-Ansage</SectionTitle>
-        <CallerSettings />
 
         <SectionTitle>Spieler</SectionTitle>
         <PlayerList players={list ?? []} />
-
-        <SectionTitle>Mehr</SectionTitle>
-        <Card>
-          <Row href="/station/">
-            <span className="flex-1">Kamera-Station</span>
-            <span className="text-mut">›</span>
-          </Row>
-          <Divider />
-          <Row href="/spiel/?neu=1">
-            <span className="flex-1">Freies Spiel</span>
-            <span className="text-mut">›</span>
-          </Row>
-          <Divider />
-          <Row onClick={openTour}>
-            <span className="flex-1">Einführung ansehen</span>
-            <span className="text-mut">›</span>
-          </Row>
-        </Card>
 
         {online && (
           <Button kind="danger" className="mt-6" onClick={() => void signOut()}>
@@ -116,47 +54,6 @@ export default function Profil() {
         {!online && <p className="px-1 pt-4 text-center text-[13px] text-mut">Die Daten liegen nur auf diesem Handy, bis die Online-Konten eingerichtet sind.</p>}
       </div>
     </Shell>
-  );
-}
-
-function Notifications() {
-  const { sb, session } = useApp();
-  const [state, setState] = useState<PushState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    void pushState().then(setState);
-  }, []);
-  const toggle = async () => {
-    if (!sb || !session) return;
-    setError(null);
-    try {
-      if (state === "on") await disablePush(sb);
-      else await enablePush(sb, session.user.id);
-      setState(await pushState());
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  const text: Record<PushState, string> = {
-    on: "An: Du bekommst eine Nachricht, wenn in deinem Turnier ein Match vorbei ist.",
-    off: "Aus. Schalte sie ein, wenn du Turniere leitest.",
-    denied: "Blockiert. Erlaube Mitteilungen für diese App in den iPhone-Einstellungen.",
-    "needs-homescreen": "Auf dem iPhone gehen Mitteilungen nur, wenn die App auf dem Home-Bildschirm liegt (siehe oben).",
-    unsupported: "Dieser Browser kann keine Mitteilungen.",
-  };
-  return (
-    <>
-      <SectionTitle>Mitteilungen</SectionTitle>
-      <Card className="flex flex-col gap-3 p-4">
-        <p className="text-[15px]">{state ? text[state] : "…"}</p>
-        {(state === "on" || state === "off") && (
-          <Button kind={state === "on" ? "plain" : "primary"} onClick={toggle}>
-            {state === "on" ? "Ausschalten" : "Einschalten"}
-          </Button>
-        )}
-        {error && <p className="text-[14px] text-live">{error}</p>}
-      </Card>
-    </>
   );
 }
 

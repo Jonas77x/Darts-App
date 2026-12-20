@@ -197,7 +197,26 @@ export function buildStructure(o: BuildOptions): Structure {
     for (const n of order) seeds.push({ kind: "group", group: n, rank });
   }
   const ko = koBracket(seeds);
+  avoidGroupRematches(ko.matches.filter((m) => m.round === 0));
   return { format: "groups_ko", players, matches: [...matches, ...ko.matches], koRounds: ko.rounds, groups };
+}
+
+/** Two players from the same group should not meet again in the first KO round: swap the lower seeds where they would. */
+function avoidGroupRematches(first: MatchSlot[]) {
+  const groupOf = (src: Source) => (src.kind === "group" ? src.group : null);
+  const clash = (m: MatchSlot) => groupOf(m.a) !== null && groupOf(m.a) === groupOf(m.b);
+  for (const m of first) {
+    if (!clash(m)) continue;
+    // Prefer a swap partner whose lower seed has the same rank, so the bracket stays fair.
+    const candidates = first
+      .filter((o) => o !== m && o.b.kind === "group")
+      .sort((x, y) => Number(x.b.kind === "group" && m.b.kind === "group" && x.b.rank !== m.b.rank) - Number(y.b.kind === "group" && m.b.kind === "group" && y.b.rank !== m.b.rank));
+    for (const o of candidates) {
+      [m.b, o.b] = [o.b, m.b];
+      if (!clash(m) && !clash(o)) break;
+      [m.b, o.b] = [o.b, m.b];
+    }
+  }
 }
 
 // ---------- resolving ----------

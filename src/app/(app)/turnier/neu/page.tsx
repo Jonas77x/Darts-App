@@ -12,6 +12,7 @@ import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
+import { TournamentInfo } from "@/ui/TournamentPreview";
 
 export default function NeuesTurnier() {
   const { store, meId } = useApp();
@@ -38,11 +39,12 @@ export default function NeuesTurnier() {
 
   // Build the structure up front: the button can explain what is wrong, and we know the rounds.
   const preview = useMemo(() => {
-    if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [] };
+    if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [], structure: null };
     try {
-      return { problem: null, stages: stagesOf(buildStructure({ format, players: selected, groups, advance })) };
+      const structure = buildStructure({ format, players: selected, groups, advance });
+      return { problem: null, stages: stagesOf(structure), structure };
     } catch (e) {
-      return { problem: (e as Error).message, stages: [] };
+      return { problem: (e as Error).message, stages: [], structure: null };
     }
   }, [selected, format, groups, advance]);
   const problem = preview.problem;
@@ -98,7 +100,7 @@ export default function NeuesTurnier() {
         {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
         <p className="px-1 pt-2 text-[13px] text-mut">Die Auslosung ist zufällig. Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
 
-        <SectionTitle>Modus</SectionTitle>
+        <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} />}>Modus</SectionTitle>
         <Card className="flex flex-col gap-3 p-3">
           <Segmented
             label="Modus"
