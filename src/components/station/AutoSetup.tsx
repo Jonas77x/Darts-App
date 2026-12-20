@@ -65,8 +65,15 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel, onPoints
     let misses = 0;
     await wait(300); // let the camera settle / the screen update
     for (let attempt = 1; id === run.current; attempt++) {
-      const frame = grab();
-      const res = autoCalibrate(frame);
+      let frame: RGBAImage, res: AutoCalibResult | null;
+      try {
+        frame = grab();
+        res = autoCalibrate(frame);
+      } catch {
+        // no picture right now (the camera is restarting): try again shortly
+        await wait(SEARCH_PAUSE_MS);
+        continue;
+      }
       if (id !== run.current) return;
       if (res && res.quality >= MIN_QUALITY) {
         misses = 0;
