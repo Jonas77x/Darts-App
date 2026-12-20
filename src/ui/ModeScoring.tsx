@@ -12,7 +12,7 @@ import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
-import { Keypad } from "./Scoring";
+import { Keypad, MatchBadges } from "./Scoring";
 
 type Props = {
   game: Game;
@@ -366,6 +366,7 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
           </tbody>
         </table>
       </div>
+      <MatchBadges game={game} name={name} />
       {next && (
         <Button onClick={next.onClick} className="uppercase tracking-wide">
           {next.label}

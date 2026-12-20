@@ -14,6 +14,8 @@ import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
+import { BadgeChips } from "./Medal";
+import { matchBadges } from "@/game/badges";
 
 type Props = {
   game: Game;
@@ -372,7 +374,7 @@ function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setVal
 function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
-  const report = matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats });
+  const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
   return (
     <div className="mt-1 flex flex-col gap-2.5">
       <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
@@ -434,6 +436,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
           </div>
         </div>
       )}
+      <MatchBadges game={game} name={name} />
       {next && (
         <Button onClick={next.onClick} className="uppercase tracking-wide">
           {next.label}
@@ -489,6 +492,23 @@ function History({ game, state, name, onClose, onPick }: { game: Game; state: Ma
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Badges earned in this match, per person. */
+export function MatchBadges({ game, name }: { game: Game; name: (i: number) => string }) {
+  const rows = game.players.map((pid, i) => ({ i, badges: isBot(pid) ? [] : matchBadges(pid, game) })).filter((r) => r.badges.length > 0);
+  if (rows.length === 0) return null;
+  return (
+    <div className="up flex flex-col gap-2" style={{ animationDelay: ".9s" }}>
+      <div className="px-1 text-[11px] font-extrabold tracking-[.08em] text-mut">ABZEICHEN IN DIESEM MATCH</div>
+      {rows.map((r) => (
+        <div key={r.i} className="flex flex-col gap-1.5">
+          {game.players.length > 1 && <span className="px-1 text-[13px] font-semibold">{name(r.i)}</span>}
+          <BadgeChips badges={r.badges} />
+        </div>
+      ))}
     </div>
   );
 }

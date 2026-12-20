@@ -12,6 +12,8 @@ import { fmtAvg, fmtPct } from "@/game/stats";
 import { newFreeGame } from "@/logic/evening";
 import { Button, Card } from "@/ui/bits";
 import { Heatmap } from "@/ui/Heatmap";
+import { Medal } from "@/ui/Medal";
+import { BADGES, factsFor } from "@/game/badges";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 type DrillId = "bobs27" | "score99" | "doubles";
@@ -48,6 +50,8 @@ export default function TrainingPage() {
   const me = picked ?? sorted[0]?.id ?? null;
   const a = useMemo(() => (me && games ? analyse(games, me) : null), [games, me]);
   const tipList = useMemo(() => (a ? tips(a) : []), [a]);
+  const tournaments = useColl("tournaments");
+  const facts = useMemo(() => (me && games ? factsFor(me, games, tournaments ?? []) : null), [me, games, tournaments]);
   const results = useMemo(() => {
     const r = new Map<DrillId, { best: number; last: number; count: number }>();
     if (!me || !games) return r;
@@ -89,6 +93,8 @@ export default function TrainingPage() {
                 </option>
               ))}
             </select>
+
+            {facts && <Badges facts={facts} />}
 
             <Section title="Übungen">
               <div className="grid gap-2.5 sm:grid-cols-3">
@@ -132,6 +138,44 @@ export default function TrainingPage() {
         )}
       </div>
     </Shell>
+  );
+}
+
+function Badges({ facts }: { facts: NonNullable<ReturnType<typeof factsFor>> }) {
+  const [open, setOpen] = useState(false);
+  const earned = BADGES.filter((b) => b.earned(facts));
+  const list = open ? BADGES : earned.slice(-8);
+  return (
+    <Section title={`Abzeichen · ${earned.length} von ${BADGES.length}`}>
+      <div className="rounded-[10px] bg-card p-3">
+        {list.length === 0 && <p className="px-1 pb-2 text-[14px] text-mut">Noch keins. Das erste gibt es für den ersten Sieg.</p>}
+        <div className={open ? "flex flex-col gap-2.5" : "grid grid-cols-4 gap-2 sm:grid-cols-8"}>
+          {list.map((b) => {
+            const has = b.earned(facts);
+            return open ? (
+              <div key={b.id} className="flex items-center gap-3">
+                <Medal badge={b} locked={!has} size={46} />
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-[15px] font-bold ${has ? "" : "text-mut"}`}>{b.title}</span>
+                  <span className="block text-[13px] leading-snug text-mut">
+                    {b.text}
+                    {!has && b.progress ? ` · ${b.progress(facts)}` : ""}
+                  </span>
+                </span>
+              </div>
+            ) : (
+              <div key={b.id} className="flex flex-col items-center gap-1 text-center">
+                <Medal badge={b} />
+                <span className="line-clamp-2 text-[11px] font-semibold leading-tight">{b.title}</span>
+              </div>
+            );
+          })}
+        </div>
+        <button onClick={() => setOpen(!open)} className="mt-2 min-h-[40px] w-full text-[14px] font-bold text-link">
+          {open ? "Weniger zeigen" : "Alle Abzeichen ansehen"}
+        </button>
+      </div>
+    </Section>
   );
 }
 
