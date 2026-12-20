@@ -2,7 +2,13 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { Coll, DocOf } from "./types";
 import { parentOf, type Filter, type Store } from "./store";
 
-type Row = { coll: string; id: string; parent: string | null; data: unknown; updated_at: string };
+type Row = { coll: string; id: string; parent: string | null; data: unknown; created_by: string | null; updated_at: string };
+
+/** The document of a row. Players also get `createdBy` (who added them), so the app knows who may change a guest. */
+function docOf<C extends Coll>(coll: C, r: Partial<Pick<Row, "data" | "created_by">>): DocOf<C> {
+  const d = r.data as DocOf<C>;
+  return coll === "players" ? ({ ...d, createdBy: r.created_by ?? null } as DocOf<C>) : d;
+}
 
 /** Shared data in Supabase: one table `docs`, live updates via Realtime. */
 export class SupabaseStore implements Store {
@@ -10,21 +16,23 @@ export class SupabaseStore implements Store {
   constructor(private sb: SupabaseClient) {}
 
   async all<C extends Coll>(coll: C, filter?: Filter) {
-    let q = this.sb.from("docs").select("data").eq("coll", coll);
+    let q = this.sb.from("docs").select("data, created_by").eq("coll", coll);
     if (filter) q = q.eq("parent", filter.parent);
     const { data, error } = await q;
     if (error) throw error;
-    return (data as Pick<Row, "data">[]).map((r) => r.data as DocOf<C>);
+    return (data as Pick<Row, "data" | "created_by">[]).map((r) => docOf(coll, r));
   }
 
   async get<C extends Coll>(coll: C, id: string) {
-    const { data, error } = await this.sb.from("docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+    const { data, error } = await this.sb.from("docs").select("data, created_by").eq("coll", coll).eq("id", id).maybeSingle();
     if (error) throw error;
-    return data ? ((data as Pick<Row, "data">).data as DocOf<C>) : null;
+    return data ? docOf(coll, data as Pick<Row, "data" | "created_by">) : null;
   }
 
   async put<C extends Coll>(coll: C, doc: DocOf<C>) {
-    const d = { ...doc, updatedAt: Date.now() };
+    const d: Record<string, unknown> = { ...doc, updatedAt: Date.now() };
+    // Kept in its own column by the database, never in the document.
+    if (coll === "players") delete d.createdBy;
     const { error } = await this.sb.from("docs").upsert({ coll, id: d.id, parent: parentOf(coll, d as never), data: d });
     if (error) throw error;
   }
@@ -65,7 +73,7 @@ export class SupabaseStore implements Store {
           if (p.eventType === "DELETE") {
             if (row.id) docs.delete(row.id);
           } else if (row.data) {
-            const d = row.data as DocOf<C>;
+            const d = docOf(coll, row);
             docs.set(d.id, d);
           }
           emit();

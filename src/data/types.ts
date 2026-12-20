@@ -12,6 +12,8 @@ export type Player = Doc & {
   color: string;
   /** Account that belongs to this player (online mode). */
   userId?: string | null;
+  /** Account that added this player (online mode, filled in by the store, read only). */
+  createdBy?: string | null;
   /** Small square photo as data URL (optional). */
   photo?: string | null;
   /** Flag shown next to the name, a code from FLAGS (default DE). */

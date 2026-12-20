@@ -5,7 +5,7 @@ import { Suspense, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { Button } from "./bits";
 
-/** In online mode only members get in: sign in, sign up, or redeem an invitation. */
+/** In online mode only members get in: sign in, sign up with an invitation, or redeem an invitation. */
 export function Gate({ children }: { children: React.ReactNode }) {
   const { auth } = useApp();
   if (auth === "member") return <>{children}</>;
@@ -17,8 +17,19 @@ export function Gate({ children }: { children: React.ReactNode }) {
   );
 }
 
+const input = "min-h-[48px] w-full rounded-lg bg-card px-4 text-[17px] outline-none ring-link focus:ring-2";
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-[13px] text-mut">
+      {label}
+      {children}
+    </label>
+  );
+}
+
 function Login() {
-  const { auth, signIn, signUp, signOut, redeem, session } = useApp();
+  const { auth, signIn, join, signOut, redeem, session } = useApp();
   const params = useSearchParams();
   const [mode, setMode] = useState<"in" | "up">(params.get("code") ? "up" : "in");
   const [email, setEmail] = useState("");
@@ -27,7 +38,7 @@ function Login() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [info, setInfo] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -41,26 +52,32 @@ function Login() {
     }
   };
 
-  const input = "min-h-[48px] w-full rounded-lg bg-card px-4 text-[17px] outline-none ring-link focus:ring-2";
+  const codeField = (
+    <Field label="Einladungscode">
+      <input className={`${input} uppercase tracking-widest`} value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoCorrect="off" spellCheck={false} required />
+    </Field>
+  );
+  const nameField = (
+    <Field label="Dein Name (so steht er im Turnierbaum)">
+      <input className={input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" required maxLength={20} />
+      <span className="text-[12px]">Schon als Gast mitgespielt? Dann genau den Namen von damals nehmen, deine Spiele werden übernommen.</span>
+    </Field>
+  );
+
+  const title = auth === "needs-invite" ? "Einladung einlösen" : mode === "in" ? "Anmelden" : "Konto erstellen";
 
   return (
     <main className="safe-x safe-top mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col justify-center gap-4 pb-10">
       <div>
         <div className="text-[13px] font-semibold uppercase tracking-wide text-mut">Darts – nur für unsere Runde</div>
-        <h1 className="text-[34px] font-bold">{auth === "needs-invite" ? "Einladung einlösen" : mode === "in" ? "Anmelden" : "Konto erstellen"}</h1>
+        <h1 className="text-[34px] font-bold">{title}</h1>
       </div>
 
       {auth === "needs-invite" ? (
-        <form className="flex flex-col gap-3" onSubmit={(e) => (e.preventDefault(), run(() => redeem(code, name)))}>
+        <form className="flex flex-col gap-3" onSubmit={(e) => (e.preventDefault(), void run(() => redeem(code, name)))}>
           <p className="text-[15px] text-mut">Angemeldet als {session?.user.email}. Gib deinen Einladungscode und deinen Namen ein.</p>
-          <label className="flex flex-col gap-1 text-[13px] text-mut">
-            Einladungscode
-            <input className={`${input} uppercase`} value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" required />
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-mut">
-            Dein Name (wie er im Turnierbaum steht)
-            <input className={input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} />
-          </label>
+          {codeField}
+          {nameField}
           <Button type="submit" disabled={busy}>
             Beitreten
           </Button>
@@ -73,34 +90,48 @@ function Login() {
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(async () => {
-              if (mode === "in") await signIn(email, password);
-              else {
-                await signUp(email, password);
-                setInfo("Konto erstellt. Falls eine Bestätigungs-Mail kommt, bitte den Link darin antippen und dann hier anmelden.");
-              }
-            });
+            void run(() => (mode === "in" ? signIn(email, password) : join({ code, name, email, password })));
           }}
         >
-          <label className="flex flex-col gap-1 text-[13px] text-mut">
-            E-Mail
-            <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-mut">
-            Passwort
+          {mode === "up" && (
+            <>
+              <p className="text-[15px] text-mut">Du brauchst einen Einladungscode von jemandem aus der Runde. Er gilt nur für dich.</p>
+              {codeField}
+              {nameField}
+            </>
+          )}
+          <Field label="E-Mail">
+            <input className={input} type="email" autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </Field>
+          <Field label={mode === "up" ? "Passwort (mindestens 6 Zeichen)" : "Passwort"}>
             <input className={input} type="password" autoComplete={mode === "in" ? "current-password" : "new-password"} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
+          </Field>
           <Button type="submit" disabled={busy}>
-            {mode === "in" ? "Anmelden" : "Konto erstellen"}
+            {busy ? "Einen Moment …" : mode === "in" ? "Anmelden" : "Konto erstellen"}
           </Button>
-          <button type="button" onClick={() => setMode(mode === "in" ? "up" : "in")} className="min-h-[44px] text-[15px] text-link">
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "in" ? "up" : "in");
+              setError(null);
+            }}
+            className="min-h-[44px] text-[15px] text-link"
+          >
             {mode === "in" ? "Neu hier? Mit Einladung registrieren" : "Schon ein Konto? Anmelden"}
           </button>
-          {mode === "up" && <p className="text-[13px] text-mut">Ohne Einladungscode kommst du nach der Registrierung nicht weiter. Den Code bekommst du von jemandem aus der Runde.</p>}
+          {mode === "in" && (
+            <button type="button" onClick={() => setForgot(!forgot)} className="min-h-[44px] text-[15px] text-mut">
+              Passwort vergessen?
+            </button>
+          )}
+          {mode === "in" && forgot && <p className="rounded-lg bg-card p-3 text-[15px]">Frag einen Admin aus der Runde (zum Beispiel Jonas). Er kann dir im Profil unter „Mitglieder“ ein neues Passwort geben. Danach kannst du es im Profil selbst ändern.</p>}
         </form>
       )}
-      {info && <p className="rounded-lg bg-card p-3 text-[15px]">{info}</p>}
-      {error && <p className="rounded-lg bg-card p-3 text-[15px] text-live">{error}</p>}
+      {error && (
+        <p role="alert" className="rounded-lg bg-card p-3 text-[15px] text-live">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

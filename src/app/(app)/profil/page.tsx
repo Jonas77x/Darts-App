@@ -1,20 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { Player } from "@/data/types";
 import { usePlayers } from "@/logic/useEvening";
-import { Badge, Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
-import { PLAYER_COLORS } from "@/ui/colors";
-import { Flag, FLAGS } from "@/ui/Flag";
+import { AccountSection, Invites, MembersAdmin, PlayerEditor } from "@/ui/Account";
+import { Badge, Card, Divider, Row, SectionTitle } from "@/ui/bits";
+import { Flag } from "@/ui/Flag";
 import { PageHeader, Shell } from "@/ui/Shell";
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-
 export default function Profil() {
-  const { online, meId, setMeId, session, signOut } = useApp();
+  const { online, meId, setMeId, session, isAdmin } = useApp();
+  const [editMe, setEditMe] = useState(false);
   const list = useColl("players");
   const players = usePlayers();
   const me = meId ? players.get(meId) : undefined;
@@ -34,13 +33,24 @@ export default function Profil() {
         }
       />
       <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
-        <Card className="flex items-center gap-4 p-4">
-          <Badge player={me} size={56} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[22px] font-bold">{me?.name ?? "Wer bist du?"}</div>
-            <div className="text-[14px] text-mut">{online ? "Dein Spieler" : "Spieler auf diesem Handy"}</div>
-          </div>
-        </Card>
+        {editMe && me ? (
+          <Card>
+            <PlayerEditor player={me} onDone={() => setEditMe(false)} />
+          </Card>
+        ) : (
+          <Card className="flex items-center gap-4 p-4">
+            <Badge player={me} size={56} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[22px] font-bold">{me?.name ?? (online ? "Lädt …" : "Wer bist du?")}</div>
+              <div className="text-[14px] text-mut">{online ? "Dein Spieler" : "Spieler auf diesem Handy"}</div>
+            </div>
+            {me && (
+              <button onClick={() => setEditMe(true)} className="min-h-[44px] px-2 text-[15px] font-semibold text-link">
+                Bearbeiten
+              </button>
+            )}
+          </Card>
+        )}
         {!online && list && list.length > 0 && (
           <div className="pt-2">
             <select value={meId ?? ""} onChange={(e) => setMeId(e.target.value || null)} aria-label="Ich bin" className="min-h-[44px] w-full rounded-lg bg-card px-3 text-[16px]">
@@ -65,160 +75,46 @@ export default function Profil() {
         </Card>
 
         {online && <Invites />}
+        {online && isAdmin && <MembersAdmin />}
 
         <SectionTitle>Spieler</SectionTitle>
         <PlayerList players={list ?? []} />
 
-        {online && (
-          <Button kind="danger" className="mt-6" onClick={() => void signOut()}>
-            Abmelden
-          </Button>
-        )}
+        {online && <AccountSection />}
         {!online && <p className="px-1 pt-4 text-center text-[13px] text-mut">Die Daten liegen nur auf diesem Handy, bis die Online-Konten eingerichtet sind.</p>}
       </div>
     </Shell>
   );
 }
 
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function Invites() {
-  const { sb, session } = useApp();
-  const [codes, setCodes] = useState<{ code: string; used_by: string | null }[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!sb) return;
-    void sb
-      .from("invites")
-      .select("code, used_by")
-      .order("created_at", { ascending: false })
-      .limit(10)
-      .then(({ data }) => setCodes(data ?? []));
-  }, [sb, reload]);
-
-  const create = async () => {
-    if (!sb || !session) return;
-    const bytes = crypto.getRandomValues(new Uint8Array(6));
-    const code = [...bytes].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
-    const { error } = await sb.from("invites").insert({ code, created_by: session.user.id });
-    if (error) return setError(error.message);
-    setReload((n) => n + 1);
-    await share(code);
-  };
-
-  const link = (code: string) => `${location.origin}${base}/?code=${code}`;
-  const share = async (code: string) => {
-    const text = `Komm in unsere Darts-Runde! Dein Code: ${code}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: "Darts", text, url: link(code) });
-        return;
-      } catch {
-        /* closed: fall back to copy */
-      }
-    }
-    await navigator.clipboard?.writeText(`${text}\n${link(code)}`);
-    setCopied(code);
-  };
-
-  return (
-    <>
-      <SectionTitle>Freunde einladen</SectionTitle>
-      <Card className="flex flex-col gap-3 p-4">
-        <p className="text-[15px] text-mut">Nur wer einen Code hat, kann mitmachen. Jeder Code gilt für eine Person.</p>
-        <Button onClick={create}>Neuen Code erstellen</Button>
-        {error && <p className="text-[14px] text-live">{error}</p>}
-        {codes.length > 0 && (
-          <div className="flex flex-col">
-            {codes.map((c) => (
-              <div key={c.code} className="flex min-h-[44px] items-center gap-3 border-t border-line">
-                <span className="num flex-1 text-[17px] font-bold tracking-widest">{c.code}</span>
-                {c.used_by ? (
-                  <span className="text-[13px] text-mut">eingelöst</span>
-                ) : (
-                  <button className="min-h-[40px] px-2 text-[15px] font-semibold text-link" onClick={() => void share(c.code)}>
-                    {copied === c.code ? "Kopiert" : "Teilen"}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </>
-  );
-}
-
 function PlayerList({ players }: { players: Player[] }) {
-  const { store } = useApp();
+  const { canEdit, meId, online } = useApp();
   const [edit, setEdit] = useState<string | null>(null);
-  const [name, setName] = useState("");
   const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name));
   if (sorted.length === 0) return <Card className="p-4 text-mut">Noch keine Spieler. Sie entstehen beim Anlegen eines Turniers oder Spiels.</Card>;
   return (
     <Card>
-      {sorted.map((p, i) => (
-        <div key={p.id}>
-          {i > 0 && <Divider />}
-          {edit === p.id ? (
-            <form
-              className="flex flex-col gap-3 p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim()) void store.put("players", { ...p, name: name.trim(), updatedAt: Date.now() });
-                setEdit(null);
-              }}
-            >
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} aria-label="Name" className="min-h-[44px] rounded-lg bg-fill px-4 text-[16px] outline-none ring-link focus:ring-2" autoFocus />
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Farbe">
-                {PLAYER_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    role="radio"
-                    aria-checked={p.color === c}
-                    aria-label={`Farbe ${c}`}
-                    onClick={() => void store.put("players", { ...p, color: c, updatedAt: Date.now() })}
-                    className={`h-9 w-9 rounded-full ${p.color === c ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
-                    style={{ background: c }}
-                  />
-                ))}
-              </div>
-              <label className="flex items-center gap-3 text-[15px]">
-                <span className="rounded bg-plate px-1.5 py-1">
-                  <Flag code={p.flag} />
+      {sorted.map((p, i) => {
+        const editable = canEdit(p);
+        return (
+          <div key={p.id}>
+            {i > 0 && <Divider />}
+            {edit === p.id && editable ? (
+              <PlayerEditor player={p} onDone={() => setEdit(null)} />
+            ) : (
+              <Row onClick={editable ? () => setEdit(p.id) : undefined}>
+                <Badge player={p} />
+                <span className="flex-1">{p.name}</span>
+                <span className="rounded bg-plate px-1 py-0.5">
+                  <Flag code={p.flag} showCode={false} />
                 </span>
-                <select value={p.flag ?? "DE"} onChange={(e) => void store.put("players", { ...p, flag: e.target.value, updatedAt: Date.now() })} aria-label="Flagge" className="min-h-[44px] flex-1 rounded-lg bg-fill px-3 text-[16px]">
-                  {Object.entries(FLAGS).map(([code, f]) => (
-                    <option key={code} value={code}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button type="submit">Fertig</Button>
-            </form>
-          ) : (
-            <Row
-              onClick={() => {
-                setEdit(p.id);
-                setName(p.name);
-              }}
-            >
-              <Badge player={p} />
-              <span className="flex-1">{p.name}</span>
-              <span className="rounded bg-plate px-1 py-0.5">
-                <Flag code={p.flag} showCode={false} />
-              </span>
-              {!p.userId && <span className="text-[13px] text-mut">Gast</span>}
-              <span className="text-[14px] text-link">Ändern</span>
-            </Row>
-          )}
-        </div>
-      ))}
+                {online && p.id === meId ? <span className="text-[13px] text-mut">Du</span> : !p.userId && <span className="text-[13px] text-mut">Gast</span>}
+                {editable && <span className="text-[14px] text-link">Ändern</span>}
+              </Row>
+            )}
+          </div>
+        );
+      })}
     </Card>
   );
 }
