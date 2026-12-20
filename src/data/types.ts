@@ -70,6 +70,8 @@ export type Game = Doc & {
   startedAt: number | null;
   finishedAt: number | null;
   result: Result | null;
+  /** Online: the phone that counts this game (others watch). Set with the first input. */
+  scorer?: string | null;
 };
 
 export type DocOf<C extends Coll> = C extends "players" ? Player : C extends "seasons" ? Season : C extends "tournaments" ? Tournament : Game;

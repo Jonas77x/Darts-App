@@ -18,6 +18,7 @@ import { Flag } from "./Flag";
 import { BadgeChips } from "./Medal";
 import { matchBadges } from "@/game/badges";
 import { callPhrase, requirePhrase, type Phrase } from "@/game/caller";
+import { WatchPanel } from "./WatchPanel";
 import { callerLang, say } from "@/lib/caller";
 
 type Props = {
@@ -29,12 +30,14 @@ type Props = {
   onBack: () => void;
   /** Shown on the result screen, e.g. "Nächstes Match". */
   next?: { label: string; onClick: () => void } | null;
+  /** Another phone counts this game: show it read-only, with this to take over. */
+  watch?: (() => void) | null;
 };
 
 type Edit = { turn: number; dart: number } | null;
 type Flash = { key: number; text: string; sub?: string; kind: "180" | "leg" | "set" | "bust" } | null;
 
-export default function Scoring({ game, players, title, onSave, onBack, next }: Props) {
+export default function Scoring({ game, players, title, onSave, onBack, next, watch }: Props) {
   const [mult, setMult] = useState<Multiplier>(1);
   const [mode, setMode] = useState<"darts" | "total">("darts");
   const [total, setTotal] = useState("");
@@ -127,7 +130,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
   };
 
   const hasBot = game.players.some(isBot);
-  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit ? game.players[state.current] : null;
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(state, game.turns, botDart(state, spreadForAverage(botLevel(id))))));
   const firstOfTurn = state.currentDarts.length === 0;
   useEffect(() => {
@@ -231,7 +234,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
             </div>
           </div>
 
-          {!started && game.players.length > 1 && !hasBot && (
+          {!started && game.players.length > 1 && !hasBot && !watch && (
             <div className="rounded-[10px] bg-card p-3">
               <div className="pb-2 text-[13px] font-semibold text-mut">Wer beginnt? (z. B. nach Ausbullen)</div>
               <div className="flex flex-wrap gap-2">
@@ -285,7 +288,9 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
           )}
         </div>
 
-        {!finished ? (
+        {!finished && watch ? (
+          <WatchPanel onTakeOver={watch} />
+        ) : !finished ? (
           <div className="mt-auto flex flex-col gap-1.5">
             <div className="grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 text-[13px] font-bold uppercase tracking-wide">
               <button onClick={() => setMode("darts")} className={`min-h-[32px] rounded-md ${mode === "darts" ? "bg-card" : "text-mut"}`}>
