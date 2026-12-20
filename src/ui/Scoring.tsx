@@ -14,11 +14,11 @@ import { withResult } from "@/logic/evening";
 import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
-import { Flag } from "./Flag";
 import { BadgeChips } from "./Medal";
 import { matchBadges } from "@/game/badges";
 import { callPhrase, requirePhrase, type Phrase } from "@/game/caller";
 import { WatchPanel } from "./WatchPanel";
+import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
 
 type Props = {
@@ -158,6 +158,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const withSets = game.settings.setsToWin > 0;
   const firstTo = withSets ? `First to ${game.settings.setsToWin} Sets` : `First to ${game.settings.legsToWin}`;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
+  const scoreCols = withSets ? "30px 30px 80px" : "38px 80px";
 
   return (
     <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
@@ -197,37 +198,22 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             </div>
           </div>
 
-          {/* Scoreboard like on TV: name (rank), flag, sets, legs, remaining */}
+          {/* Scoreboard like on TV: white name panels with rank and flag, dark score cells */}
           <div className="plate grit num">
-            <div className={`grid items-center pb-1 pt-1.5 text-[12px] font-semibold text-plate-mut ${withSets ? "grid-cols-[14px_1fr_34px_30px_30px_76px]" : "grid-cols-[14px_1fr_34px_36px_76px]"}`}>
-              <span />
-              <span className="truncate">{firstTo} · {game.settings.start}</span>
-              <span />
+            <TvHeader label={`${firstTo} · ${game.settings.start}`} cols={scoreCols}>
               {withSets && <span className="text-center">Sets</span>}
               <span className="text-center">Legs</span>
               <span />
-            </div>
-            {game.players.map((pid, i) => {
-              const active = i === current;
-              const p = players.get(pid);
-              const rank = ranks.get(pid);
-              return (
-                <div key={pid} className={`relative grid h-12 items-center border-t border-plate-line ${withSets ? "grid-cols-[14px_1fr_34px_30px_30px_76px]" : "grid-cols-[14px_1fr_34px_36px_76px]"}`}>
-                  {active ? <span className="blink ml-1 h-0 w-0 border-y-[6px] border-l-[8px] border-y-transparent border-l-hi" /> : <span />}
-                  <span className={`truncate pl-1 text-[20px] font-bold ${active ? "" : "text-[#d5d9e0]"}`}>
-                    {p?.name ?? "?"}
-                    {rank && <span className="ml-1 text-[15px] font-medium text-[#9aa0ad]">({rank})</span>}
-                  </span>
-                  <Flag code={p?.flag} />
-                  {withSets && <span className="text-center text-[19px] font-medium">{state.sets[i]}</span>}
-                  <span className="text-center text-[19px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
-                  <span key={state.remaining[i]} className="pop pr-3.5 text-right text-[30px] font-bold tracking-tight text-cy">
-                    {state.remaining[i]}
-                  </span>
-                  {active && <span className="absolute inset-y-0 right-0 w-1 bg-cy" />}
-                </div>
-              );
-            })}
+            </TvHeader>
+            {game.players.map((pid, i) => (
+              <TvRow key={pid} player={players.get(pid)} rank={ranks.get(pid)} active={i === current} first={i === 0} cols={scoreCols}>
+                {withSets && <span className="text-center text-[20px] font-medium">{state.sets[i]}</span>}
+                <span className="text-center text-[20px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
+                <span key={state.remaining[i]} className="pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+                  {state.remaining[i]}
+                </span>
+              </TvRow>
+            ))}
             <div className="flex justify-between gap-3 border-t border-plate-line bg-white/5 px-3.5 py-1.5 text-[12px] font-semibold text-plate-mut">
               <span className="truncate">{describeSettings(game.settings)}</span>
               <span className="shrink-0">{stats.map((st) => `Ø ${fmtAvg(average(st))}`).join(" · ")}</span>

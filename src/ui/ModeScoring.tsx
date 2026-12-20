@@ -14,6 +14,7 @@ import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { Keypad, MatchBadges } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
+import { TvHeader, TvRow } from "./TvBoard";
 import { callPhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
 
@@ -231,11 +232,11 @@ function NameCell({ pid, players, ranks, active }: { pid: string; players: Map<s
   const p = players.get(pid);
   const rank = ranks.get(pid);
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <Flag code={p?.flag} />
-      <span className={`truncate text-[18px] font-bold ${active ? "" : "text-[#d5d9e0]"}`}>
+    <span className={`flex w-full min-w-0 items-center justify-center gap-1.5 rounded-[3px] bg-white px-1.5 py-1 text-[#1c1f26] ${active ? "shadow-[inset_0_-3px_0_#d63cf0]" : ""}`}>
+      <Flag code={p?.flag} onLight showCode={false} />
+      <span className="truncate text-[17px] font-extrabold">
         {p?.name ?? "?"}
-        {rank && <span className="ml-1 text-[14px] font-medium text-[#9aa0ad]">({rank})</span>}
+        {rank && <span className="ml-1 text-[13px] font-semibold text-[#6b7180]">({rank})</span>}
       </span>
     </span>
   );
@@ -292,46 +293,41 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
   const doubles = !!game.modeOpts?.atcDoubles;
   const solo = game.players.length === 1;
   if (s.kind === "cricket") return null;
+  const cols = "44px 84px";
   return (
     <div className="plate grit num">
-      <div className="grid grid-cols-[14px_1fr_44px_76px] items-center pb-1 pt-1.5 text-[12px] font-semibold text-plate-mut">
-        <span />
-        <span>{solo ? "Training" : `First to ${state.legsToWin}`}</span>
+      <TvHeader label={solo ? "Training" : `First to ${state.legsToWin}`} cols={cols}>
         <span className="text-center">{solo ? "" : "Legs"}</span>
         <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : "Punkte"}</span>
-      </div>
+      </TvHeader>
       {game.players.map((pid, i) => {
         const active = i === state.current;
         const at = s.kind === "atc" ? atcTarget(s.progress[i]) : null;
         const big = s.kind === "atc" ? (at === null ? "✓" : at === 25 ? "Bull" : `${doubles ? "D" : ""}${at}`) : s.score[i];
+        const bar = s.kind === "score" ? { steps: s.variant === "bobs27" ? 21 : SCORE99_TURNS, done: s.turnsDone[i] } : s.kind === "atc" ? { steps: ATC_TARGETS.length, done: s.progress[i] } : null;
         return (
-          <div key={pid} className="relative border-t border-plate-line">
-            <div className="grid h-12 grid-cols-[14px_1fr_44px_76px] items-center">
-              {active ? <span className="blink ml-1 h-0 w-0 border-y-[6px] border-l-[8px] border-y-transparent border-l-hi" /> : <span />}
-              <span className="pl-1">
-                <NameCell pid={pid} players={players} ranks={ranks} active={active} />
-              </span>
-              <span className="text-center text-[19px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
-              <span key={String(big)} className="pop pr-3.5 text-right text-[30px] font-bold tracking-tight text-cy">
-                {big}
-              </span>
-            </div>
-            {s.kind === "score" && (
-              <div className="flex gap-[2px] px-3 pb-2">
-                {Array.from({ length: s.variant === "bobs27" ? 21 : SCORE99_TURNS }, (_, k) => (
-                  <span key={k} className={`h-1.5 flex-1 rounded-sm ${k < s.turnsDone[i] ? "bg-cy" : k === s.turnsDone[i] && active ? "bg-hi" : "bg-plate-line"}`} />
-                ))}
-              </div>
-            )}
-            {s.kind === "atc" && (
-              <div className="flex gap-[2px] px-3 pb-2">
-                {ATC_TARGETS.map((t, k) => (
-                  <span key={t} className={`h-1.5 flex-1 rounded-sm ${k < s.progress[i] ? "bg-cy" : k === s.progress[i] && active ? "bg-hi" : "bg-plate-line"}`} />
-                ))}
-              </div>
-            )}
-            {active && <span className="absolute inset-y-0 right-0 w-1 bg-cy" />}
-          </div>
+          <TvRow
+            key={pid}
+            player={players.get(pid)}
+            rank={ranks.get(pid)}
+            active={active}
+            first={i === 0}
+            cols={cols}
+            below={
+              bar && (
+                <div className="flex gap-[2px] px-4 pb-2">
+                  {Array.from({ length: bar.steps }, (_, k) => (
+                    <span key={k} className={`h-1.5 flex-1 rounded-sm ${k < bar.done ? "bg-[#1c1f26]" : k === bar.done && active ? "bg-[#d63cf0]" : "bg-[#d9dce2]"}`} />
+                  ))}
+                </div>
+              )
+            }
+          >
+            <span className="text-center text-[20px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
+            <span key={String(big)} className="pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+              {big}
+            </span>
+          </TvRow>
         );
       })}
     </div>
