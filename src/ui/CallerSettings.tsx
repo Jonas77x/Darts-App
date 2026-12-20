@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { callPhrase, requirePhrase } from "@/game/caller";
+import { callPhrase, QUALITY_LABEL, requirePhrase, voiceQuality } from "@/game/caller";
 import { callerVoices, loadCaller, saveCaller, say, speechAvailable, useCallerPrefs } from "@/lib/caller";
-import { Card } from "./bits";
+import { Card, Segmented } from "./bits";
 
 function useVoiceCount(): number {
   return useSyncExternalStore(
@@ -17,7 +17,7 @@ function useVoiceCount(): number {
   );
 }
 
-/** Profile section: caller on/off, which voice, try it. */
+/** Settings section: caller on/off, which voice, try it. */
 export function CallerSettings() {
   const prefs = useCallerPrefs();
   const available = useSyncExternalStore(
@@ -56,12 +56,24 @@ export function CallerSettings() {
           <select value={current?.voiceURI ?? ""} onChange={(e) => saveCaller({ ...loadCaller(), voice: e.target.value })} className="min-h-[44px] rounded-lg bg-fill px-3 text-[16px] font-normal text-ink">
             {voices.map((v) => (
               <option key={v.voiceURI} value={v.voiceURI}>
-                {v.name} ({v.lang})
+                {v.name} ({v.lang}){QUALITY_LABEL[voiceQuality(v)] ? ` · ${QUALITY_LABEL[voiceQuality(v)]}` : ""}
               </option>
             ))}
           </select>
         </label>
       )}
+      <div className="flex flex-col gap-1.5 text-[13px] font-semibold text-mut">
+        Tonlage
+        <Segmented
+          label="Tonlage"
+          value={prefs.tone}
+          onChange={(tone) => saveCaller({ ...loadCaller(), tone })}
+          options={[
+            { value: "natural", label: "Natürlich" },
+            { value: "deep", label: "Etwas tiefer" },
+          ]}
+        />
+      </div>
       <button onClick={test} className="min-h-[44px] rounded-lg bg-[#111] text-[16px] font-bold text-acc">
         {testState === "playing" ? "Läuft …" : "Probe hören: „One hundred and eighty!“"}
       </button>
@@ -69,7 +81,9 @@ export function CallerSettings() {
       <p className="rounded-lg bg-fill p-3 text-[14px] leading-snug">
         <b>Kein Ton?</b> Auf dem iPhone bleibt die Ansage stumm, solange die <b>Stummschaltung</b> an ist (Schalter oder Aktionstaste an der Seite, im Kontrollzentrum die Glocke). Stummschaltung aus, Lautstärke hoch, dann noch einmal „Probe hören“.
       </p>
-      <p className="text-[12px] leading-snug text-mut">Tipp fürs iPhone: Unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Englisch lassen sich bessere Stimmen laden (z. B. „Daniel“ oder eine „Premium“-Stimme). Danach hier auswählen.</p>
+      <p className="text-[12px] leading-snug text-mut">
+        Die App nimmt automatisch die beste Stimme, die dein Handy anbietet (Siri oder Premium zuerst). Bessere Stimmen lädst du auf dem iPhone unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Englisch, z. B. „Daniel (Premium)“. Siri-Stimmen gibt Apple für Web-Apps meistens nicht frei: Dann tauchen sie hier nicht auf.
+      </p>
     </Card>
   );
 }

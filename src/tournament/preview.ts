@@ -1,0 +1,43 @@
+import { roundName, type MatchSlot, type Source, type Structure } from "./tournament";
+
+/**
+ * What a tournament will look like before the draw: which rounds, how many
+ * matches, who gets a bye. Names are not known yet (the draw is random), so
+ * the slots say "Spieler", "Sieger Spiel 3" or "1. Gruppe A".
+ */
+export type PreviewMatch = { no: number | null; a: string; b: string; bye: boolean };
+export type PreviewRound = { name: string; matches: PreviewMatch[] };
+export type PreviewGroup = { name: string; players: number; matches: number; rounds: number };
+export type Preview = { groups: PreviewGroup[]; rounds: PreviewRound[]; matches: number; byes: number };
+
+const isBye = (m: MatchSlot) => m.a.kind === "bye" || m.b.kind === "bye";
+
+export function previewOf(s: Structure): Preview {
+  const ko = s.matches.filter((m) => m.stage === "ko").sort((x, y) => x.round - y.round || x.order - y.order);
+  const byId = new Map(ko.map((m) => [m.id, m]));
+  const no = new Map<string, number>();
+  const groupMatches = s.matches.filter((m) => m.stage === "group");
+  let n = groupMatches.length;
+  for (const m of ko) if (!isBye(m)) no.set(m.id, ++n);
+
+  const label = (src: Source): string => {
+    if (src.kind === "player") return "Spieler";
+    if (src.kind === "bye") return "Freilos";
+    if (src.kind === "group") return `${src.rank}. Gruppe ${src.group}`;
+    const m = byId.get(src.match);
+    if (m && isBye(m)) return label(m.a.kind === "bye" ? m.b : m.a);
+    return `Sieger Spiel ${no.get(src.match) ?? "?"}`;
+  };
+
+  const rounds: PreviewRound[] = Array.from({ length: s.koRounds }, (_, r) => ({
+    name: roundName(s.koRounds - r),
+    matches: ko.filter((m) => m.round === r).map((m) => ({ no: no.get(m.id) ?? null, a: label(m.a), b: label(m.b), bye: isBye(m) })),
+  }));
+
+  const groups: PreviewGroup[] = Object.entries(s.groups).map(([name, players]) => {
+    const ms = groupMatches.filter((m) => m.group === name);
+    return { name, players: players.length, matches: ms.length, rounds: new Set(ms.map((m) => m.round)).size };
+  });
+
+  return { groups, rounds, matches: n, byes: ko.filter(isBye).length };
+}

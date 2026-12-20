@@ -37,3 +37,39 @@ export function callPhrase(e: CallEvent, lang: CallLang): Phrase {
 export function requirePhrase(name: string, remaining: number, lang: CallLang): Phrase {
   return { text: lang === "en" ? `${name}, you require ${remaining}.` : `${name}, du brauchst ${remaining}.` };
 }
+
+/** What the phone tells us about a voice (a subset of SpeechSynthesisVoice). */
+export type VoiceInfo = { name: string; voiceURI: string; lang: string; localService?: boolean };
+
+export type VoiceQuality = "siri" | "premium" | "enhanced" | "standard" | "robot" | "fun";
+
+/** Apple's joke voices (Bubbles, Zarvox …) and old robot voices: never a good caller. */
+const FUN = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|deranged|hysterical|pipe organ|ralph|kathy|junior|fred)\b/i;
+const ROBOT = /eloquence|\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
+
+export function voiceQuality(v: VoiceInfo): VoiceQuality {
+  const id = `${v.name} ${v.voiceURI}`;
+  if (/siri/i.test(id)) return "siri";
+  if (/premium/i.test(id)) return "premium";
+  if (/enhanced|erweitert|verbessert/i.test(id)) return "enhanced";
+  if (/speech\.synthesis\.voice/i.test(v.voiceURI) || FUN.test(v.name)) return "fun";
+  if (ROBOT.test(id)) return "robot";
+  return "standard";
+}
+
+export const QUALITY_LABEL: Record<VoiceQuality, string> = {
+  siri: "Siri",
+  premium: "Premium",
+  enhanced: "Erweitert",
+  standard: "",
+  robot: "Roboter",
+  fun: "Spaß",
+};
+
+/** Lower is better: Siri, then Premium/Enhanced, British English first, joke voices last. */
+export function voiceRank(v: VoiceInfo): number {
+  const q = { siri: 0, premium: 100, enhanced: 200, standard: 300, robot: 600, fun: 900 }[voiceQuality(v)];
+  const lang = v.lang.startsWith("en-GB") ? 0 : v.lang.startsWith("en") ? 10 : 40;
+  const deep = /daniel|arthur|oliver|gordon|george|male|aaron|evan|tom\b/i.test(v.name) ? 0 : 5;
+  return q + lang + deep + (v.localService === false ? 1 : 0);
+}

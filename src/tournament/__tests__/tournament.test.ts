@@ -114,3 +114,23 @@ describe("season", () => {
     expect(first).toEqual([[table[0].player, table[3].player], [table[1].player, table[2].player]]);
   });
 });
+
+describe("groups + KO draw", () => {
+  it("never pairs two players of the same group in the first KO round", () => {
+    for (const n of [4, 5, 6, 7, 8, 9, 10]) {
+      for (const groups of [2, 3, 4]) {
+        for (const advance of [1, 2, 3]) {
+          let s;
+          try {
+            s = buildStructure({ format: "groups_ko", players: P(n), groups, advance });
+          } catch {
+            continue; // too few players for these groups
+          }
+          for (const m of s.matches.filter((x) => x.stage === "ko" && x.round === 0)) {
+            if (m.a.kind === "group" && m.b.kind === "group") expect(`${n}/${groups}/${advance}: ${m.a.group}${m.a.rank}-${m.b.group}${m.b.rank}`).not.toMatch(/: (\w)\d-\1\d$/);
+          }
+        }
+      }
+    }
+  });
+});

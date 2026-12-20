@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useApp } from "@/data/AppProvider";
+import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
+import { Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { CallerSettings } from "@/ui/CallerSettings";
+import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
+import { openTour } from "@/ui/Tour";
+
+export default function Einstellungen() {
+  const { online } = useApp();
+  const [theme, setTheme] = useState<ThemePref>("auto");
+  const [standalone, setStandalone] = useState(true);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read device settings once after mount
+    setTheme(loadThemePref());
+    setStandalone(isStandalone());
+  }, []);
+
+  return (
+    <Shell>
+      <PageHeader title="Einstellungen" sub="Gilt für dieses Handy" />
+      <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
+        <SectionTitle>Darstellung</SectionTitle>
+        <Segmented
+          label="Darstellung"
+          value={theme}
+          onChange={(v) => {
+            setTheme(v);
+            saveThemePref(v);
+          }}
+          options={[
+            { value: "auto", label: "Automatisch" },
+            { value: "light", label: "Hell" },
+            { value: "dark", label: "Dunkel" },
+          ]}
+        />
+
+        <SectionTitle>Caller-Ansage</SectionTitle>
+        <CallerSettings />
+
+        {online && <Notifications />}
+
+        {!standalone && (
+          <>
+            <SectionTitle>Vollbild auf dem iPhone</SectionTitle>
+            <Card className="p-4 text-[15px] leading-relaxed">
+              <ol className="list-decimal pl-5">
+                <li>Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil).</li>
+                <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
+                <li>Die App ab jetzt über das neue Symbol öffnen: Sie läuft dann im Vollbild, auch quer.</li>
+              </ol>
+            </Card>
+          </>
+        )}
+
+        <SectionTitle>Hilfe und mehr</SectionTitle>
+        <Card>
+          <Row onClick={openTour}>
+            <span className="flex-1">Einführung ansehen</span>
+            <span className="text-mut">›</span>
+          </Row>
+          <Divider />
+          <Row href="/spiel/?neu=1">
+            <span className="flex-1">Freies Spiel</span>
+            <span className="text-mut">›</span>
+          </Row>
+          <Divider />
+          <Row href="/station/">
+            <span className="flex-1">
+              Kamera-Station
+              <span className="block text-[13px] text-mut">Handy an der Scheibe zählt automatisch (in Arbeit)</span>
+            </span>
+            <span className="text-mut">›</span>
+          </Row>
+        </Card>
+      </div>
+    </Shell>
+  );
+}
+
+function Notifications() {
+  const { sb, session } = useApp();
+  const [state, setState] = useState<PushState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void pushState().then(setState);
+  }, []);
+  const toggle = async () => {
+    if (!sb || !session) return;
+    setError(null);
+    try {
+      if (state === "on") await disablePush(sb);
+      else await enablePush(sb, session.user.id);
+      setState(await pushState());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const text: Record<PushState, string> = {
+    on: "An: Du bekommst eine Nachricht, wenn in deinem Turnier ein Match vorbei ist.",
+    off: "Aus. Schalte sie ein, wenn du Turniere leitest.",
+    denied: "Blockiert. Erlaube Mitteilungen für diese App in den iPhone-Einstellungen.",
+    "needs-homescreen": "Auf dem iPhone gehen Mitteilungen nur, wenn die App auf dem Home-Bildschirm liegt (siehe unten).",
+    unsupported: "Dieser Browser kann keine Mitteilungen.",
+  };
+  return (
+    <>
+      <SectionTitle>Mitteilungen</SectionTitle>
+      <Card className="flex flex-col gap-3 p-4">
+        <p className="text-[15px]">{state ? text[state] : "…"}</p>
+        {(state === "on" || state === "off") && (
+          <Button kind={state === "on" ? "plain" : "primary"} onClick={toggle}>
+            {state === "on" ? "Ausschalten" : "Einschalten"}
+          </Button>
+        )}
+        {error && <p className="text-[14px] text-live">{error}</p>}
+      </Card>
+    </>
+  );
+}
