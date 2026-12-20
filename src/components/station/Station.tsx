@@ -8,7 +8,7 @@ import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
 import { StationPipeline } from "@/vision/pipeline";
 import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
-import { FrameGrabber, keepAwake, startCamera, stopCamera } from "@/lib/camera";
+import { CameraWatch, clockMs, FrameGrabber, keepAwake, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
 import { drawBoardWires, drawMarker } from "@/lib/overlay";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveOptions, saveStats, type Options, type Stats } from "@/lib/settings";
 import { countSamples, exportZip, clearSamples } from "@/lib/trainingStore";
@@ -23,7 +23,8 @@ import CorrectionDialog from "./CorrectionDialog";
 import { practice501, type PracticeState } from "@/game/practice";
 import { callPhrase, type Phrase } from "@/game/caller";
 import { checkoutLabel } from "@/game/checkout";
-import { callerLang, say } from "@/lib/caller";
+import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
+import { nextZoom, zoomToFit } from "@/vision/zoom";
 import type { Dart } from "@/game/x01";
 
 type Phase = "intro" | "starting" | "auto" | "calibrate" | "live" | "error";
@@ -35,6 +36,25 @@ type VisitView = { id: number; darts: TrackedDart[]; phase: Visit["phase"]; tota
 
 const TICK_MS = 80;
 const SMALL_WIDTH = 320;
+/** How often the camera is checked for a frozen picture. */
+const WATCH_MS = 500;
+/** Ticks after a camera restart before still pictures count again (light and focus settle). */
+const WARMUP_TICKS = 15;
+/** Ticks with exactly the same picture after which it counts as frozen (a real camera always has some noise). */
+const SAME_PICTURE_TICKS = Math.round(5000 / TICK_MS);
+const ZOOM_KEY = "darts.station.zoom";
+
+function storedZoom(): number {
+  const z = Number(typeof localStorage === "undefined" ? NaN : localStorage.getItem(ZOOM_KEY));
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
+/** A cheap fingerprint of a picture: two different camera pictures practically never share it. */
+function fingerprint(img: RGBAImage): number {
+  let h = 0;
+  for (let i = 0; i < img.data.length; i += 7) h = (h * 31 + img.data[i]) | 0;
+  return h;
+}
 
 const visitDarts = (v: Visit): Dart[] => v.darts.map((d) => d.score);
 const openDarts = (v: Visit): Dart[] => v.darts.filter((d) => d.source !== "missing").map((d) => d.score);
@@ -70,6 +90,25 @@ export default function Station() {
   /** Ticks a still picture has been running (watchdog). */
   const busyTicks = useRef(0);
   const restarting = useRef(false);
+  const watch = useRef<CameraWatch | null>(null);
+  const watchTimer = useRef<number | null>(null);
+  /** Watch checks a restart has been waiting for the caller to finish speaking. */
+  const speechWait = useRef(0);
+  /** Ticks left after a camera restart before still pictures count again. */
+  const warmup = useRef(0);
+  const lastPrint = useRef(0);
+  const samePrintTicks = useRef(0);
+  /** Times for the tracker: the video clock starts at 0 again after a camera restart. */
+  const clockBase = useRef(0);
+  const lastClock = useRef(0);
+  /** When the zoom was last changed by itself during setup (old board positions are ignored for a moment). */
+  const zoomedAt = useRef(0);
+  const autoZoom = useRef(true);
+  const [autoZoomOn, setAutoZoomOn] = useState(true);
+  const setAuto = (on: boolean) => {
+    autoZoom.current = on;
+    setAutoZoomOn(on);
+  };
   /** Ticks for which the camera picture has had another size (phone turned). */
   const sizeChangedTicks = useRef(0);
   const tipModel = useRef<RunModel | null>(null);
@@ -97,6 +136,11 @@ export default function Station() {
   const [modelState, setModelState] = useState<"loading" | "ready" | "none">("loading");
   const [showPreview, setShowPreview] = useState(true);
   const [menu, setMenu] = useState(false);
+  const [zoom, setZoomState] = useState<ZoomRange | null>(null);
+  const [zoomSupported, setZoomSupported] = useState<boolean | null>(null);
+  /** Bumped when the zoom changes: the setup then looks for the board afresh. */
+  const [zoomGen, setZoomGen] = useState(0);
+  const callerPrefs = useCallerPrefs();
   const [recording, setRecording] = useState(false);
   const recorder = useRef<TestRecording | null>(null);
   const lastRelocate = useRef(-1);
@@ -126,6 +170,8 @@ export default function Station() {
     });
     return () => {
       if (timer.current) window.clearInterval(timer.current);
+      if (watchTimer.current) window.clearInterval(watchTimer.current);
+      watch.current?.stop();
       stopCamera(streamRef.current);
       wake.current?.release();
     };
@@ -145,7 +191,11 @@ export default function Station() {
     setError(null);
     try {
       const video = videoRef.current!;
-      streamRef.current = await startCamera(video);
+      streamRef.current = await startCamera(video, undefined, storedZoom());
+      const range = zoomRange(streamRef.current);
+      setZoomState(range);
+      setZoomSupported(range !== null);
+      startWatch(video);
       smallGrab.current = new FrameGrabber();
       fullGrab.current = new FrameGrabber();
       wake.current = await keepAwake();
@@ -174,7 +224,95 @@ export default function Station() {
 
   const openAutoSetup = () => {
     stopLoop();
+    setAuto(true);
+    // start wide, so a board that is partly out of the picture is found too; the zoom then follows the board
+    const range = zoomRange(streamRef.current);
+    if (range && range.value > range.min) void changeZoom(range.min);
     setPhase("auto");
+  };
+
+  // ------------------------------------------------------------------ zoom
+
+  const changeZoom = async (z: number) => {
+    const set = await setZoom(streamRef.current, z);
+    if (set === null) return null;
+    localStorage.setItem(ZOOM_KEY, String(set));
+    zoomedAt.current = clockMs();
+    setZoomState(zoomRange(streamRef.current));
+    setZoomGen((g) => g + 1);
+    return set;
+  };
+
+  /** During setup: zoom in until the whole board fills the picture (or out if it is cut off). */
+  const onSetupPoints = useCallback((pts: Point[] | null) => {
+    setSetupPoints(pts);
+    const video = videoRef.current;
+    const range = zoomRange(streamRef.current);
+    if (!pts || !video || !range || !autoZoom.current || restarting.current) return;
+    // board positions from before the last zoom are out of date
+    if (clockMs() - zoomedAt.current < 2000) return;
+    const z = nextZoom(range.value, zoomToFit(pts, video.videoWidth, video.videoHeight), range.min, range.max);
+    if (z === null) return;
+    void changeZoom(z).then((set) => {
+      if (set !== null) flash(`Kamera zoomt an die Scheibe heran (${set.toFixed(1)}×).`);
+    });
+  }, [flash]);
+
+  // ------------------------------------------------------------------ frozen camera
+
+  const startWatch = (video: HTMLVideoElement) => {
+    watch.current?.stop();
+    watch.current = streamRef.current ? new CameraWatch(video, streamRef.current) : null;
+    if (watchTimer.current === null) watchTimer.current = window.setInterval(() => void checkCamera(), WATCH_MS);
+  };
+
+  /** Start the camera again (same zoom); the station keeps its board position and visits. */
+  const restartCamera = async (reason: string) => {
+    const video = videoRef.current;
+    if (!video || restarting.current) return;
+    restarting.current = true;
+    console.warn("Kamera neu starten:", reason);
+    try {
+      lastClock.current = Math.max(lastClock.current, clockBase.current + video.currentTime * 1000);
+      watch.current?.stop();
+      stopCamera(streamRef.current);
+      streamRef.current = await startCamera(video, undefined, storedZoom());
+      // the video clock starts again at 0: keep the station's times going forward
+      clockBase.current = lastClock.current + TICK_MS;
+      startWatch(video);
+      warmup.current = WARMUP_TICKS;
+      samePrintTicks.current = 0;
+      flash("Kamerabild hing – Kamera neu gestartet.");
+    } catch (e) {
+      console.error(e);
+      flash("Kamera hängt. Bitte im Menü „Kamera neu starten“ tippen.");
+    } finally {
+      restarting.current = false;
+    }
+  };
+
+  const checkCamera = async () => {
+    if (document.visibilityState !== "visible" || restarting.current || !watch.current) return;
+    const reason = watch.current.stale();
+    if (!reason) {
+      speechWait.current = 0;
+      return;
+    }
+    // iOS mutes the camera while the caller speaks: wait for the end of the sentence (at most 6 s)
+    if (typeof speechSynthesis !== "undefined" && speechSynthesis.speaking && ++speechWait.current * WATCH_MS < 6000) return;
+    speechWait.current = 0;
+    await restartCamera(reason);
+  };
+
+  /** Time of the current video picture for the tracker, never going backwards. */
+  const frameClock = (video: HTMLVideoElement) => {
+    let t = clockBase.current + video.currentTime * 1000;
+    if (t < lastClock.current) {
+      clockBase.current += lastClock.current - t;
+      t = lastClock.current;
+    }
+    lastClock.current = t;
+    return t;
   };
 
   const grabStill = useCallback(() => fullGrab.current!.grab(videoRef.current!), []);
@@ -245,29 +383,16 @@ export default function Station() {
 
   /**
    * Keep the camera running: iOS sometimes pauses the video (an overlay, a
-   * spoken announcement, the phone taken in hand) or ends the camera track.
+   * spoken announcement, the phone taken in hand). A frozen or ended camera
+   * is restarted by the camera watch.
    */
-  const keepCameraAlive = async (video: HTMLVideoElement): Promise<boolean> => {
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (!track || track.readyState === "ended") {
-      if (restarting.current) return false;
-      restarting.current = true;
-      try {
-        stopCamera(streamRef.current);
-        streamRef.current = await startCamera(video);
-        flash("Kamera neu gestartet.");
-      } catch (e) {
-        console.error(e);
-      } finally {
-        restarting.current = false;
-      }
-      return false;
-    }
+  const keepCameraAlive = (video: HTMLVideoElement): boolean => {
+    if (restarting.current) return false;
     if (video.paused) {
       video.play().catch(() => {});
       return false;
     }
-    return video.readyState >= 2;
+    return video.readyState >= 2 && video.videoWidth > 0;
   };
 
   const tick = async () => {
@@ -279,7 +404,7 @@ export default function Station() {
       if (++busyTicks.current * TICK_MS > 10000) busy.current = false;
       return;
     }
-    if (!(await keepCameraAlive(video))) return;
+    if (!keepCameraAlive(video)) return;
     if (video.videoWidth !== p.cal.imageWidth || video.videoHeight !== p.cal.imageHeight) {
       // The picture turned (phone taken in hand without rotation lock). If it
       // stays like that, find the board again in the new picture.
@@ -307,12 +432,27 @@ export default function Station() {
     try {
       const h = Math.round((SMALL_WIDTH * video.videoHeight) / video.videoWidth);
       const small = smallGrab.current!.grab(video, SMALL_WIDTH, h);
-      const st = p.tick(small, video.currentTime * 1000);
+      // the same picture again and again: the camera hangs although it reports nothing
+      const print = fingerprint(small);
+      samePrintTicks.current = print === lastPrint.current ? samePrintTicks.current + 1 : 0;
+      lastPrint.current = print;
+      if (samePrintTicks.current > SAME_PICTURE_TICKS) {
+        samePrintTicks.current = 0;
+        void restartCamera("immer dasselbe Bild");
+        return;
+      }
+      if (warmup.current > 0) {
+        // right after a restart: let light and focus settle, then look at the board again
+        if (--warmup.current === 0) p.motion.markDirty();
+        return;
+      }
+      const now = frameClock(video);
+      const st = p.tick(small, now);
       setMoving(st.moving);
       setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
       if (st.settled) {
         const full = fullGrab.current!.grab(video);
-        const { events, frame } = await p.settleRefined(full, video.currentTime * 1000);
+        const { events, frame } = await p.settleRefined(full, now);
         handleEvents(events, frame.index);
         if (events.some((e) => e.type === "camera-moved") && relocate(full)) return;
         if (debugRef.current && loadOptions().showDebug) drawDebug(debugRef.current, p);
@@ -623,12 +763,59 @@ export default function Station() {
 
       {phase === "auto" && (
         <AutoSetup
+          key={zoomGen}
           grab={grabStill}
           onAccept={acceptCalibration}
           onManual={openManual}
           onCancel={cal ? () => beginLive(cal) : undefined}
-          onPoints={setSetupPoints}
+          onPoints={onSetupPoints}
         />
+      )}
+      {phase === "auto" && zoom && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-panel p-3 text-sm">
+          <span>
+            Zoom <b className="tabular-nums">{zoom.value.toFixed(1)}×</b>
+            <span className="text-foreground/60">{autoZoomOn ? " – stellt sich selbst ein" : ""}</span>
+          </span>
+          <button
+            className="rounded-lg bg-background px-4 py-2 text-lg"
+            aria-label="Weiter weg zoomen"
+            onClick={() => {
+              setAuto(false);
+              void changeZoom(zoom.value / 1.2);
+            }}
+          >
+            −
+          </button>
+          <button
+            className="rounded-lg bg-background px-4 py-2 text-lg"
+            aria-label="Näher heran zoomen"
+            onClick={() => {
+              setAuto(false);
+              void changeZoom(zoom.value * 1.2);
+            }}
+          >
+            +
+          </button>
+          {!autoZoomOn && (
+            <button
+              className="rounded-lg bg-background px-3 py-2"
+              onClick={() => {
+                setAuto(true);
+                zoomedAt.current = 0;
+                setZoomState(zoomRange(streamRef.current));
+              }}
+            >
+              Automatisch
+            </button>
+          )}
+        </div>
+      )}
+      {phase === "auto" && notice && <div className="rounded-md bg-sky-950 px-3 py-2 text-sm">{notice}</div>}
+      {phase === "auto" && zoomSupported === false && (
+        <p className="px-1 text-xs text-foreground/60">
+          Dieses iPhone lässt die Webseite nicht zoomen. Ist die Scheibe klein im Bild, stell das Handy näher an die Scheibe.
+        </p>
       )}
 
       {phase === "calibrate" && calFrame && (
@@ -689,9 +876,14 @@ export default function Station() {
                   Fertige Legs: {practice.done.map((l) => `${l.darts} Darts`).join(", ")} · bestes {Math.min(...practice.done.map((l) => l.darts))} Darts
                 </div>
               )}
-              <button className="mt-2 rounded-lg bg-background px-3 py-2 text-sm" onClick={newLeg}>
-                Neues Leg (wieder 501)
-              </button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-background px-3 py-2 text-sm" onClick={newLeg}>
+                  Neues Leg (wieder 501)
+                </button>
+                <button className="rounded-lg bg-background px-3 py-2 text-sm" onClick={() => saveCaller({ ...loadCaller(), on: !callerPrefs.on })}>
+                  Ansage {callerPrefs.on ? "ausschalten" : "einschalten"}
+                </button>
+              </div>
             </section>
           )}
 
@@ -793,6 +985,17 @@ export default function Station() {
               {phase === "live" && (
                 <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => { setMenu(false); openAutoSetup(); }}>
                   Scheibe neu suchen
+                </button>
+              )}
+              {(phase === "live" || phase === "auto") && (
+                <button
+                  className="rounded-lg bg-panel px-4 py-3 text-left"
+                  onClick={() => {
+                    setMenu(false);
+                    void restartCamera("von Hand");
+                  }}
+                >
+                  Kamera neu starten
                 </button>
               )}
               {phase === "live" && (
