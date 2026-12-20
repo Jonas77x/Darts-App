@@ -1,7 +1,8 @@
-import { RADII } from "./board";
-import { boardToCanonical, boardToImagePoint, canonicalToBoard, canonicalToImageH, DEFAULT_VIEW, type Calibration, type CanonicalView } from "./calibration";
+import { calibrationBoardPoints, RADII, type Point } from "./board";
+import { boardToCanonical, boardToImagePoint, calibrate, canonicalToBoard, canonicalToImageH, DEFAULT_VIEW, pxPerMm, type Calibration, type CanonicalView } from "./calibration";
 import { alignToReference, type AlignResult } from "./align";
-import { mul3, scaleImageSide, type Mat3 } from "./homography";
+import { autoCalibrate, GOOD_QUALITY, rotatePoints } from "./autocalib";
+import { applyH, computeHomography, mul3, scaleImageSide, type Mat3 } from "./homography";
 import { warpPerspective, type RGBAImage } from "./image";
 import { MotionGate, type MotionState } from "./motion";
 import { DartTracker, type TrackerEvent } from "./tracker";
@@ -12,6 +13,9 @@ import { predictTip, type RunModel } from "./tipModel";
  * two sizes: a small one for every tick (motion detection) and, when asked,
  * a full-resolution one (scoring).
  */
+/** Without any movement, check the board position at least this often. */
+export const CHECK_EVERY_MS = 4000;
+
 export const MOTION_VIEW: CanonicalView = { size: 128, radiusMm: DEFAULT_VIEW.radiusMm };
 
 /** Size of the stored training windows (larger than the model input, so corrections still fit). */
@@ -58,6 +62,14 @@ export class StationPipeline {
   stabilize = true;
   /** Result of the last alignment (diagnostics). */
   lastAlign: AlignResult | null = null;
+  /** Time of the last still picture (for the regular position check). */
+  private lastSettleMs: number | null = null;
+  /** Still picture at which the board was last searched for after a knock (searching is slow). */
+  private lastSearch = -100;
+  /** How many times the station found the board again by itself after the phone was knocked. */
+  realignCount = 0;
+  /** How the last knock was handled (diagnostics): "wide" alignment or a new "search" for the board. */
+  lastRecovery: "wide" | "search" | null = null;
   /** Number of still pictures analysed so far (diagnostics). */
   get settleCount(): number {
     return this.frameCount;
@@ -79,15 +91,78 @@ export class StationPipeline {
     this.hFull = canonicalToImageH(cal, this.view);
   }
 
-  /** Homography for warping a small frame of the given size into the motion view. */
+  /** Homography for warping a small frame of the given size into the motion view (follows the current camera position). */
   motionH(smallWidth: number, smallHeight: number): Mat3 {
     const sx = smallWidth / this.cal.imageWidth;
     const sy = smallHeight / this.cal.imageHeight;
-    return scaleImageSide(canonicalToImageH(this.cal, MOTION_VIEW), sx, sy);
+    const k = this.view.size / MOTION_VIEW.size;
+    return scaleImageSide(mul3(this.hFull, [k, 0, 0, 0, k, 0, 0, 0, 1]), sx, sy);
   }
 
-  /** Feed a small frame. Returns true when the picture has just settled. */
-  tick(small: RGBAImage): MotionState {
+  /** Board mm -> camera image px, as the camera sits now (after drift and knocks). */
+  get boardToImage(): Mat3 {
+    const k = pxPerMm(this.view);
+    const c = this.view.size / 2;
+    return mul3(this.hFull, [k, 0, c, 0, -k, c, 0, 0, 1]);
+  }
+
+  /** The four calibration points as the camera sits now (to store them). */
+  currentPoints(): Point[] {
+    const H = this.boardToImage;
+    return calibrationBoardPoints().map((p) => applyH(H, p));
+  }
+
+  /**
+   * The phone was knocked: the picture no longer lines up with the empty
+   * board. First try a wider alignment; if that fails, find the board again
+   * from scratch and line that up with the empty board. The visit and its
+   * darts stay as they are. Returns the new warp or null.
+   */
+  private recover(full: RGBAImage, ref: RGBAImage, canonical: RGBAImage): Mat3 | null {
+    const wide = alignToReference(ref, canonical, 40);
+    if (wide.ok) {
+      this.lastRecovery = "wide";
+      return mul3(this.hFull, wide.H);
+    }
+    if (this.frameCount - this.lastSearch < 3) return null;
+    this.lastSearch = this.frameCount;
+    const found = autoCalibrate(full);
+    if (!found || found.quality < GOOD_QUALITY) return null;
+    // The board's colours repeat every 36°: keep the turn closest to the old one.
+    const Hf = computeHomography(calibrationBoardPoints(), found.points);
+    const old = this.boardToImage;
+    const probes = [{ x: 0, y: 140 }, { x: 140, y: 0 }];
+    let best: Point[] = found.points, bestD = Infinity;
+    for (let t = 0; t < 10; t++) {
+      const pts = rotatePoints(Hf, t * 36);
+      const Ht = computeHomography(calibrationBoardPoints(), pts);
+      const d = probes.reduce((s, p) => s + Math.hypot(applyH(Ht, p).x - applyH(old, p).x, applyH(Ht, p).y - applyH(old, p).y), 0);
+      if (d < bestD) {
+        bestD = d;
+        best = pts;
+      }
+    }
+    const H2 = canonicalToImageH(calibrate(best, full.width, full.height), this.view);
+    const c2 = warpPerspective(full, H2, this.view.size, this.view.size);
+    const fine = alignToReference(ref, c2, 12);
+    if (!fine.ok) return null;
+    this.lastRecovery = "search";
+    return mul3(H2, fine.H);
+  }
+
+  /**
+   * Feed a small frame. Returns true when the picture has just settled.
+   * With a time, a still picture is also taken every few seconds when
+   * nothing moves, so the board position is checked all the time.
+   */
+  tick(small: RGBAImage, timeMs?: number): MotionState {
+    if (timeMs !== undefined) {
+      if (this.lastSettleMs === null || timeMs < this.lastSettleMs) this.lastSettleMs = timeMs;
+      else if (timeMs - this.lastSettleMs > CHECK_EVERY_MS) {
+        this.motion.markDirty();
+        this.lastSettleMs = timeMs;
+      }
+    }
     const warped = warpPerspective(small, this.motionH(small.width, small.height), MOTION_VIEW.size, MOTION_VIEW.size);
     const st = this.motion.push(warped);
     this.lastMotion = st;
@@ -122,16 +197,27 @@ export class StationPipeline {
     }
     let canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
     const ref = this.tracker.reference;
+    if (timeMs !== undefined) this.lastSettleMs = timeMs;
+    let realigned = false;
     if (this.stabilize && ref) {
       const a = alignToReference(ref, canonical);
       this.lastAlign = a;
       if (a.ok && a.shift > 0.3) {
         this.hFull = mul3(this.hFull, a.H);
         canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
+      } else if (!a.ok) {
+        const H = this.recover(full, ref, canonical);
+        if (H) {
+          this.hFull = H;
+          canonical = warpPerspective(full, this.hFull, this.view.size, this.view.size);
+          this.realignCount++;
+          realigned = true;
+        }
       }
     }
     const frame: SettledFrame = { canonical, full, index: ++this.frameCount };
     const events = this.tracker.process(canonical, timeMs);
+    if (realigned) events.unshift({ type: "camera-realigned" });
     this.lastSettled = frame;
     this.recent.set(frame.index, frame);
     // keep memory bounded: about two visits worth of frames
@@ -170,6 +256,9 @@ export function boardBox(cal: Calibration, marginMm = 15): { x: number; y: numbe
 }
 
 
+/** The tip model must answer within this time, else the classical tip stays. */
+export const MODEL_TIMEOUT_MS = 3000;
+
 /** Minimum model confidence to override the classical tip. */
 export const MODEL_MIN_CONFIDENCE = 0.25;
 /** The model may move the tip at most this far (mm). */
@@ -185,7 +274,9 @@ export async function refineWithModel(
   tip: { x: number; y: number },
 ): Promise<boolean> {
   const c = boardToCanonical(view, tip);
-  const pred = await predictTip(run, before, after, c);
+  // never let a stuck model stop the station: give up after a few seconds
+  const pred = await Promise.race([predictTip(run, before, after, c), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
+  if (!pred) return false;
   if (pred.confidence < MODEL_MIN_CONFIDENCE) return false;
   const b = canonicalToBoard(view, pred.tip.x, pred.tip.y);
   if (Math.hypot(b.x - tip.x, b.y - tip.y) > MODEL_MAX_SHIFT_MM) return false;

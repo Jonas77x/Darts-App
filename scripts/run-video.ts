@@ -107,7 +107,7 @@ async function main() {
       savePng(p.warp(full), path.join(outDir, "empty.png"));
       continue;
     }
-    const st = p.tick(resize(full, SMALL_WIDTH, smallH));
+    const st = p.tick(resize(full, SMALL_WIDTH, smallH), Number(t) * 1000);
     if (!st.settled) continue;
     const { events, frame } = await p.settleRefined(full, Number(t) * 1000);
     const d = p.tracker.lastDiff;
