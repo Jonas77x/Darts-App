@@ -59,66 +59,63 @@ export async function setZoom(stream: MediaStream | null, zoom: number): Promise
   }
 }
 
-type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number; cancelVideoFrameCallback?: (id: number) => void };
-
 /**
  * Notices a camera picture that no longer changes. iOS Safari mutes the
  * camera while it speaks (the caller) or after an interruption, and the
- * video then shows the same old picture forever without any error. A muted
- * or ended track, or no new video frame for a while, counts as frozen.
+ * video then shows the same old picture forever without any error. The
+ * watch looks at the picture itself: a real camera always has a little
+ * noise, so a small sample that stays exactly the same means it hangs.
+ * (Video-frame callbacks are not used: Safari stops them as soon as the
+ * video is scrolled out of view, although the camera runs on.)
  */
 export class CameraWatch {
-  private lastFrame = performance.now();
-  private framesSeen = 0;
-  private mutedSince: number | null = null;
-  private lastTime = -1;
-  private lastTimeAt = performance.now();
-  private handle: number | null = null;
-  private stopped = false;
+  private canvas = document.createElement("canvas");
+  private ctx: CanvasRenderingContext2D | null;
+  private lastPrint: number | null = null;
+  private sameSince: number | null = null;
+  private pausedSince: number | null = null;
 
   constructor(private video: HTMLVideoElement, private stream: MediaStream) {
-    const v = video as FrameVideo;
-    if (v.requestVideoFrameCallback) {
-      const onFrame = () => {
-        if (this.stopped) return;
-        this.lastFrame = performance.now();
-        this.framesSeen++;
-        this.handle = v.requestVideoFrameCallback!(onFrame);
-      };
-      this.handle = v.requestVideoFrameCallback(onFrame);
-    }
+    this.canvas.width = 96;
+    this.canvas.height = 72;
+    this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
   }
 
-  /** Why the picture counts as frozen right now, or null while it is fine. */
+  private print(): number | null {
+    if (!this.ctx || this.video.readyState < 2 || this.video.videoWidth === 0) return null;
+    this.ctx.drawImage(this.video, 0, 0, this.canvas.width, this.canvas.height);
+    const d = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i++) if ((i & 3) !== 3) h = (h * 31 + d[i]) | 0;
+    return h;
+  }
+
+  /** Why the picture counts as frozen right now, or null while it is fine. Call it about twice a second. */
   stale(): string | null {
     const now = performance.now();
     const track = this.stream.getVideoTracks()[0];
     if (!track || track.readyState === "ended") return "Kamera beendet";
-    if (track.muted) {
-      this.mutedSince ??= now;
-      if (now - this.mutedSince > 1000) return "Kamera stumm geschaltet";
-    } else this.mutedSince = null;
-    // A paused video is played again by the station first.
     if (this.video.paused) {
-      return now - this.lastFrame > 4000 ? "Video angehalten" : null;
+      // the station plays it again; only if that keeps failing
+      this.pausedSince ??= now;
+      return now - this.pausedSince > 4000 ? "Video angehalten" : null;
     }
-    if (this.framesSeen > 3) {
-      if (now - this.lastFrame > 2000) return "keine neuen Bilder";
-    } else {
-      const t = this.video.currentTime;
-      if (t !== this.lastTime) {
-        this.lastTime = t;
-        this.lastTimeAt = now;
-      } else if (now - this.lastTimeAt > 2500) return "keine neuen Bilder";
+    this.pausedSince = null;
+    const p = this.print();
+    if (p === null) return null;
+    if (p !== this.lastPrint) {
+      this.lastPrint = p;
+      this.sameSince = null;
+      return null;
     }
+    this.sameSince ??= now;
+    const same = now - this.sameSince;
+    if (track.muted && same > 1000) return "Kamera stumm geschaltet";
+    if (same > 4000) return "immer dasselbe Bild";
     return null;
   }
 
-  stop() {
-    this.stopped = true;
-    const v = this.video as FrameVideo;
-    if (this.handle !== null) v.cancelVideoFrameCallback?.(this.handle);
-  }
+  stop() {}
 }
 
 export function stopCamera(stream: MediaStream | null) {

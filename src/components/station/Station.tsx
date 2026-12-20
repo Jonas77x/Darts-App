@@ -40,20 +40,13 @@ const SMALL_WIDTH = 320;
 const WATCH_MS = 500;
 /** Ticks after a camera restart before still pictures count again (light and focus settle). */
 const WARMUP_TICKS = 15;
-/** Ticks with exactly the same picture after which it counts as frozen (a real camera always has some noise). */
-const SAME_PICTURE_TICKS = Math.round(5000 / TICK_MS);
+/** After several restarts in a short time, wait at least this long before the next one. */
+const RESTART_BACKOFF_MS = 20000;
 const ZOOM_KEY = "darts.station.zoom";
 
 function storedZoom(): number {
   const z = Number(typeof localStorage === "undefined" ? NaN : localStorage.getItem(ZOOM_KEY));
   return Number.isFinite(z) && z > 0 ? z : 1;
-}
-
-/** A cheap fingerprint of a picture: two different camera pictures practically never share it. */
-function fingerprint(img: RGBAImage): number {
-  let h = 0;
-  for (let i = 0; i < img.data.length; i += 7) h = (h * 31 + img.data[i]) | 0;
-  return h;
 }
 
 const visitDarts = (v: Visit): Dart[] => v.darts.map((d) => d.score);
@@ -96,8 +89,8 @@ export default function Station() {
   const speechWait = useRef(0);
   /** Ticks left after a camera restart before still pictures count again. */
   const warmup = useRef(0);
-  const lastPrint = useRef(0);
-  const samePrintTicks = useRef(0);
+  /** Times of recent camera restarts (to slow down when they come one after another). */
+  const restarts = useRef<number[]>([]);
   /** Times for the tracker: the video clock starts at 0 again after a camera restart. */
   const clockBase = useRef(0);
   const lastClock = useRef(0);
@@ -140,6 +133,7 @@ export default function Station() {
   const [zoomSupported, setZoomSupported] = useState<boolean | null>(null);
   /** Bumped when the zoom changes: the setup then looks for the board afresh. */
   const [zoomGen, setZoomGen] = useState(0);
+  const [cameraInfo, setCameraInfo] = useState<{ restarts: number; reason: string } | null>(null);
   const callerPrefs = useCallerPrefs();
   const [recording, setRecording] = useState(false);
   const recorder = useRef<TestRecording | null>(null);
@@ -281,7 +275,7 @@ export default function Station() {
       clockBase.current = lastClock.current + TICK_MS;
       startWatch(video);
       warmup.current = WARMUP_TICKS;
-      samePrintTicks.current = 0;
+      setCameraInfo((c) => ({ restarts: (c?.restarts ?? 0) + 1, reason }));
       flash("Kamerabild hing – Kamera neu gestartet.");
     } catch (e) {
       console.error(e);
@@ -301,6 +295,11 @@ export default function Station() {
     // iOS mutes the camera while the caller speaks: wait for the end of the sentence (at most 6 s)
     if (typeof speechSynthesis !== "undefined" && speechSynthesis.speaking && ++speechWait.current * WATCH_MS < 6000) return;
     speechWait.current = 0;
+    // several restarts one after another: something else is wrong, do not keep the station from working
+    const now = clockMs();
+    restarts.current = restarts.current.filter((t) => now - t < 60000);
+    if (restarts.current.length >= 3 && now - restarts.current[restarts.current.length - 1] < RESTART_BACKOFF_MS) return;
+    restarts.current.push(now);
     await restartCamera(reason);
   };
 
@@ -432,15 +431,6 @@ export default function Station() {
     try {
       const h = Math.round((SMALL_WIDTH * video.videoHeight) / video.videoWidth);
       const small = smallGrab.current!.grab(video, SMALL_WIDTH, h);
-      // the same picture again and again: the camera hangs although it reports nothing
-      const print = fingerprint(small);
-      samePrintTicks.current = print === lastPrint.current ? samePrintTicks.current + 1 : 0;
-      lastPrint.current = print;
-      if (samePrintTicks.current > SAME_PICTURE_TICKS) {
-        samePrintTicks.current = 0;
-        void restartCamera("immer dasselbe Bild");
-        return;
-      }
       if (warmup.current > 0) {
         // right after a restart: let light and focus settle, then look at the board again
         if (--warmup.current === 0) p.motion.markDirty();
@@ -700,7 +690,16 @@ export default function Station() {
     const found = findVisit(visitId);
     if (!p || !found) return;
     const live = dart ? (found.visit.darts.find((d) => d.id === dart.id) ?? dart) : null;
-    const image = (live && p.recent.get(live.frame)?.canonical) || p.lastSettled?.canonical || null;
+    let image = (live && p.recent.get(live.frame)?.canonical) || p.lastSettled?.canonical || null;
+    if (!image) {
+      // no still picture yet: take the current camera picture, so a dart can always be placed in the picture
+      const video = videoRef.current;
+      try {
+        if (video && video.videoWidth === p.cal.imageWidth && video.videoHeight === p.cal.imageHeight) image = p.warp(fullGrab.current!.grab(video));
+      } catch {
+        image = null;
+      }
+    }
     setCorrecting({
       visitId,
       dart: live,
@@ -963,6 +962,10 @@ export default function Station() {
               <span>
                 {diag.settles} / {diag.darts}
               </span>
+            </div>
+            <div className="mt-1 flex justify-between text-foreground/60">
+              <span>Kamera neu gestartet</span>
+              <span>{cameraInfo ? `${cameraInfo.restarts}× (zuletzt: ${cameraInfo.reason})` : "nie"}</span>
             </div>
             <div className="mt-1 flex justify-between text-foreground/60">
               <span>KI-Modell für die Spitze</span>
