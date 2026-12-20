@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Darts",
   description: "Dart-Zähler mit Kamera-Erkennung für unsere Freundesgruppe",
   appleWebApp: { capable: true, title: "Darts", statusBarStyle: "black" },
-  icons: { icon: `${base}/icon-192.png`, apple: `${base}/apple-touch-icon.png` },
+  icons: { icon: `${base}/icon-192.png?v=2`, apple: `${base}/apple-touch-icon.png?v=2` },
 };
 
 export const viewport: Viewport = {
