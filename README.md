@@ -11,8 +11,9 @@ Die Erkennung läuft komplett im Browser (Safari auf dem iPhone), ohne Server un
 3. **Spitze finden:** In der entzerrten Ansicht ist jeder Dart entlang einer Linie vom Handy weg „verschmiert“. Die Spitze ist das Ende, das dem Handy am nächsten liegt. Eine robuste Linienanpassung (RANSAC) kommt mit schräg steckenden Darts klar, die dünne Stahlspitze wird bis zum Ende verfolgt.
 4. **Aufnahme:** Nach drei Darts heißt es „Darts ziehen“. Verschwinden Darts oder greift eine Hand ins Bild, beginnt das Ziehen. Ist die Scheibe wieder leer, ist die Aufnahme fertig.
 5. **Verdeckte Darts:** Fehlen beim Ziehen Darts, zeigt die App „1 Dart fehlt – Darts einzeln ziehen“. Wird beim Ziehen ein bisher verdeckter Dart sichtbar, wird er nachgetragen. Auch eine verdeckte Spitze wird nachgemessen, sobald der verdeckende Dart weg ist. Taucht nichts mehr auf, zählt der Dart 0.
-6. **Korrigieren:** Jeder Dart lässt sich antippen und im entzerrten Bild an die richtige Stelle ziehen oder per Tastenfeld eingeben. Die App zählt mit, wie viele Aufnahmen ohne Korrektur richtig waren (Ziel: 90 %).
-7. **Trainingsdaten:** Zu jeder Aufnahme werden Bild und endgültige Dart-Positionen auf dem Handy gespeichert und lassen sich als Zip herunterladen. Damit wird das eigene KI-Modell trainiert (Ordner `training/`).
+6. **Üben mit 501:** Die Station zählt die erkannten Darts als 501-Leg mit Doppel-Aus (Restpunkte, Überworfen, Weg zum Finish, Schnitt, fertige Legs) und sagt die Aufnahmen an (`src/game/practice.ts`). Beim Einrichten läuft das Kamerabild live, und die gefundenen Linien folgen der Kamera, damit man das Handy gut ausrichten kann.
+7. **Korrigieren:** Jeder Dart lässt sich antippen und im entzerrten Bild an die richtige Stelle ziehen oder per Tastenfeld eingeben. Die App zählt mit, wie viele Aufnahmen ohne Korrektur richtig waren (Ziel: 90 %).
+8. **Trainingsdaten:** Zu jeder Aufnahme werden Bild und endgültige Dart-Positionen auf dem Handy gespeichert und lassen sich als Zip herunterladen. Damit wird das eigene KI-Modell trainiert (Ordner `training/`).
 
 ## Stand: Turnier-App
 

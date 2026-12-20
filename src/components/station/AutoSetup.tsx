@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "@/vision/board";
 import { autoCalibrate, MIN_QUALITY, rotatePoints, type AutoCalibResult } from "@/vision/autocalib";
-import { calibrate, validateCalibration } from "@/vision/calibration";
-import { computeHomography, mul3, type Mat3 } from "@/vision/homography";
+import { computeHomography } from "@/vision/homography";
 import { calibrationBoardPoints } from "@/vision/board";
 import type { RGBAImage } from "@/vision/image";
-import { drawBoardWires } from "@/lib/overlay";
 
 type Props = {
   /** Takes a fresh still picture from the camera. */
@@ -16,6 +14,8 @@ type Props = {
   /** Opens the manual 4-point screen, pre-filled with the automatic result if there is one. */
   onManual: (frame: RGBAImage, points: Point[] | null) => void;
   onCancel?: () => void;
+  /** The board as currently found (null while not found), for the live camera picture. */
+  onPoints?: (points: Point[] | null) => void;
 };
 
 type State =
@@ -23,7 +23,8 @@ type State =
   | { kind: "found"; frame: RGBAImage; result: AutoCalibResult }
   | { kind: "notfound"; frame: RGBAImage; dark: boolean; blank: boolean };
 
-const ATTEMPTS = 4;
+/** Pause between two searches: the live picture stays smooth, the lines follow the camera. */
+const SEARCH_PAUSE_MS = 700;
 
 function averageBrightness(img: RGBAImage): number {
   let s = 0, n = 0;
@@ -47,35 +48,34 @@ function spread(img: RGBAImage): number {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Finds the board on its own: takes a picture, looks for the board and its
- * fields, and shows the result with a short picture check (light, distance,
- * angle). The player only confirms.
+ * Finds the board on its own, again and again while the player sees the live
+ * camera picture: the green lines follow when the phone is moved, so the
+ * camera can be aimed with the picture check (light, distance, angle) in
+ * view. The player only confirms.
  */
-export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props) {
+export default function AutoSetup({ grab, onAccept, onManual, onCancel, onPoints }: Props) {
   const [state, setState] = useState<State>({ kind: "searching", attempt: 1 });
   const [turn, setTurn] = useState(0);
+  const [paused, setPaused] = useState(false);
   const run = useRef(0);
 
   const search = useCallback(async () => {
     const id = ++run.current;
-    let last: RGBAImage | null = null;
-    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      setState({ kind: "searching", attempt });
-      setTurn(0);
-      await wait(attempt === 1 ? 300 : 900); // let the camera settle / the screen update
-      if (id !== run.current) return;
+    setPaused(false);
+    let misses = 0;
+    await wait(300); // let the camera settle / the screen update
+    for (let attempt = 1; id === run.current; attempt++) {
       const frame = grab();
-      last = frame;
       const res = autoCalibrate(frame);
       if (id !== run.current) return;
       if (res && res.quality >= MIN_QUALITY) {
+        misses = 0;
         setState({ kind: "found", frame, result: res });
-        return;
+      } else if (++misses >= 2 || attempt <= 2) {
+        // keep the last result through a single miss (someone walked by)
+        setState((s) => (s.kind === "found" && misses < 2 ? s : { kind: "notfound", frame, dark: averageBrightness(frame) < 40, blank: spread(frame) < 12 }));
       }
-    }
-    if (last) {
-      const b = averageBrightness(last);
-      setState({ kind: "notfound", frame: last, dark: b < 40, blank: spread(last) < 12 });
+      await wait(SEARCH_PAUSE_MS);
     }
   }, [grab]);
 
@@ -98,20 +98,32 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props)
 
   const frame = state.kind === "searching" ? null : state.frame;
 
+  useEffect(() => {
+    onPoints?.(points);
+  }, [points, onPoints]);
+  useEffect(() => () => onPoints?.(null), [onPoints]);
+
+  /** Stop following the camera (e.g. to turn the numbers in peace). */
+  const hold = () => {
+    run.current++;
+    setPaused(true);
+  };
+
   return (
     <div className="flex flex-col gap-3">
       {state.kind === "searching" && (
         <div className="rounded-lg bg-panel p-4">
           <div className="text-lg font-semibold">Suche die Scheibe …</div>
-          <div className="text-sm text-foreground/70">
-            {state.attempt > 1 ? `Versuch ${state.attempt} von ${ATTEMPTS}. ` : ""}Bitte keine Pfeile in der Scheibe lassen und nicht vor der Kamera stehen.
-          </div>
+          <div className="text-sm text-foreground/70">Bitte keine Pfeile in der Scheibe lassen und nicht vor der Kamera stehen.</div>
         </div>
       )}
 
       {state.kind === "found" && (
         <div className="rounded-lg bg-panel p-3 text-sm leading-snug">
-          <div className="mb-2 text-base font-semibold">Scheibe gefunden</div>
+          <div className="mb-2 text-base font-semibold">
+            Scheibe gefunden{" "}
+            <span className="text-xs font-normal text-foreground/60">{paused ? "(angehalten)" : "– die Linien folgen der Kamera"}</span>
+          </div>
           <ul className="mb-2 grid grid-cols-1 gap-1">
             {state.result.checks.map((c) => (
               <li key={c.label} className="flex gap-2">
@@ -123,15 +135,17 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props)
             ))}
           </ul>
           <div>
-            Liegen die grünen Linien auf den Drähten und steht die <b>20 oben an der 20</b>? Dann auf „Passt“ tippen. Stehen die Zahlen falsch, mit den
-            Pfeil-Knöpfen drehen.
+            Richte das Handy jetzt in Ruhe aus, bis oben alles grün ist. Liegen die grünen Linien auf den Drähten und steht die <b>20 oben an der 20</b>? Dann
+            auf „Passt“ tippen. Stehen die Zahlen falsch, mit den Pfeil-Knöpfen drehen.
           </div>
         </div>
       )}
 
       {state.kind === "notfound" && (
         <div className="rounded-lg bg-panel p-3 text-sm leading-snug">
-          <div className="mb-1 text-base font-semibold text-bad">Scheibe nicht gefunden</div>
+          <div className="mb-1 text-base font-semibold text-bad">
+            Scheibe noch nicht gefunden <span className="text-xs font-normal text-foreground/60">– ich suche weiter, richte die Kamera aus</span>
+          </div>
           {state.blank ? (
             <p>Die Kamera liefert kein Bild (alles einfarbig). Seite neu laden und den Kamera-Zugriff erlauben.</p>
           ) : state.dark ? (
@@ -146,7 +160,6 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props)
         </div>
       )}
 
-      {frame && <Preview frame={frame} points={points} />}
 
       <div className="flex flex-wrap gap-2">
         {state.kind === "found" && points && (
@@ -154,17 +167,37 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props)
             <button className="rounded-lg bg-accent px-5 py-3 text-lg font-semibold text-black" onClick={() => onAccept(points, state.frame)}>
               Passt – los geht&apos;s
             </button>
-            <button className="rounded-lg bg-panel px-4 py-3" aria-label="Zahlen nach links drehen" onClick={() => setTurn((t) => (t + 1) % 10)}>
+            <button
+              className="rounded-lg bg-panel px-4 py-3"
+              aria-label="Zahlen nach links drehen"
+              onClick={() => {
+                hold();
+                setTurn((t) => (t + 1) % 10);
+              }}
+            >
               ↺ Zahlen drehen
             </button>
-            <button className="rounded-lg bg-panel px-4 py-3" aria-label="Zahlen nach rechts drehen" onClick={() => setTurn((t) => (t + 9) % 10)}>
+            <button
+              className="rounded-lg bg-panel px-4 py-3"
+              aria-label="Zahlen nach rechts drehen"
+              onClick={() => {
+                hold();
+                setTurn((t) => (t + 9) % 10);
+              }}
+            >
               Zahlen drehen ↻
             </button>
           </>
         )}
-        {state.kind !== "searching" && (
-          <button className="rounded-lg bg-panel px-4 py-3" onClick={() => void search()}>
-            Nochmal suchen
+        {paused && (
+          <button
+            className="rounded-lg bg-panel px-4 py-3"
+            onClick={() => {
+              setTurn(0);
+              void search();
+            }}
+          >
+            Weiter suchen
           </button>
         )}
         {state.kind !== "searching" && frame && (
@@ -178,55 +211,6 @@ export default function AutoSetup({ grab, onAccept, onManual, onCancel }: Props)
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function Preview({ frame, points }: { frame: RGBAImage; points: Point[] | null }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [cssWidth, setCssWidth] = useState(360);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setCssWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const source = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = frame.width;
-    c.height = frame.height;
-    c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height), 0, 0);
-    return c;
-  }, [frame]);
-
-  const scale = cssWidth / frame.width;
-  const cssHeight = frame.height * scale;
-
-  useEffect(() => {
-    const cv = canvasRef.current;
-    if (!cv) return;
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(cssWidth * dpr);
-    cv.height = Math.round(cssHeight * dpr);
-    const ctx = cv.getContext("2d")!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.drawImage(source, 0, 0, cssWidth, cssHeight);
-    if (points) {
-      const cal = calibrate(points, frame.width, frame.height);
-      if (!validateCalibration(cal)) {
-        const toScreen: Mat3 = mul3([scale, 0, 0, 0, scale, 0, 0, 0, 1], cal.boardToImage);
-        drawBoardWires(ctx, toScreen);
-      }
-    }
-  }, [source, points, cssWidth, cssHeight, scale, frame]);
-
-  return (
-    <div ref={wrapRef} className="w-full">
-      <canvas ref={canvasRef} className="rounded-lg" style={{ width: cssWidth, height: cssHeight }} />
     </div>
   );
 }
