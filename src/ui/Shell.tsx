@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, ViewTransition } from "react";
 import { Gate } from "./Gate";
 import { Tour } from "./Tour";
 
@@ -60,18 +60,79 @@ export function AppRoot({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Directions for page changes: "nav-forward" slides the new page in from the right, "nav-back" from the left. */
+export type NavType = "nav-forward" | "nav-back";
+
+const SLIDES = { "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" } as const;
+
+/** Page that slides in and out when a navigation carries a direction. It must be the outermost element of the page, or React does not animate it. */
+function Page({ children }: { children: React.ReactNode }) {
+  return (
+    <ViewTransition enter={SLIDES} exit={SLIDES} default="none">
+      {children}
+    </ViewTransition>
+  );
+}
+
+function tabIndex(path: string): number {
+  if (path.startsWith("/einstellungen")) return 3;
+  return TABS.findIndex((t) => (t.href === "/" ? path === "/" : path.startsWith(t.href)));
+}
+
+/** Wipe left or right on a main tab to go to the neighbouring tab. */
+function useTabSwipe(path: string) {
+  const router = useRouter();
+  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  const root = TABS.some((t) => t.href === path);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    // Leave room for the system's edge gestures and for things that scroll sideways.
+    const scroller = (e.target as HTMLElement).closest("[data-hscroll], .overflow-x-auto, .bracket, input, select, textarea");
+    start.current = !root || e.touches.length > 1 || scroller || t.clientX < 24 || t.clientX > window.innerWidth - 24 ? null : { x: t.clientX, y: t.clientY, t: Date.now() };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s = start.current;
+    start.current = null;
+    if (!s) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - s.t > 700) return;
+    const i = tabIndex(path);
+    const next = TABS[i + (dx < 0 ? 1 : -1)];
+    if (next) router.push(next.href, { transitionTypes: [dx < 0 ? "nav-forward" : "nav-back"] });
+  };
+  return { onTouchStart, onTouchEnd };
+}
+
 /** Page frame with the tab bar. `bare` hides the tab bar (scoring screen). */
 export function Shell({ children, bare = false }: { children: React.ReactNode; bare?: boolean }) {
   const path = usePathname() ?? "/";
-  if (bare) return <div className="shell">{children}</div>;
+  const swipe = useTabSwipe(path);
+  if (bare)
+    return (
+      <Page>
+        <div className="shell">{children}</div>
+      </Page>
+    );
+  const current = tabIndex(path);
   return (
-    <div className="shell">
-      <main className="shell-main">{children}</main>
-      <nav className="shell-nav" aria-label="Hauptmenü">
-        {TABS.map((t) => {
-          const active = t.href === "/" ? path === "/" : path.startsWith(t.href) || (t.href === "/profil/" && path.startsWith("/einstellungen"));
+    <Page>
+      <div className="shell">
+        <main className="shell-main" {...swipe}>
+          {children}
+        </main>
+        <nav className="shell-nav" aria-label="Hauptmenü" style={{ viewTransitionName: "tabbar" }}>
+        {TABS.map((t, i) => {
+          const active = i === current;
           return (
-            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}>
+            <Link
+              key={t.href}
+              href={t.href}
+              transitionTypes={active ? undefined : [i > current ? "nav-forward" : "nav-back"]}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}
+            >
               <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                 {t.icon}
               </svg>
@@ -79,8 +140,9 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
             </Link>
           );
         })}
-      </nav>
-    </div>
+        </nav>
+      </div>
+    </Page>
   );
 }
 

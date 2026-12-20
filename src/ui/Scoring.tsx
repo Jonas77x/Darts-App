@@ -1,5 +1,6 @@
 "use client";
 
+import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, addTotal, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
@@ -332,31 +333,31 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   return (
     <>
       <div className="grid grid-cols-3 gap-1.5">
-        <button onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
+        <button ref={haptic} onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
           Double
         </button>
-        <button onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
+        <button ref={haptic} onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
           Triple
         </button>
-        <button onClick={onUndo} className={`${key} !text-[17px] uppercase`}>
+        <button ref={haptic} onClick={onUndo} className={`${key} !text-[17px] uppercase`}>
           Zurück
         </button>
       </div>
       <div className="grid grid-cols-5 gap-1.5">
         {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
-          <button key={n} onClick={() => onDart(n, mult)} className={key}>
+          <button ref={haptic} key={n} onClick={() => onDart(n, mult)} className={key}>
             {n}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        <button onClick={() => onDart(0, 0)} className={key} aria-label="0, daneben">
+        <button ref={haptic} onClick={() => onDart(0, 0)} className={key} aria-label="0, daneben">
           0
         </button>
-        <button onClick={() => onDart(25, mult === 2 ? 2 : 1)} className={key}>
+        <button ref={haptic} onClick={() => onDart(25, mult === 2 ? 2 : 1)} className={key}>
           25
         </button>
-        <button onClick={() => onDart(25, 2)} className={`${key} uppercase`}>
+        <button ref={haptic} onClick={() => onDart(25, 2)} className={`${key} uppercase`}>
           Bull
         </button>
       </div>
@@ -372,17 +373,17 @@ function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setVal
       <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] font-extrabold">{value || <span className="text-mut">0</span>}</div>
       <div className="grid grid-cols-3 gap-1.5">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-          <button key={d} onClick={() => press(d)} className={key}>
+          <button ref={haptic} key={d} onClick={() => press(d)} className={key}>
             {d}
           </button>
         ))}
-        <button onClick={() => (value ? setValue(value.slice(0, -1)) : onUndo())} className={`${key} !text-[16px]`}>
-          {value ? "Löschen" : "Zurück"}
+        <button ref={haptic} onClick={() => (value ? setValue(value.slice(0, -1)) : onUndo())} className={`${key} !text-[16px]`}>
+          <span>{value ? "Löschen" : "Zurück"}</span>
         </button>
-        <button onClick={() => press("0")} className={key}>
+        <button ref={haptic} onClick={() => press("0")} className={key}>
           0
         </button>
-        <button onClick={onSubmit} className={`${key} !bg-acc !text-acc-ink !text-[17px]`}>
+        <button ref={haptic} onClick={onSubmit} className={`${key} !bg-acc !text-acc-ink !text-[17px]`}>
           OK
         </button>
       </div>
