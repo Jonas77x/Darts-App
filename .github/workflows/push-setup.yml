@@ -43,8 +43,8 @@ jobs:
           PRIV=$(node -p 'require("/tmp/vapid.json").privateKey')
           echo "::add-mask::$PRIV"
           rm /tmp/vapid.json
-          supabase secrets set --project-ref "$PROJECT_REF" \
+          supabase secrets set --yes --project-ref "$PROJECT_REF" \
             VAPID_PUBLIC_KEY="$PUB" VAPID_PRIVATE_KEY="$PRIV" VAPID_SUBJECT="https://jonas77x.github.io/Darts-App/"
           echo "Schlüssel angelegt."
       - name: Funktion "notify" veröffentlichen
-        run: supabase functions deploy notify --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+        run: supabase functions deploy notify --yes --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
