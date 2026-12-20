@@ -24,10 +24,13 @@ Die Erkennung läuft komplett im Browser (Safari auf dem iPhone), ohne Server un
 
 Ohne Server-Einstellungen läuft alles **lokal auf einem Gerät**. Für mehrere Handys, Konten und Mitteilungen braucht es Supabase:
 
-1. Projekt auf supabase.com anlegen, `supabase/migrations/0001_init.sql` im SQL-Editor ausführen.
-2. Beim Build setzen: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` und für Mitteilungen `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (öffentliche Werte, keine Geheimnisse).
-3. Edge Function `supabase/functions/notify` deployen, Secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` setzen.
-4. Die erste Person meldet sich an und löst den Code `START` ein (wird Admin). Alle weiteren brauchen einen Einladungscode aus dem Profil.
+1. Projekt auf supabase.com anlegen, `supabase/migrations/0001_init.sql` im SQL-Editor ausführen (mehrfaches Ausführen schadet nicht).
+2. Authentication → Sign In / Providers → Email: „Confirm email“ ausschalten (die App verschickt keine Mails).
+3. Projekt-URL und Publishable Key in `src/data/config.ts` eintragen (öffentliche Werte, die Datenbank-Regeln schützen die Daten).
+4. Für Mitteilungen: Edge Function `supabase/functions/notify` deployen, Secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` setzen, `NEXT_PUBLIC_VAPID_PUBLIC_KEY` beim Build.
+5. Die erste Person registriert sich mit dem Code `START` (wird Admin). Alle weiteren brauchen eine Einladung aus dem Profil (Link mit Code).
+
+**Konten und Rechte:** Jeder ändert nur seinen eigenen Spieler (Name, Foto, Farbe, Flagge), sein Passwort und kann sein Konto löschen (der Spieler bleibt dann als Gast in alten Spielen). Gäste ändert, wer sie angelegt hat, oder ein Admin. Turniere, Spiele und Saisons sind gemeinsam. Wer schon als Gast gespielt hat und sich mit genau diesem Namen registriert, übernimmt den Gast samt Spielen. Passwort vergessen: Ein Admin setzt im Profil unter „Mitglieder“ ein neues. Die Regeln prüft `scripts/test-db.sh` auf einem normalen Postgres (läuft in der CI).
 
 ## Entwicklung
 
