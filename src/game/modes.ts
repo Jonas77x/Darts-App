@@ -9,13 +9,18 @@
 import { makeScore, type Score } from "@/vision/board";
 import type { Dart, Turn } from "./x01";
 
-export type GameMode = "x01" | "cricket" | "atc" | "shanghai";
+export type GameMode = "x01" | "cricket" | "atc" | "shanghai" | "bobs27" | "score99";
+
+/** Practice games for one player (training). */
+export const DRILLS = ["bobs27", "score99"] as const;
 
 export type ModeOptions = {
   /** Around the Clock: a double moves two fields on, a triple three. */
   atcMulti?: boolean;
   /** Shanghai: number of rounds (fields 1 to n). */
   shanghaiRounds?: number;
+  /** Around the Clock on the doubles only (training). */
+  atcDoubles?: boolean;
 };
 
 export const MODE_LABEL: Record<GameMode, string> = {
@@ -23,11 +28,15 @@ export const MODE_LABEL: Record<GameMode, string> = {
   cricket: "Cricket",
   atc: "Around the Clock",
   shanghai: "Shanghai",
+  bobs27: "Bob's 27",
+  score99: "99 Darts auf die 20",
 };
 
 export const MODE_INFO: Record<Exclude<GameMode, "x01">, string> = {
   cricket: "15 bis 20 und Bull je dreimal treffen, dann gibt es Punkte, solange der Gegner die Zahl noch offen hat. Wer alles zu hat und vorne liegt, gewinnt.",
   atc: "Der Reihe nach 1 bis 20 und zum Schluss Bull treffen. Wer zuerst durch ist, gewinnt.",
+  bobs27: "Du startest mit 27 Punkten. Pro Runde 3 Darts auf ein Doppel, von D1 bis Bull. Jeder Treffer gibt den Wert des Doppels, keiner kostet ihn. Unter 0 ist Schluss.",
+  score99: "33 Aufnahmen auf die 20. Zählt Punkte und Triple-Treffer und zeigt, wohin deine Darts wandern.",
   shanghai: "Jede Runde ein Feld (Runde 1 = die 1). Punkte = Treffer mal Zahl. Single, Double und Triple in einer Aufnahme ist ein Shanghai und gewinnt sofort.",
 };
 
@@ -37,7 +46,15 @@ export const ATC_TARGETS = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 export type CricketLeg = { kind: "cricket"; marks: number[][]; score: number[] };
 export type AtcLeg = { kind: "atc"; progress: number[] };
 export type ShanghaiLeg = { kind: "shanghai"; score: number[]; turnsDone: number[]; rounds: number };
-export type LegState = CricketLeg | AtcLeg | ShanghaiLeg;
+export type ScoreLeg = { kind: "score"; variant: "bobs27" | "score99"; score: number[]; turnsDone: number[]; out: boolean[] };
+export type LegState = CricketLeg | AtcLeg | ShanghaiLeg | ScoreLeg;
+
+export const SCORE99_TURNS = 33;
+
+/** Target of Bob's 27 in round n (from 0): D1 to D20, then Bull. */
+export function bobsTarget(round: number): number {
+  return round < 20 ? round + 1 : 25;
+}
 
 export type ModeTurn = { player: number; index: number; darts: Dart[]; open: boolean; shanghai: boolean };
 export type ModeLeg = { starter: number; turns: ModeTurn[]; winner: number | null; state: LegState };
@@ -59,6 +76,8 @@ function startLeg(mode: Exclude<GameMode, "x01">, players: number, opts: ModeOpt
   const zeros = () => new Array(players).fill(0);
   if (mode === "cricket") return { kind: "cricket", marks: Array.from({ length: players }, () => new Array(CRICKET_NUMBERS.length).fill(0)), score: zeros() };
   if (mode === "atc") return { kind: "atc", progress: zeros() };
+  if (mode === "bobs27") return { kind: "score", variant: "bobs27", score: new Array(players).fill(27), turnsDone: zeros(), out: new Array(players).fill(false) };
+  if (mode === "score99") return { kind: "score", variant: "score99", score: zeros(), turnsDone: zeros(), out: new Array(players).fill(false) };
   return { kind: "shanghai", score: zeros(), turnsDone: zeros(), rounds: opts.shanghaiRounds ?? 7 };
 }
 
@@ -96,7 +115,8 @@ function cricketWinner(s: CricketLeg): number | null {
 function atcDart(s: AtcLeg, p: number, d: Dart, opts: ModeOptions): AtcLeg {
   const target = atcTarget(s.progress[p]);
   if (target === null || d.segment !== target) return s;
-  const step = opts.atcMulti && target !== 25 ? d.multiplier : 1;
+  if (opts.atcDoubles && d.multiplier !== 2) return s;
+  const step = opts.atcMulti && !opts.atcDoubles && target !== 25 ? d.multiplier : 1;
   const progress = [...s.progress];
   progress[p] = Math.min(ATC_TARGETS.length, progress[p] + step);
   return { ...s, progress };
@@ -138,8 +158,12 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
       } else if (s.kind === "atc") {
         s = atcDart(s, player, d, opts);
         if (s.progress[player] >= ATC_TARGETS.length) legWinner = player;
-      } else {
+      } else if (s.kind === "shanghai") {
         s = shanghaiDart(s, player, d);
+      } else if (s.variant === "score99") {
+        const score = [...s.score];
+        score[player] += d.points;
+        s = { ...s, score };
       }
       if (legWinner !== null) break;
     }
@@ -158,6 +182,24 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
         const best = Math.max(...sh.score);
         const top = sh.score.map((x, k) => (x === best ? k : -1)).filter((k) => k >= 0);
         if (top.length === 1) legWinner = top[0];
+      }
+    }
+    if (s.kind === "score" && complete && legWinner === null) {
+      const sc: ScoreLeg = { ...s, score: [...s.score], turnsDone: [...s.turnsDone], out: [...s.out] };
+      if (sc.variant === "bobs27") {
+        const t = bobsTarget(sc.turnsDone[player]);
+        const value = t === 25 ? 50 : t * 2;
+        const hits = used.filter((d) => d.segment === t && d.multiplier === 2).length;
+        sc.score[player] += hits ? hits * value : -value;
+        if (sc.score[player] < 0) sc.out[player] = true;
+      }
+      sc.turnsDone[player]++;
+      const rounds = sc.variant === "bobs27" ? 21 : SCORE99_TURNS;
+      if (sc.turnsDone[player] >= rounds) sc.out[player] = true;
+      s = sc;
+      if (sc.out.every(Boolean)) {
+        const best = Math.max(...sc.score);
+        legWinner = sc.score.indexOf(best);
       }
     }
     leg.state = s;
@@ -191,10 +233,11 @@ export function modeAim(m: ModeMatch, opts: ModeOptions): Score {
   const s = m.leg;
   if (s.kind === "atc") {
     const target = atcTarget(s.progress[p]) ?? 25;
-    if (target === 25) return makeScore(25, 1);
-    return makeScore(target, opts.atcMulti ? 3 : 1);
+    if (target === 25) return makeScore(25, opts.atcDoubles ? 2 : 1);
+    return makeScore(target, opts.atcDoubles ? 2 : opts.atcMulti ? 3 : 1);
   }
   if (s.kind === "shanghai") return makeScore(shanghaiTarget(s.turnsDone[p]), 3);
+  if (s.kind === "score") return s.variant === "bobs27" ? makeScore(bobsTarget(s.turnsDone[p]), 2) : makeScore(20, 3);
   const mine = s.marks[p];
   const others = s.marks.filter((_, i) => i !== p);
   const behind = s.score.some((x, i) => i !== p && x > s.score[p]);

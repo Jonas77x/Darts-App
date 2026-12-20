@@ -70,7 +70,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
         <Tile href="/spiel/?neu=1" icon={ICON.play} title="Freies Spiel" sub="Ohne Wertung" />
         <Tile href="/spiel/?neu=1&bot=1" icon={ICON.bot} title="Gegen den Bot" sub="Stärke 20 bis 120" />
         <Tile href="/rangliste/?tab=duelle" icon={ICON.duel} title="Duelle" sub="Wer führt gegen wen?" />
-        <Tile href="/spiel/?neu=1&mode=cricket" icon={ICON.cricket} title="Cricket & Co." sub="Andere Spielarten" />
+        <Tile href="/training/" icon={ICON.chart} title="Training" sub="Heatmap, Tipps, Übungen" />
       </div>
 
       {/* Season leaders as a results board */}
@@ -141,7 +141,7 @@ function Welcome() {
     [ICON.duel, "Duelle", "Wer führt gegen wen?", "/rangliste/?tab=duelle"],
     [ICON.bot, "Bot", "Gegner mit einstellbarer Stärke", "/spiel/?neu=1&bot=1"],
     [ICON.cricket, "Spielarten", "501, Cricket, Clock, Shanghai", "/spiel/?neu=1&mode=cricket"],
-    [ICON.chart, "Statistik", "Average, 180er, Checkout-Quote", "/rangliste/"],
+    [ICON.chart, "Training", "Heatmap, Tipps und Übungen", "/training/"],
   ];
   return (
     <div className="flex flex-col gap-3">

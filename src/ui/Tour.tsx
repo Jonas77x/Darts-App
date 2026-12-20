@@ -76,8 +76,8 @@ const STEPS: { kicker: string; title: string; text: string; points: string[]; ic
   },
   {
     kicker: "ALLEIN ÜBEN",
-    title: "Bot und Spielarten",
-    text: "Spiel gegen den Bot und stell seine Stärke selbst ein. Neben 501 gibt es Cricket, Around the Clock und Shanghai.",
+    title: "Bot und Training",
+    text: "Spiel gegen den Bot mit einstellbarer Stärke, probier Cricket, Around the Clock und Shanghai oder trainiere mit Heatmap, Tipps und Übungen.",
     points: ["Tipp: Im Safari-Menü „Zum Home-Bildschirm“ wählen, dann läuft die App im Vollbild.", "Diese Einführung findest du jederzeit im Profil."],
     icon: (
       <>
