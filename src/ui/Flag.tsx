@@ -23,11 +23,11 @@ export const FLAGS: Record<string, { label: string; code: string; bg: string }> 
 
 const BOT = { label: "Computer", code: "BOT", bg: "repeating-linear-gradient(90deg, #62d8e8 0 3px, #1c1f26 0 5px)" };
 
-export function Flag({ code, showCode = true }: { code?: string | null; showCode?: boolean }) {
+export function Flag({ code, showCode = true, onLight = false, big = false }: { code?: string | null; showCode?: boolean; /** On a white name panel: dark country code. */ onLight?: boolean; big?: boolean }) {
   const f = code === "BOT" ? BOT : (FLAGS[code ?? "DE"] ?? FLAGS.DE);
   return (
-    <span className="inline-flex flex-col items-center gap-px text-[8px] font-bold leading-none tracking-wide text-plate-mut" title={f.label}>
-      <i aria-hidden="true" className="block h-[14px] w-[22px] rounded-[1px] shadow-[0_0_0_0.5px_rgba(255,255,255,0.3)]" style={{ background: f.bg }} />
+    <span className={`inline-flex flex-col items-center gap-px font-bold leading-none tracking-wide ${big ? "text-[10px]" : "text-[8px]"} ${onLight ? "text-[#1c1f26]" : "text-plate-mut"}`} title={f.label}>
+      <i aria-hidden="true" className={`block rounded-[1px] ${big ? "h-[19px] w-[30px]" : "h-[14px] w-[22px]"} ${onLight ? "shadow-[0_0_0_0.5px_rgba(0,0,0,0.25)]" : "shadow-[0_0_0_0.5px_rgba(255,255,255,0.3)]"}`} style={{ background: f.bg }} />
       {showCode && f.code}
     </span>
   );
