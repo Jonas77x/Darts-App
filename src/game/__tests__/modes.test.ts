@@ -72,3 +72,31 @@ describe("shanghai", () => {
     expect(m.current).toBe(0);
   });
 });
+
+describe("training drills", () => {
+  it("Bob's 27 adds hits and takes the double's value on a blank round", () => {
+    const m = playMode("bobs27", {}, 1, 1, [T("D1", "D1", "0"), T("0", "0", "0")]);
+    // 27 + 2 + 2 = 31, then D2 missed: 31 - 4 = 27
+    expect(m.leg.kind === "score" && m.leg.score[0]).toBe(27);
+  });
+
+  it("Bob's 27 ends below zero", () => {
+    const turns = Array.from({ length: 5 }, () => T("0", "0", "0"));
+    const m = playMode("bobs27", {}, 1, 1, turns);
+    // 27 - 2 - 4 - 6 - 8 = 7, then -10 → below zero after round 5
+    expect(m.winner).toBe(0);
+    expect(m.leg.kind === "score" && m.leg.score[0]).toBe(-3);
+  });
+
+  it("99 darts counts points over 33 turns", () => {
+    const turns = Array.from({ length: 33 }, () => T("T20", "20", "1"));
+    const m = playMode("score99", {}, 1, 1, turns);
+    expect(m.winner).toBe(0);
+    expect(m.leg.kind === "score" && m.leg.score[0]).toBe(33 * 81);
+  });
+
+  it("doubles round only counts doubles", () => {
+    const m = playMode("atc", { atcDoubles: true }, 1, 1, [T("1", "D1", "T2")]);
+    expect(m.leg.kind === "atc" && m.leg.progress[0]).toBe(1);
+  });
+});

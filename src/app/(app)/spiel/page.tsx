@@ -38,7 +38,8 @@ function PlayGame({ id }: { id: string }) {
   const save = useSaveGame();
   if (game === undefined) return <Shell bare><div className="p-6 text-mut">Lädt …</div></Shell>;
   if (!game) return <Shell bare><div className="p-6">Spiel nicht gefunden.</div></Shell>;
-  const title = game.board ? `Scheibe ${game.board}` : "Freies Spiel";
+  const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || !!game.modeOpts?.atcDoubles);
+  const title = game.board ? `Scheibe ${game.board}` : training ? "Training" : "Freies Spiel";
   const name = (pid: string) => players.get(pid)?.name ?? "?";
   return (
     <Shell bare>

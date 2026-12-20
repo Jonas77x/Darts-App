@@ -8,6 +8,7 @@ import { disablePush, enablePush, isStandalone, pushState, type PushState } from
 import { usePlayers } from "@/logic/useEvening";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { openTour } from "@/ui/Tour";
+import { CallerSettings } from "@/ui/CallerSettings";
 import { PLAYER_COLORS } from "@/ui/colors";
 import { Flag, FLAGS } from "@/ui/Flag";
 import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
@@ -82,6 +83,9 @@ export default function Profil() {
 
         {online && <Notifications />}
         {online && <Invites />}
+
+        <SectionTitle>Caller-Ansage</SectionTitle>
+        <CallerSettings />
 
         <SectionTitle>Spieler</SectionTitle>
         <PlayerList players={list ?? []} />

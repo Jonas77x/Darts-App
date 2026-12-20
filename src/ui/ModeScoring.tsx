@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, correctDart, undo, type Dart, type Turn } from "@/game/x01";
-import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, atcTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch } from "@/game/modes";
+import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, SCORE99_TURNS, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions } from "@/game/modes";
 import { spreadForAverage, throwAt } from "@/game/bot";
 import { botLevel, isBot } from "@/logic/bots";
 import { withResult } from "@/logic/evening";
@@ -12,7 +12,9 @@ import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
-import { Keypad } from "./Scoring";
+import { Keypad, MatchBadges } from "./Scoring";
+import { callPhrase } from "@/game/caller";
+import { callerLang, say } from "@/lib/caller";
 
 type Props = {
   game: Game;
@@ -28,6 +30,7 @@ type Flash = { key: number; text: string; sub?: string } | null;
 /** Scoring screen for Cricket, Around the Clock and Shanghai. */
 export default function ModeScoring({ game, players, title, onSave, onBack, next }: Props) {
   const mode = game.mode as Exclude<GameMode, "x01">;
+  const modeName = game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[mode];
   const opts = useMemo(() => game.modeOpts ?? {}, [game.modeOpts]);
   const [mult, setMult] = useState<Multiplier>(1);
   const [edit, setEdit] = useState<number | null>(null);
@@ -48,8 +51,14 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     const lastTurn = after.legs.flatMap((l) => l.turns).at(-1);
     const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
     if (turns.length >= game.turns.length && lastTurn && !lastTurn.open) {
-      if (lastTurn.shanghai) setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
-      else if (sum(after.legsTotal) > sum(state.legsTotal) && after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+      const lang = callerLang();
+      if (lastTurn.shanghai) {
+        setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
+        say([callPhrase({ kind: "shanghai", name: name(lastTurn.player) }, lang)]);
+      } else if (sum(after.legsTotal) > sum(state.legsTotal)) {
+        if (after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+        if (game.players.length > 1) say([callPhrase({ kind: "leg", name: name(lastTurn.player), leg: sum(state.legsTotal), set: false, match: after.winner !== null }, lang)]);
+      }
     }
     onSave(g);
   };
@@ -88,7 +97,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
 
   const finished = state.winner !== null;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
-  const hint = hintFor(state);
+  const hint = hintFor(state, opts);
 
   return (
     <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
@@ -96,7 +105,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
         <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
-        <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{MODE_LABEL[mode]}</span>
+        <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{modeName}</span>
       </div>
 
       <div className="scoring-grid grid gap-2.5">
@@ -117,7 +126,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
                     )}
                   </>
                 ) : (
-                  MODE_LABEL[mode]
+                  modeName
                 )}
               </h1>
               <div className="truncate text-[13px] font-medium text-cy">{title}</div>
@@ -187,12 +196,22 @@ function asX01(m: ModeMatch) {
   return { winner: m.winner, currentDarts: m.currentDarts } as Parameters<typeof addDart>[0];
 }
 
-function hintFor(m: ModeMatch): string | null {
+function fieldName(t: number, double = false): string {
+  if (t === 25) return double ? "Bull" : "25 oder Bull";
+  return double ? `D${t}` : String(t);
+}
+
+function hintFor(m: ModeMatch, opts: ModeOptions): string | null {
   if (m.current === null) return null;
   const s = m.leg;
   if (s.kind === "atc") {
     const t = atcTarget(s.progress[m.current]);
-    return t === null ? null : `Ziel: ${t === 25 ? "Bull" : t}`;
+    return t === null ? null : `Ziel: ${fieldName(t, opts.atcDoubles)}`;
+  }
+  if (s.kind === "score") {
+    const n = s.turnsDone[m.current];
+    if (s.variant === "bobs27") return `Runde ${n + 1} von 21 · Ziel: ${fieldName(bobsTarget(n), true)}`;
+    return `Aufnahme ${n + 1} von ${SCORE99_TURNS} · Ziel: 20`;
   }
   if (s.kind === "shanghai") {
     const n = s.turnsDone[m.current];
@@ -265,18 +284,21 @@ function CricketBoard({ state, game, players, ranks }: BoardProps) {
 
 function TargetBoard({ state, game, players, ranks }: BoardProps) {
   const s = state.leg;
+  const doubles = !!game.modeOpts?.atcDoubles;
+  const solo = game.players.length === 1;
   if (s.kind === "cricket") return null;
   return (
     <div className="plate grit num">
       <div className="grid grid-cols-[14px_1fr_44px_76px] items-center pb-1 pt-1.5 text-[12px] font-semibold text-plate-mut">
         <span />
-        <span>First to {state.legsToWin}</span>
-        <span className="text-center">Legs</span>
+        <span>{solo ? "Training" : `First to ${state.legsToWin}`}</span>
+        <span className="text-center">{solo ? "" : "Legs"}</span>
         <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : "Punkte"}</span>
       </div>
       {game.players.map((pid, i) => {
         const active = i === state.current;
-        const big = s.kind === "atc" ? (atcTarget(s.progress[i]) === 25 ? "Bull" : (atcTarget(s.progress[i]) ?? "✓")) : s.score[i];
+        const at = s.kind === "atc" ? atcTarget(s.progress[i]) : null;
+        const big = s.kind === "atc" ? (at === null ? "✓" : at === 25 ? "Bull" : `${doubles ? "D" : ""}${at}`) : s.score[i];
         return (
           <div key={pid} className="relative border-t border-plate-line">
             <div className="grid h-12 grid-cols-[14px_1fr_44px_76px] items-center">
@@ -284,11 +306,18 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
               <span className="pl-1">
                 <NameCell pid={pid} players={players} ranks={ranks} active={active} />
               </span>
-              <span className="text-center text-[19px] font-medium">{state.legsTotal[i]}</span>
+              <span className="text-center text-[19px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
               <span key={String(big)} className="pop pr-3.5 text-right text-[30px] font-bold tracking-tight text-cy">
                 {big}
               </span>
             </div>
+            {s.kind === "score" && (
+              <div className="flex gap-[2px] px-3 pb-2">
+                {Array.from({ length: s.variant === "bobs27" ? 21 : SCORE99_TURNS }, (_, k) => (
+                  <span key={k} className={`h-1.5 flex-1 rounded-sm ${k < s.turnsDone[i] ? "bg-cy" : k === s.turnsDone[i] && active ? "bg-hi" : "bg-plate-line"}`} />
+                ))}
+              </div>
+            )}
             {s.kind === "atc" && (
               <div className="flex gap-[2px] px-3 pb-2">
                 {ATC_TARGETS.map((t, k) => (
@@ -307,16 +336,17 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
 function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
   const w = state.winner!;
   const rows = summary(state);
+  const solo = game.players.length === 1;
   return (
     <div className="mt-1 flex flex-col gap-2.5">
       <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
         <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
         <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".2s" }} />
-        <div className="relative text-[18px] font-semibold text-cy">{name(w)}</div>
+        <div className="relative text-[18px] font-semibold text-cy">{solo ? (game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[state.mode]) : name(w)}</div>
         <div className="zoom relative">
-          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
+          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">{solo ? soloResult(state) : "WINNER"}</span>
         </div>
-        <div className="num chalk relative mt-2 text-[30px] font-extrabold">{state.legsTotal.join(" : ")}</div>
+        {solo ? <div className="relative mt-1 text-[14px] font-semibold text-plate-mut">{soloSub(state)}</div> : <div className="num chalk relative mt-2 text-[30px] font-extrabold">{state.legsTotal.join(" : ")}</div>}
       </div>
       <div className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
         <table className="num w-full text-[14px]">
@@ -344,6 +374,7 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
           </tbody>
         </table>
       </div>
+      <MatchBadges game={game} name={name} />
       {next && (
         <Button onClick={next.onClick} className="uppercase tracking-wide">
           {next.label}
@@ -376,6 +407,7 @@ export function summary(m: ModeMatch): [string, string[]][] {
       }
     }
   const fmt = (x: number) => x.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt1 = (x: number) => x.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const s = m.leg;
   if (s.kind === "cricket")
     return [
@@ -383,6 +415,31 @@ export function summary(m: ModeMatch): [string, string[]][] {
       ["Marks pro Runde", marks.map((x, i) => (darts[i] ? fmt((x / darts[i]) * 3) : "–"))],
       ["Darts", darts.map(String)],
     ];
+  if (s.kind === "score") {
+    if (s.variant === "bobs27") {
+      const doubles = new Array(n).fill(0);
+      for (const leg of m.legs) for (const t of leg.turns) for (const d of t.darts) if (d.multiplier === 2) doubles[t.player]++;
+      return [
+        ["Punkte", s.score.map(String)],
+        ["Runden geschafft", s.turnsDone.map((x) => `${x} / 21`)],
+        ["Doppel getroffen", doubles.map((x, i) => (darts[i] ? `${x} (${Math.round((x / darts[i]) * 100)} %)` : "–"))],
+      ];
+    }
+    const t20 = new Array(n).fill(0);
+    const bed = new Array(n).fill(0);
+    for (const leg of m.legs)
+      for (const t of leg.turns)
+        for (const d of t.darts) {
+          if (d.segment === 20 && d.multiplier === 3) t20[t.player]++;
+          if (d.segment === 20) bed[t.player]++;
+        }
+    return [
+      ["Punkte", s.score.map(String)],
+      ["Average", s.score.map((x, i) => (darts[i] ? fmt1((x / darts[i]) * 3) : "–"))],
+      ["Triple 20", t20.map(String)],
+      ["In der 20", bed.map((x, i) => (darts[i] ? `${Math.round((x / darts[i]) * 100)} %` : "–"))],
+    ];
+  }
   if (s.kind === "atc")
     return [
       ["Darts", darts.map(String)],
@@ -393,4 +450,19 @@ export function summary(m: ModeMatch): [string, string[]][] {
     ["Shanghais", shanghais.map(String)],
     ["Darts", darts.map(String)],
   ];
+}
+
+/** The big result of a one-player game. */
+function soloResult(m: ModeMatch): string {
+  const s = m.leg;
+  if (s.kind === "score" || s.kind === "shanghai" || s.kind === "cricket") return String(s.score[0]);
+  const darts = m.legs.flatMap((l) => l.turns).reduce((x, t) => x + t.darts.length, 0);
+  return `${darts}`;
+}
+
+function soloSub(m: ModeMatch): string {
+  const s = m.leg;
+  if (s.kind === "atc") return "Darts gebraucht";
+  if (s.kind === "score" && s.variant === "bobs27") return s.score[0] < 0 ? `Unter 0 in Runde ${s.turnsDone[0]}` : "Punkte, alle 21 Runden geschafft";
+  return "Punkte";
 }
