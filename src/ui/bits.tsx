@@ -48,7 +48,7 @@ export function Button({ children, onClick, href, kind = "primary", disabled, cl
   const cls = `inline-flex min-h-[48px] items-center justify-center rounded-lg px-5 text-[17px] font-bold transition active:scale-[0.98] disabled:opacity-40 ${
     kind === "primary" ? "bg-acc text-acc-ink" : kind === "dark" ? "bg-[#111] text-acc" : kind === "danger" ? "bg-fill text-live" : "bg-fill text-ink"
   } ${className}`;
-  if (href) return <Link href={href} className={cls}>{children}</Link>;
+  if (href) return <Link href={href} transitionTypes={["nav-forward"]} className={cls}>{children}</Link>;
   return (
     <button type={type} className={cls} onClick={onClick} disabled={disabled}>
       {children}
@@ -76,7 +76,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 
 export function Row({ children, href, onClick, className = "" }: { children: React.ReactNode; href?: string; onClick?: () => void; className?: string }) {
   const cls = `flex min-h-[48px] items-center gap-3 px-4 py-2.5 text-[17px] ${className}`;
-  if (href) return <Link href={href} className={cls}>{children}</Link>;
+  if (href) return <Link href={href} transitionTypes={["nav-forward"]} className={cls}>{children}</Link>;
   if (onClick) return <button onClick={onClick} className={`${cls} w-full text-left`}>{children}</button>;
   return <div className={cls}>{children}</div>;
 }

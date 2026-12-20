@@ -6,6 +6,7 @@ import { useApp } from "@/data/AppProvider";
 import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
 import { Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { CallerSettings } from "@/ui/CallerSettings";
+import { setHaptics, useHaptics } from "@/lib/haptics";
 import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
 import { openTour } from "@/ui/Tour";
 
@@ -25,7 +26,7 @@ export default function Einstellungen() {
       <PageHeader
         title="Einstellungen"
         sub={
-          <Link href="/profil/" className="inline-flex min-h-[28px] items-center">
+          <Link href="/profil/" transitionTypes={["nav-back"]} className="inline-flex min-h-[28px] items-center">
             ‹ Profil
           </Link>
         }
@@ -45,6 +46,9 @@ export default function Einstellungen() {
             { value: "dark", label: "Dunkel" },
           ]}
         />
+
+        <SectionTitle>Beim Zählen</SectionTitle>
+        <Vibration />
 
         <SectionTitle>Caller-Ansage</SectionTitle>
         <CallerSettings />
@@ -86,6 +90,22 @@ export default function Einstellungen() {
         </Card>
       </div>
     </Shell>
+  );
+}
+
+function Vibration() {
+  const on = useHaptics();
+  return (
+    <Card className="p-4">
+      <label className="flex min-h-[44px] items-center justify-between gap-3 text-[16px]">
+        <span>
+          Vibration beim Tippen
+          <span className="block text-[13px] text-mut">Kurzes Ticken bei jeder Zahl auf der Tastatur</span>
+        </span>
+        <input type="checkbox" checked={on} onChange={(e) => setHaptics(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+      </label>
+      <p className="pt-1 text-[12px] leading-snug text-mut">Auf dem iPhone braucht es iOS 17.4 oder neuer und eingeschaltete „Systemhaptik“ (Einstellungen → Töne &amp; Haptik).</p>
+    </Card>
   );
 }
 

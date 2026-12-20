@@ -193,3 +193,19 @@ body:has(.app[data-theme="dark"]) {
   .app .bracket-head { display: block; padding: 0 4px; }
   .app .bracket-list { flex: 1; justify-content: space-around; }
 }
+
+/* Page changes: slide sideways like an iPhone app (tabs, wipe, links). */
+::view-transition { pointer-events: none; }
+::view-transition-old(.nav-forward) { --slide: -28%; animation: 220ms ease-in both vt-fade reverse, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide reverse; }
+::view-transition-new(.nav-forward) { --slide: 36%; animation: 260ms ease-out 60ms both vt-fade, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide; }
+::view-transition-old(.nav-back) { --slide: 28%; animation: 220ms ease-in both vt-fade reverse, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide reverse; }
+::view-transition-new(.nav-back) { --slide: -36%; animation: 260ms ease-out 60ms both vt-fade, 340ms cubic-bezier(.3,.7,.2,1) both vt-slide; }
+@keyframes vt-slide { from { translate: var(--slide) 0; } to { translate: 0 0; } }
+@keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
+}
+/* The tab bar stays put while the page slides. */
+::view-transition-group(tabbar) { animation: none; z-index: 10; }
+::view-transition-old(tabbar) { display: none; }
+::view-transition-new(tabbar) { animation: none; }

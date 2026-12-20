@@ -134,7 +134,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
 function Tile({ href, icon, title, sub }: { href: string; icon: React.ReactNode; title: string; sub: string }) {
   return (
-    <Link href={href} className="up flex min-h-[92px] flex-col justify-between rounded-[10px] bg-card p-3 transition active:scale-[0.98]">
+    <Link href={href} transitionTypes={["nav-forward"]} className="up flex min-h-[92px] flex-col justify-between rounded-[10px] bg-card p-3 transition active:scale-[0.98]">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-hi">
         {icon}
       </svg>
