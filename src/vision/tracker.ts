@@ -59,7 +59,9 @@ export type TrackerEvent =
   | { type: "dart-updated"; visit: Visit; dart: TrackedDart; before: Score }
   | { type: "visit-done"; visit: Visit }
   | { type: "occluded" }
-  | { type: "camera-moved" };
+  | { type: "camera-moved" }
+  /** The phone was knocked and the station lined the picture up again by itself. */
+  | { type: "camera-realigned" };
 
 export type TrackerOptions = {
   view: CanonicalView;

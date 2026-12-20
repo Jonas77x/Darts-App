@@ -131,3 +131,28 @@ describe("start with darts in the board", () => {
     expect(got.slice(1).filter((g) => expected.includes(g)).length).toBeGreaterThanOrEqual(4);
   }, 60000);
 });
+
+describe("phone knocked during play", () => {
+  for (const [name, t] of [["a little", 6], ["a lot", 22]] as const) {
+    it(`lines the picture up again when knocked ${name} and keeps the visit`, () => {
+      const p = new StationPipeline(cal);
+      p.resetEmpty(frame(0));
+      const labels: string[] = [];
+      let realigned = 0;
+      for (let i = 1; i < seq.frames.length; i++) {
+        // knocked right after the second dart of the first visit
+        const img = i >= 3 ? drifted(frame(i), drift(t)) : frame(i);
+        const { events } = p.settle(img, i * 3000);
+        for (const e of events) {
+          if (e.type === "visit-done") labels.push(e.visit.darts.map((d) => d.score.label).sort().join(" "));
+          if (e.type === "camera-realigned") realigned++;
+        }
+      }
+      const expected = seq.visits.map((v: { darts: { label: string }[] }) => v.darts.map((d) => d.label).sort().join(" "));
+      expect(labels.length).toBe(expected.length);
+      expect(labels.filter((l, i) => l === expected[i]).length).toBeGreaterThanOrEqual(2);
+      expect(realigned).toBeGreaterThanOrEqual(1);
+      expect(p.lastRecovery).toBe(t > 10 ? "search" : "wide");
+    }, 60000);
+  }
+});

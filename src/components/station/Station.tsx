@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Point, Score } from "@/vision/board";
-import { boardToCanonical, boardToImagePoint, calibrate, validateCalibration, type Calibration, type CanonicalView } from "@/vision/calibration";
-import { mul3, type Mat3 } from "@/vision/homography";
+import { boardToCanonical, calibrate, validateCalibration, type Calibration, type CanonicalView } from "@/vision/calibration";
+import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
 import { StationPipeline } from "@/vision/pipeline";
 import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
@@ -67,6 +67,11 @@ export default function Station() {
   const smallGrab = useRef<FrameGrabber | null>(null);
   const fullGrab = useRef<FrameGrabber | null>(null);
   const busy = useRef(false);
+  /** Ticks a still picture has been running (watchdog). */
+  const busyTicks = useRef(0);
+  const restarting = useRef(false);
+  /** Ticks for which the camera picture has had another size (phone turned). */
+  const sizeChangedTicks = useRef(0);
   const tipModel = useRef<RunModel | null>(null);
   const timer = useRef<number | null>(null);
   const wake = useRef<{ release: () => void } | null>(null);
@@ -238,19 +243,71 @@ export default function Station() {
     return true;
   };
 
+  /**
+   * Keep the camera running: iOS sometimes pauses the video (an overlay, a
+   * spoken announcement, the phone taken in hand) or ends the camera track.
+   */
+  const keepCameraAlive = async (video: HTMLVideoElement): Promise<boolean> => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || track.readyState === "ended") {
+      if (restarting.current) return false;
+      restarting.current = true;
+      try {
+        stopCamera(streamRef.current);
+        streamRef.current = await startCamera(video);
+        flash("Kamera neu gestartet.");
+      } catch (e) {
+        console.error(e);
+      } finally {
+        restarting.current = false;
+      }
+      return false;
+    }
+    if (video.paused) {
+      video.play().catch(() => {});
+      return false;
+    }
+    return video.readyState >= 2;
+  };
+
   const tick = async () => {
     const p = pipelineRef.current;
     const video = videoRef.current;
-    if (!p || !video || busy.current || video.readyState < 2) return;
-    if (video.videoWidth !== p.cal.imageWidth || video.videoHeight !== p.cal.imageHeight) {
-      setStatus("Kamerabild hat sich gedreht oder geändert – bitte neu kalibrieren.");
+    if (!p || !video) return;
+    // a still picture that hangs (should not happen) must not stop the station for good
+    if (busy.current) {
+      if (++busyTicks.current * TICK_MS > 10000) busy.current = false;
       return;
     }
+    if (!(await keepCameraAlive(video))) return;
+    if (video.videoWidth !== p.cal.imageWidth || video.videoHeight !== p.cal.imageHeight) {
+      // The picture turned (phone taken in hand without rotation lock). If it
+      // stays like that, find the board again in the new picture.
+      sizeChangedTicks.current++;
+      setStatus("Kamerabild hat sich gedreht – Handy wieder in die Halterung stellen.");
+      if (sizeChangedTicks.current * TICK_MS > 2500) {
+        sizeChangedTicks.current = 0;
+        lastRelocate.current = -1;
+        const full = fullGrab.current!.grab(video);
+        const found = autoCalibrate(full);
+        if (found && found.quality >= GOOD_QUALITY) {
+          saveCalibration({ points: found.points, width: full.width, height: full.height });
+          beginLive(calibrate(found.points, full.width, full.height));
+          flash("Bild hat sich gedreht – Scheibe automatisch neu gefunden.");
+        }
+      }
+      return;
+    }
+    if (sizeChangedTicks.current > 0) {
+      sizeChangedTicks.current = 0;
+      setStatus("Bereit – wirf!");
+    }
     busy.current = true;
+    busyTicks.current = 0;
     try {
       const h = Math.round((SMALL_WIDTH * video.videoHeight) / video.videoWidth);
       const small = smallGrab.current!.grab(video, SMALL_WIDTH, h);
-      const st = p.tick(small);
+      const st = p.tick(small, video.currentTime * 1000);
       setMoving(st.moving);
       setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
       if (st.settled) {
@@ -291,6 +348,12 @@ export default function Station() {
           onVisitDone(e.visit);
           setStatus("Bereit – wirf!");
           break;
+        case "camera-realigned": {
+          const full = p.lastSettled?.full;
+          if (full) saveCalibration({ points: p.currentPoints(), width: full.width, height: full.height });
+          flash("Handy hat sich bewegt – Bild automatisch neu ausgerichtet.");
+          break;
+        }
         case "camera-moved":
           setStatus("Kamera verschoben? Im Menü „Scheibe neu suchen“ antippen.");
           break;
@@ -436,13 +499,15 @@ export default function Station() {
         const s = Math.min(r.width / video.videoWidth, r.height / video.videoHeight);
         const ox = (r.width - video.videoWidth * s) / 2;
         const oy = (r.height - video.videoHeight * s) / 2;
-        const toScreen: Mat3 = mul3([s, 0, ox, 0, s, oy, 0, 0, 1], lines.boardToImage);
+        // while playing, follow the camera as the station sees it now (drift, knocks)
+        const b2i = phase === "live" && pipelineRef.current ? pipelineRef.current.boardToImage : lines.boardToImage;
+        const toScreen: Mat3 = mul3([s, 0, ox, 0, s, oy, 0, 0, 1], b2i);
         drawBoardWires(ctx, toScreen, phase === "auto" ? "rgba(0,255,140,0.9)" : "rgba(0,255,140,0.45)", phase === "auto" ? 1.5 : 1, phase === "auto");
         const t = phase === "live" ? pipelineRef.current?.tracker : null;
         if (t) {
           for (const d of t.visit.darts) {
             if (!d.tip) continue;
-            const ip = boardToImagePoint(lines, d.tip);
+            const ip = applyH(b2i, d.tip);
             drawMarker(ctx, { x: ip.x * s + ox, y: ip.y * s + oy }, d.corrected ? "#38bdf8" : "#facc15", d.score.label, 6);
           }
         }
