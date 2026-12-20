@@ -13,6 +13,8 @@ import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { Keypad, MatchBadges } from "./Scoring";
+import { callPhrase } from "@/game/caller";
+import { callerLang, say } from "@/lib/caller";
 
 type Props = {
   game: Game;
@@ -49,8 +51,14 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     const lastTurn = after.legs.flatMap((l) => l.turns).at(-1);
     const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
     if (turns.length >= game.turns.length && lastTurn && !lastTurn.open) {
-      if (lastTurn.shanghai) setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
-      else if (sum(after.legsTotal) > sum(state.legsTotal) && after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+      const lang = callerLang();
+      if (lastTurn.shanghai) {
+        setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
+        say([callPhrase({ kind: "shanghai", name: name(lastTurn.player) }, lang)]);
+      } else if (sum(after.legsTotal) > sum(state.legsTotal)) {
+        if (after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+        if (game.players.length > 1) say([callPhrase({ kind: "leg", name: name(lastTurn.player), leg: sum(state.legsTotal), set: false, match: after.winner !== null }, lang)]);
+      }
     }
     onSave(g);
   };

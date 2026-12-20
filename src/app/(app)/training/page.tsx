@@ -41,13 +41,13 @@ function drillValue(g: Game): number | null {
 }
 
 export default function TrainingPage() {
-  const { store } = useApp();
+  const { store, meId } = useApp();
   const router = useRouter();
   const players = useColl("players");
   const games = useColl("games");
   const sorted = useMemo(() => [...(players ?? [])].sort((a, b) => a.name.localeCompare(b.name, "de")), [players]);
   const [picked, setPicked] = useState<string | null>(null);
-  const me = picked ?? sorted[0]?.id ?? null;
+  const me = picked ?? (sorted.some((p) => p.id === meId) ? meId : null) ?? sorted[0]?.id ?? null;
   const a = useMemo(() => (me && games ? analyse(games, me) : null), [games, me]);
   const tipList = useMemo(() => (a ? tips(a) : []), [a]);
   const tournaments = useColl("tournaments");

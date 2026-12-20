@@ -16,6 +16,8 @@ import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { BadgeChips } from "./Medal";
 import { matchBadges } from "@/game/badges";
+import { callPhrase, requirePhrase, type Phrase } from "@/game/caller";
+import { callerLang, say } from "@/lib/caller";
 
 type Props = {
   game: Game;
@@ -70,6 +72,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
     if (!t || t.open) return;
     flashKey.current++;
     const setWon = after.sets.some((n, i) => n > (before.sets[i] ?? 0));
+    callTurn(after, t, setWon);
     if (t.checkout && after.winner === null) {
       setFlash({ key: flashKey.current, text: setWon ? "SET WIN" : "LEG WIN", sub: name(t.player), kind: setWon ? "set" : "leg" });
     } else if (t.scored === 180) {
@@ -81,6 +84,22 @@ export default function Scoring({ game, players, title, onSave, onBack, next }: 
   };
 
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
+
+  /** The caller: score of the turn (or game shot), then what the next player requires. */
+  const callTurn = (after: MatchState, t: MatchState["legs"][number]["turns"][number], setWon: boolean) => {
+    const lang = callerLang();
+    const phrases: Phrase[] = [];
+    if (t.checkout) {
+      const leg = after.legs.find((l) => l.turns.includes(t));
+      phrases.push(callPhrase({ kind: "leg", name: name(t.player), leg: leg?.leg ?? 0, set: setWon && after.winner === null, match: after.winner !== null }, lang));
+    } else phrases.push(callPhrase(t.bust ? { kind: "bust" } : { kind: "score", points: t.scored }, lang));
+    const next = after.current;
+    if (after.winner === null && next !== null && after.opened[next]) {
+      const rem = after.remaining[next];
+      if (suggestCheckout(rem, 3, game.settings.out)) phrases.push(requirePhrase(name(next), rem, lang));
+    }
+    say(phrases);
+  };
 
   const throwDart = (segment: number, m: Multiplier) => {
     const d: Dart = segment === 0 ? makeScore(0, 0) : makeScore(segment, segment === 25 && m === 3 ? 2 : m);
