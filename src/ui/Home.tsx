@@ -11,8 +11,6 @@ import { isX01 } from "@/logic/evening";
 import { useEvening } from "@/logic/useEvening";
 import { seasonTable } from "@/tournament/season";
 import type { Result } from "@/tournament/tournament";
-import { Button } from "./bits";
-import { openTour } from "./Tour";
 import { Flag } from "./Flag";
 import { BoardRow } from "./LiveGame";
 
@@ -33,7 +31,7 @@ const ICON = {
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
 };
 
-/** Start page when no tournament is running: actions, season leaders, records, last matches. */
+/** Start page when no tournament is running: numbers, quick actions, season leaders, records, last matches. */
 export function HomeIdle({ last, players }: { last: Tournament | null; players: Players }) {
   const seasons = useColl("seasons");
   const tournaments = useColl("tournaments");
@@ -43,10 +41,9 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
   const rec = useMemo(() => records(games ?? []), [games]);
   const recent = useMemo(() => (games ?? []).filter((g) => g.result && g.players.length === 2).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 5), [games]);
   const name = (id: string) => players.get(id)?.name ?? "?";
-  // New group: nothing played yet. Show how to start instead of empty boards.
-  const fresh = games !== undefined && !games.some((g) => g.result) && !(tournaments ?? []).length;
-
-  if (fresh) return <Welcome />;
+  const played = (games ?? []).filter((g) => g.result).length;
+  const cups = (tournaments ?? []).length;
+  const people = (useColl("players") ?? []).length;
 
   return (
     <div className="flex flex-col gap-3">
@@ -54,15 +51,22 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
       <div className="plate grit up relative overflow-hidden px-4 pb-4 pt-4">
         <span className="streak w-[150px]" style={{ top: 8, right: -30, height: 16, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
         <span className="streak w-[90px]" style={{ top: 30, right: 40, height: 10, background: "#d63cf0", opacity: 0.8, animationDelay: ".12s" }} />
-        <span className="streak w-[120px]" style={{ bottom: 6, left: -40, height: 10, background: "linear-gradient(90deg,#7b4dff,#2f7bff)", animationDelay: ".2s" }} />
         <div className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">{season ? `${season.name.toUpperCase()} · ABEND ${Math.min((table?.played ?? 0) + 1, season.evenings)} VON ${season.evenings}` : "DARTS-ABEND"}</div>
         <div className="chalk chalkw relative mt-1 text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.02em]">
           Game on!
         </div>
-        <p className="relative mt-1 text-[14px] font-medium text-plate-mut">Kein Turnier läuft gerade. Bereit für das nächste?</p>
-        <Button href="/turnier/neu/" className="relative mt-3 w-full uppercase tracking-wide">
-          Turnier erstellen
-        </Button>
+        <div className="relative mt-3 grid grid-cols-3 gap-2">
+          {[
+            [played, played === 1 ? "Match" : "Matches"],
+            [cups, cups === 1 ? "Turnier" : "Turniere"],
+            [people, "Spieler"],
+          ].map(([n, l]) => (
+            <div key={String(l)} className="rounded-md bg-white/10 px-2 py-1.5">
+              <div className="num chalk chalkw text-[26px] font-extrabold leading-none">{n}</div>
+              <div className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-plate-mut">{l}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Quick actions */}
@@ -124,67 +128,6 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
       )}
 
       {last && <LastTournament t={last} players={players} />}
-    </div>
-  );
-}
-
-/** First start of a new group: how to start and what the app can do. */
-function Welcome() {
-  const steps: [string, string, string][] = [
-    ["Spieler anlegen", "Im Profil, mit Flagge und Farbe. Gäste gehen auch direkt beim Turnier.", "/profil/"],
-    ["Turnier erstellen", "Spieler antippen, Modus, Spielart und Scheiben wählen.", "/turnier/neu/"],
-    ["Werfen und zählen", "Pro Scheibe ein Handy: Das nächste Match startet dort von selbst.", "/turnier/"],
-  ];
-  const features: [React.ReactNode, string, string, string][] = [
-    [ICON.bracket, "Turniere", "K.-o., Gruppen, Jeder gegen jeden", "/turnier/neu/"],
-    [ICON.trophy, "Saison", "Punkte 5 / 3 / 2 und Play-offs", "/rangliste/"],
-    [ICON.duel, "Duelle", "Wer führt gegen wen?", "/rangliste/?tab=duelle"],
-    [ICON.bot, "Bot", "Gegner mit einstellbarer Stärke", "/spiel/?neu=1&bot=1"],
-    [ICON.cricket, "Spielarten", "501, Cricket, Clock, Shanghai", "/spiel/?neu=1&mode=cricket"],
-    [ICON.chart, "Training", "Heatmap, Tipps und Übungen", "/training/"],
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="plate grit up relative overflow-hidden px-4 pb-4 pt-4">
-        <span className="streak w-[150px]" style={{ top: 8, right: -30, height: 16, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
-        <span className="streak w-[90px]" style={{ top: 30, right: 40, height: 10, background: "#d63cf0", opacity: 0.8, animationDelay: ".12s" }} />
-        <div className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">WILLKOMMEN</div>
-        <div className="chalk chalkw relative mt-1 text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.02em]">Game on!</div>
-        <p className="relative mt-1 text-[14px] font-medium text-plate-mut">Hier startet euer Darts-Abend. In drei Schritten seid ihr dabei.</p>
-        <Button href="/turnier/neu/" className="relative mt-3 w-full uppercase tracking-wide">
-          Turnier erstellen
-        </Button>
-        <button onClick={openTour} className="relative mt-1 min-h-[44px] w-full text-[15px] font-semibold text-cy">
-          Kurze Tour ansehen
-        </button>
-      </div>
-
-      <section className="up rounded-[10px] bg-card p-4" style={{ animationDelay: ".06s" }}>
-        <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">So geht&apos;s los</div>
-        <ol className="mt-2.5 flex flex-col gap-3">
-          {steps.map(([t, sub, href], i) => (
-            <li key={t}>
-              <Link href={href} className="flex items-center gap-3">
-                <span className="num flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-acc text-[18px] font-black text-acc-ink">{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-bold">{t}</span>
-                  <span className="block text-[13px] leading-snug text-mut">{sub}</span>
-                </span>
-                <span className="text-mut">›</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="up" style={{ animationDelay: ".12s" }}>
-        <div className="px-1 pb-1.5 pt-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut">Das gibt&apos;s</div>
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-          {features.map(([icon, title, sub, href]) => (
-            <Tile key={title} href={href} icon={icon} title={title} sub={sub} />
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
