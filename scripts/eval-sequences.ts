@@ -20,7 +20,7 @@ const ignoreShadows = process.argv.includes("--shadow-filter");
 
 async function main() {
   const model = mi > 0 ? await loadNodeModel(process.argv[mi + 1]) : null;
-  const report = await evaluateFolder(dir, { verbose, calibrationNoisePx: 1.5, model, ignoreShadows });
+  const report = await evaluateFolder(dir, { verbose, calibrationNoisePx: 1.5, model, ignoreShadows, stabilize: !process.argv.includes("--no-stabilize") });
   if (verbose) {
     for (const r of report.results)
       r.visits.forEach((v, i) =>

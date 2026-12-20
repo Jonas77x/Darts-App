@@ -8,6 +8,8 @@ import jpeg from "jpeg-js";
 import { calibrate, canonicalToImageH, DEFAULT_VIEW, type CanonicalView } from "../calibration";
 import { warpPerspective, type RGBAImage } from "../image";
 import { DartTracker, type Visit } from "../tracker";
+import { alignToReference } from "../align";
+import { mul3 } from "../homography";
 import { refineWithModel } from "../pipeline";
 import type { RunModel } from "../tipModel";
 
@@ -24,7 +26,7 @@ export type SequenceResult = {
   visits: { expected: string[]; got: string[]; ok: boolean; tipErrorsMm: number[] }[];
 };
 
-export type EvalOptions = { verbose?: boolean; calibrationNoisePx?: number; view?: CanonicalView; seed?: number; model?: RunModel | null; ignoreShadows?: boolean };
+export type EvalOptions = { verbose?: boolean; calibrationNoisePx?: number; view?: CanonicalView; seed?: number; model?: RunModel | null; ignoreShadows?: boolean; stabilize?: boolean };
 
 export function loadImage(file: string): RGBAImage {
   const buf = fs.readFileSync(file);
@@ -57,12 +59,21 @@ export async function evaluateSequence(folder: string, opts: EvalOptions = {}): 
   const pts = meta.calibration.map(([x, y]) => ({ x: x + r() * noise, y: y + r() * noise }));
   const cal = calibrate(pts, meta.width, meta.height);
   const view = opts.view ?? DEFAULT_VIEW;
-  const H = canonicalToImageH(cal, view);
+  let H = canonicalToImageH(cal, view);
   const tracker = new DartTracker({ view, cameraFoot: cal.cameraFoot, ignoreShadows: opts.ignoreShadows });
   const done: Visit[] = [];
   for (const f of meta.frames) {
     const img = loadImage(path.join(folder, f.file));
-    const canon = warpPerspective(img, H, view.size, view.size);
+    let canon = warpPerspective(img, H, view.size, view.size);
+    // like the station: follow camera drift by aligning with the empty board
+    const ref = tracker.reference;
+    if (opts.stabilize !== false && ref) {
+      const a = alignToReference(ref, canon);
+      if (a.ok && a.shift > 0.3) {
+        H = mul3(H, a.H);
+        canon = warpPerspective(img, H, view.size, view.size);
+      }
+    }
     const events = tracker.process(canon);
     if (opts.model && tracker.lastBefore) {
       for (const e of events) {
