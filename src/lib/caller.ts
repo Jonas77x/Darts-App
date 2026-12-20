@@ -72,12 +72,14 @@ export function callerLang(): CallLang {
   return v && v.lang.startsWith("de") ? "de" : "en";
 }
 
-/** Say one or more phrases in a row. Does nothing when the caller is off. */
-export function say(phrases: Phrase[], force = false) {
+/** Say one or more phrases in a row. Does nothing when the caller is off. onStart fires when sound begins. */
+export function say(phrases: Phrase[], force = false, onStart?: () => void) {
   const prefs = loadCaller();
   if ((!prefs.on && !force) || !speechAvailable() || phrases.length === 0) return;
   const voice = pickVoice(prefs);
-  speechSynthesis.cancel();
+  // Safari on the iPhone sometimes drops speech that follows cancel() right away.
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  speechSynthesis.resume();
   for (const p of phrases) {
     const u = new SpeechSynthesisUtterance(p.text);
     if (voice) {
@@ -88,6 +90,7 @@ export function say(phrases: Phrase[], force = false) {
     u.pitch = p.slow ? 0.75 : 0.85;
     u.rate = p.slow ? 0.78 : 0.95;
     u.volume = 1;
+    if (onStart && p === phrases[0]) u.onstart = onStart;
     speechSynthesis.speak(u);
   }
 }
