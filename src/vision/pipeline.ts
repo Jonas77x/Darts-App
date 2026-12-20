@@ -129,19 +129,7 @@ export class StationPipeline {
     const found = autoCalibrate(full);
     if (!found || found.quality < GOOD_QUALITY) return null;
     // The board's colours repeat every 36°: keep the turn closest to the old one.
-    const Hf = computeHomography(calibrationBoardPoints(), found.points);
-    const old = this.boardToImage;
-    const probes = [{ x: 0, y: 140 }, { x: 140, y: 0 }];
-    let best: Point[] = found.points, bestD = Infinity;
-    for (let t = 0; t < 10; t++) {
-      const pts = rotatePoints(Hf, t * 36);
-      const Ht = computeHomography(calibrationBoardPoints(), pts);
-      const d = probes.reduce((s, p) => s + Math.hypot(applyH(Ht, p).x - applyH(old, p).x, applyH(Ht, p).y - applyH(old, p).y), 0);
-      if (d < bestD) {
-        bestD = d;
-        best = pts;
-      }
-    }
+    const best = closestTurn(found.points, this.boardToImage);
     const H2 = canonicalToImageH(calibrate(best, full.width, full.height), this.view);
     const c2 = warpPerspective(full, H2, this.view.size, this.view.size);
     const fine = alignToReference(ref, c2, 12);
@@ -281,4 +269,26 @@ export async function refineWithModel(
   const b = canonicalToBoard(view, pred.tip.x, pred.tip.y);
   if (Math.hypot(b.x - tip.x, b.y - tip.y) > MODEL_MAX_SHIFT_MM) return false;
   return tracker.refineDart(dartId, b) !== null;
+}
+
+/**
+ * The board's colours repeat every 36°, so a board found from scratch may
+ * come out turned by a few segments. Of the ten possible turns, take the
+ * one closest to where the board was before (old: board mm -> image px),
+ * so the numbers the player set up (20 at the 20) stay right.
+ */
+export function closestTurn(points: Point[], old: Mat3): Point[] {
+  const Hf = computeHomography(calibrationBoardPoints(), points);
+  const probes = [{ x: 0, y: 140 }, { x: 140, y: 0 }, { x: 0, y: -140 }, { x: -140, y: 0 }];
+  let best: Point[] = points, bestD = Infinity;
+  for (let t = 0; t < 10; t++) {
+    const pts = rotatePoints(Hf, t * 36);
+    const Ht = computeHomography(calibrationBoardPoints(), pts);
+    const d = probes.reduce((s, p) => s + Math.hypot(applyH(Ht, p).x - applyH(old, p).x, applyH(Ht, p).y - applyH(old, p).y), 0);
+    if (d < bestD) {
+      bestD = d;
+      best = pts;
+    }
+  }
+  return best;
 }

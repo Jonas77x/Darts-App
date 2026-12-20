@@ -6,7 +6,7 @@ import type { Point, Score } from "@/vision/board";
 import { boardToCanonical, calibrate, validateCalibration, type Calibration, type CanonicalView } from "@/vision/calibration";
 import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
-import { StationPipeline } from "@/vision/pipeline";
+import { closestTurn, StationPipeline } from "@/vision/pipeline";
 import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
 import { CameraWatch, clockMs, FrameGrabber, keepAwake, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
 import { drawBoardWires, drawMarker } from "@/lib/overlay";
@@ -25,6 +25,8 @@ import { callPhrase, type Phrase } from "@/game/caller";
 import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { nextZoom, zoomToFit } from "@/vision/zoom";
+import { log } from "@/lib/stationLog";
+import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
 type Phase = "intro" | "starting" | "auto" | "calibrate" | "live" | "error";
@@ -133,6 +135,7 @@ export default function Station() {
   const [zoomSupported, setZoomSupported] = useState<boolean | null>(null);
   /** Bumped when the zoom changes: the setup then looks for the board afresh. */
   const [zoomGen, setZoomGen] = useState(0);
+  const [report, setReport] = useState<File | "building" | null>(null);
   const [cameraInfo, setCameraInfo] = useState<{ restarts: number; reason: string } | null>(null);
   const callerPrefs = useCallerPrefs();
   const [recording, setRecording] = useState(false);
@@ -189,6 +192,7 @@ export default function Station() {
       const range = zoomRange(streamRef.current);
       setZoomState(range);
       setZoomSupported(range !== null);
+      log("camera-start", { video: [video.videoWidth, video.videoHeight], zoom: range });
       startWatch(video);
       smallGrab.current = new FrameGrabber();
       fullGrab.current = new FrameGrabber();
@@ -201,8 +205,10 @@ export default function Station() {
           await new Promise((r) => setTimeout(r, 400));
           const frame = fullGrab.current!.grab(video);
           const found = autoCalibrate(frame);
+          const turned = found ? closestTurn(found.points, c.boardToImage) : null;
           const moved =
-            found && found.quality >= GOOD_QUALITY && Math.max(...found.points.map((p, i) => Math.hypot(p.x - stored.points[i].x, p.y - stored.points[i].y))) > 0.02 * stored.width;
+            found && turned && found.quality >= GOOD_QUALITY && Math.max(...turned.map((p, i) => Math.hypot(p.x - stored.points[i].x, p.y - stored.points[i].y))) > 0.02 * stored.width;
+          log("start-check", { stored: stored.points, found: turned, quality: found?.quality ?? null, moved });
           if (!moved) {
             beginLive(c);
             return;
@@ -230,6 +236,7 @@ export default function Station() {
   const changeZoom = async (z: number) => {
     const set = await setZoom(streamRef.current, z);
     if (set === null) return null;
+    log("zoom", { zoom: set });
     localStorage.setItem(ZOOM_KEY, String(set));
     zoomedAt.current = clockMs();
     setZoomState(zoomRange(streamRef.current));
@@ -266,6 +273,7 @@ export default function Station() {
     if (!video || restarting.current) return;
     restarting.current = true;
     console.warn("Kamera neu starten:", reason);
+    log("camera-restart", { reason });
     try {
       lastClock.current = Math.max(lastClock.current, clockBase.current + video.currentTime * 1000);
       watch.current?.stop();
@@ -317,6 +325,7 @@ export default function Station() {
   const grabStill = useCallback(() => fullGrab.current!.grab(videoRef.current!), []);
 
   const acceptCalibration = (pts: Point[], frame: RGBAImage) => {
+    log("calibration-accepted", { points: pts, width: frame.width, height: frame.height, zoom: zoomRange(streamRef.current)?.value ?? null });
     saveCalibration({ points: pts, width: frame.width, height: frame.height });
     beginLive(calibrate(pts, frame.width, frame.height));
   };
@@ -344,6 +353,7 @@ export default function Station() {
   }, []);
 
   const beginLive = (c: Calibration) => {
+    log("begin-live", { points: c.points, width: c.imageWidth, height: c.imageHeight });
     const old = pipelineRef.current;
     if (old) carried.current.push(...old.tracker.history.map((v) => v.darts.map((d) => d.score)));
     setCal(c);
@@ -368,14 +378,17 @@ export default function Station() {
     if (lastRelocate.current >= 0 && n - lastRelocate.current < 10) return false;
     lastRelocate.current = n;
     const found = autoCalibrate(full);
-    const old = pipelineRef.current?.cal;
-    if (!found || found.quality < GOOD_QUALITY || !old) return false;
-    const stored = loadCalibration();
-    const moved = !stored || Math.max(...found.points.map((q, i) => Math.hypot(q.x - stored.points[i].x, q.y - stored.points[i].y))) > 0.01 * full.width;
+    const p = pipelineRef.current;
+    if (!found || found.quality < GOOD_QUALITY || !p) return false;
+    // keep the numbers as the player set them up (the colours repeat every 36°)
+    const points = closestTurn(found.points, p.boardToImage);
+    const now = p.currentPoints();
+    const moved = Math.max(...points.map((q, i) => Math.hypot(q.x - now[i].x, q.y - now[i].y))) > 0.01 * full.width;
+    log("relocate", { quality: found.quality, moved, points });
     if (!moved) return false;
-    saveCalibration({ points: found.points, width: full.width, height: full.height });
+    saveCalibration({ points, width: full.width, height: full.height });
     lastRelocate.current = -1;
-    beginLive(calibrate(found.points, full.width, full.height));
+    beginLive(calibrate(points, full.width, full.height));
     flash("Kamera hat sich bewegt – Scheibe automatisch neu gefunden.");
     return true;
   };
@@ -412,6 +425,7 @@ export default function Station() {
       if (sizeChangedTicks.current * TICK_MS > 2500) {
         sizeChangedTicks.current = 0;
         lastRelocate.current = -1;
+        log("size-changed", { video: [video.videoWidth, video.videoHeight], cal: [p.cal.imageWidth, p.cal.imageHeight] });
         const full = fullGrab.current!.grab(video);
         const found = autoCalibrate(full);
         if (found && found.quality >= GOOD_QUALITY) {
@@ -443,6 +457,15 @@ export default function Station() {
       if (st.settled) {
         const full = fullGrab.current!.grab(video);
         const { events, frame } = await p.settleRefined(full, now);
+        const a = p.lastAlign;
+        log("still", {
+          i: frame.index,
+          align: a && { ok: a.ok, shift: +a.shift.toFixed(2), inliers: +a.inliers.toFixed(3) },
+          recovery: p.lastRecovery,
+          realigns: p.realignCount,
+          phase: p.tracker.visit.phase,
+          events: events.map((e) => (e.type === "dart" ? `dart ${e.dart.score.label}` : e.type)),
+        });
         handleEvents(events, frame.index);
         if (events.some((e) => e.type === "camera-moved") && relocate(full)) return;
         if (debugRef.current && loadOptions().showDebug) drawDebug(debugRef.current, p);
@@ -558,6 +581,7 @@ export default function Station() {
     const found = findVisit(correcting.visitId);
     if (!found) return;
     const wasCorrected = found.visit.darts.some((d) => d.corrected);
+    log("correction", { visit: correcting.visitId, from: correcting.dart?.score.label ?? null, to: score.label, tip, oldTip: correcting.dart?.tip ?? null });
     if (correcting.dart) t.correctDart(correcting.dart.id, tip, score);
     else t.addManualDart(tip, score);
     if (found.done) {
@@ -681,6 +705,44 @@ export default function Station() {
     setRecording(true);
     setMenu(false);
     flash("Testvideo läuft (max. 90 s). Jetzt normal werfen und ziehen.");
+  };
+
+  /** Pack what the station saw and did into a zip the player can send to Claude. */
+  const makeReport = async () => {
+    setMenu(false);
+    setReport("building");
+    try {
+      const video = videoRef.current;
+      const now = video && video.videoWidth && fullGrab.current ? fullGrab.current.grab(video) : null;
+      const file = await buildReport(pipelineRef.current, now, {
+        phase,
+        stats,
+        options,
+        cameraInfo,
+        zoom: zoomRange(streamRef.current),
+        video: video ? [video.videoWidth, video.videoHeight] : null,
+        stored: loadCalibration(),
+        diag,
+      });
+      setReport(file);
+    } catch (e) {
+      console.error(e);
+      setReport(null);
+      flash("Bericht konnte nicht erstellt werden.");
+    }
+  };
+
+  const shareReport = async (file: File) => {
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: "Darts-Bericht für Claude" });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    saveBlob(file, file.name);
   };
 
   const pct = stats.visits ? Math.round((100 * (stats.visits - stats.visitsCorrected)) / stats.visits) : null;
@@ -980,11 +1042,41 @@ export default function Station() {
         </>
       )}
 
+      {report && (
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[640px] p-3">
+          <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-panel p-3 shadow-lg">
+            {report === "building" ? (
+              <div>Bericht wird erstellt …</div>
+            ) : (
+              <>
+                <div className="text-sm">
+                  <b>Bericht für Claude ist fertig</b> ({Math.round(report.size / 1024)} KB). Tippe auf „Teilen“ und schick die Datei im Chat an Claude, oder sichere sie in
+                  „Dateien“.
+                </div>
+                <div className="flex gap-2">
+                  <button className="flex-1 rounded-lg bg-accent px-4 py-3 font-semibold text-black" onClick={() => void shareReport(report)}>
+                    Teilen
+                  </button>
+                  <button className="rounded-lg bg-background px-4 py-3" onClick={() => setReport(null)}>
+                    Schließen
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {menu && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60" onClick={() => setMenu(false)}>
           <div className="w-full max-w-[480px] rounded-t-2xl bg-background p-4 pb-10" onClick={(e) => e.stopPropagation()}>
             <h2 className="mb-3 text-lg font-bold">Menü</h2>
             <div className="flex flex-col gap-2">
+              {(phase === "live" || phase === "auto") && (
+                <button className="rounded-lg bg-accent px-4 py-3 text-left font-semibold text-black" onClick={() => void makeReport()}>
+                  Bericht für Claude erstellen
+                </button>
+              )}
               {phase === "live" && (
                 <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => { setMenu(false); openAutoSetup(); }}>
                   Scheibe neu suchen
