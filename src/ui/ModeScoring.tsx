@@ -14,6 +14,7 @@ import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { Keypad, MatchBadges } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
+import { LeaveGame } from "./LeaveGame";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callPhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
@@ -39,6 +40,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const [mult, setMult] = useState<Multiplier>(1);
   const [edit, setEdit] = useState<number | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
+  const [leaving, setLeaving] = useState(false);
   const state = useMemo(() => playMode(mode, opts, game.settings.legsToWin, game.players.length, game.turns, game.starter), [mode, opts, game]);
   const ranks = useRanks();
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
@@ -106,7 +108,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   return (
     <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="flex items-center justify-between gap-2">
-        <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
+        <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
         <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{modeName}</span>
@@ -193,6 +195,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
           </div>
         </div>
       )}
+      {leaving && <LeaveGame resumable={!!game.tournamentId} onStay={() => setLeaving(false)} onLeave={onBack} />}
     </div>
   );
 }

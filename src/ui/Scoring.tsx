@@ -18,6 +18,7 @@ import { BadgeChips } from "./Medal";
 import { matchBadges } from "@/game/badges";
 import { callPhrase, requirePhrase, type Phrase } from "@/game/caller";
 import { WatchPanel } from "./WatchPanel";
+import { LeaveGame } from "./LeaveGame";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
 
@@ -44,6 +45,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const [edit, setEdit] = useState<Edit>(null);
   const [history, setHistory] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
+  const [leaving, setLeaving] = useState(false);
   const flashKey = useRef(0);
 
   const state = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
@@ -163,7 +165,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   return (
     <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="flex items-center justify-between gap-2">
-        <button onClick={onBack} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
+        <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
         <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
@@ -315,6 +317,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
       )}
 
       {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={(turn, dart) => (setEdit({ turn, dart }), setHistory(false), setMode("darts"))} />}
+      {leaving && <LeaveGame resumable={!!game.tournamentId} onStay={() => setLeaving(false)} onLeave={onBack} />}
     </div>
   );
 }
