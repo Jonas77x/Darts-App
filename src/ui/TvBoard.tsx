@@ -23,7 +23,7 @@ export function TvRow({ player, rank, active, first, cols, children, below }: { 
   return (
     <div className="relative flex">
       <div className={`relative flex min-w-0 flex-1 flex-col bg-white text-[#1c1f26] ${first ? "" : "border-t border-[#d9dce2]"}`}>
-        <div className="flex h-[54px] items-center gap-2 pl-4 pr-2.5">
+        <div className="tv-row flex h-[54px] items-center gap-2 pl-4 pr-2.5">
           {active && <span aria-label="am Wurf" className="blink absolute left-0 top-[27px] h-0 w-0 -translate-y-1/2 border-y-[7px] border-l-[9px] border-y-transparent border-l-[#d63cf0]" />}
           <span className="min-w-0 flex-1 truncate text-[22px] font-extrabold tracking-[-.01em]">
             {player?.name ?? "?"}

@@ -163,7 +163,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const scoreCols = withSets ? "30px 30px 80px" : "38px 80px";
 
   return (
-    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
+    <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="flex items-center justify-between gap-2">
         <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
@@ -173,7 +173,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         </button>
       </div>
 
-      <div className="scoring-grid grid gap-2.5">
+      <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""}`}>
         <div className="flex flex-col gap-2.5">
           {/* Title plate */}
           <div className="title-plate plate grit flex items-stretch">
@@ -216,16 +216,16 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                 </span>
               </TvRow>
             ))}
-            <div className="flex justify-between gap-3 border-t border-plate-line bg-white/5 px-3.5 py-1.5 text-[12px] font-semibold text-plate-mut">
+            <div className="tv-foot flex justify-between gap-3 border-t border-plate-line bg-white/5 px-3.5 py-1.5 text-[12px] font-semibold text-plate-mut">
               <span className="truncate">{describeSettings(game.settings)}</span>
               <span className="shrink-0">{stats.map((st) => `Ø ${fmtAvg(average(st))}`).join(" · ")}</span>
             </div>
           </div>
 
           {!started && game.players.length > 1 && !hasBot && !watch && (
-            <div className="rounded-[10px] bg-card p-3">
-              <div className="pb-2 text-[13px] font-semibold text-mut">Wer beginnt? (z. B. nach Ausbullen)</div>
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-3 py-2">
+              <div className="text-[13px] font-semibold text-mut">Wer beginnt?</div>
+              <div className="flex flex-1 flex-wrap justify-end gap-2">
                 {game.players.map((pid, i) => (
                   <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-md px-4 text-[15px] font-bold ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
                     {players.get(pid)?.name}
