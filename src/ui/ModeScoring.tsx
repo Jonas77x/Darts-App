@@ -106,7 +106,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const hint = hintFor(state, opts);
 
   return (
-    <div className="scoring safe-x relative flex min-h-[100dvh] w-full flex-col gap-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
+    <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="flex items-center justify-between gap-2">
         <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
@@ -114,7 +114,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
         <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{modeName}</span>
       </div>
 
-      <div className="scoring-grid grid gap-2.5">
+      <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""}`}>
         <div className="flex flex-col gap-2.5">
           <div className="title-plate plate grit flex items-stretch">
             <span className="w-2 shrink-0 bg-cy" />
