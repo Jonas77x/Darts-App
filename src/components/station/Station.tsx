@@ -215,7 +215,8 @@ export default function Station() {
           const moved =
             found && turned && found.quality >= GOOD_QUALITY && Math.max(...turned.map((p, i) => Math.hypot(p.x - stored.points[i].x, p.y - stored.points[i].y))) > 0.02 * stored.width;
           log("start-check", { stored: stored.points, found: turned, quality: found?.quality ?? null, moved });
-          if (!moved) {
+          // only go on with the stored position if the board is really still there
+          if (found && found.quality >= GOOD_QUALITY && !moved) {
             beginLive(c);
             return;
           }
@@ -468,6 +469,7 @@ export default function Station() {
         sendReport("camera", { why: "regelmäßig", diag: { settles: p.settleCount, realigns: p.realignCount } }, fullGrab.current!.grab(video), 1280);
       }
       const st = p.tick(small, now);
+      if (pictureTicks.current % 25 === 0) log("motion", { moving: st.moving, changed: st.changedPixels, noise: +st.noise.toFixed(2), light: Math.round(st.brightness), settles: p.settleCount });
       setMoving(st.moving);
       setDiag((d) => ({ ...d, settles: p.settleCount, noise: Math.round(st.noise * 10) / 10, brightness: Math.round(st.brightness) }));
       if (st.settled) {
