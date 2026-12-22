@@ -36,6 +36,8 @@ export type TrackedDart = {
   frame: number;
   /** Time (ms) of the still picture it appeared in, if the caller gave one. */
   seenAt?: number;
+  /** True once the tip model measured the tip: more exact than the difference picture. */
+  measured?: boolean;
   /** Debug info: dart axis in canonical px. */
   axis?: Point;
   length?: number;
@@ -206,7 +208,8 @@ export class DartTracker {
       for (let i = 0; i < added.length; i++) if (dP.shadow[i]) rawNoShadow[i] = 0;
     }
     const compsA = components(added, dP.width, dP.height, 2).filter((c) => c.area / mm2 >= 1);
-    const groups = groupAlongRays(compsA, dP.width, this.foot, 6, 90 * pxPerMm(this.view)).map(mergeComponents);
+    const parts = nearLarge(compsA, mm2, pxPerMm(this.view));
+    const groups = groupAlongRays(parts, dP.width, this.foot, 6, 90 * pxPerMm(this.view)).map(mergeComponents);
     const revealed: Int32Array[] = [];
     for (const comp of groups) {
       const areaMm = comp.area / mm2;
@@ -337,7 +340,7 @@ export class DartTracker {
     const ppm = pxPerMm(this.view);
     const w = dE.width;
     for (const d of this.visit.darts) {
-      if (d.removed || !d.tip || !d.axis || d.corrected || !d.pixels.length) continue;
+      if (d.removed || !d.tip || !d.axis || d.corrected || d.measured || !d.pixels.length) continue;
       const tip = boardToCanonical(this.view, d.tip);
       const ax = d.axis.x, ay = d.axis.y;
       const lenPx = (d.length ?? 150) * ppm;
@@ -475,6 +478,7 @@ export class DartTracker {
     for (const v of [this.visit, ...this.history]) {
       const d = v.darts.find((x) => x.id === dartId);
       if (!d || d.corrected) continue;
+      d.measured = true;
       d.tip = tip;
       d.score = scoreAt(tip);
       d.uncertain = distanceToWire(tip) < 1.5;
@@ -507,6 +511,20 @@ export class DartTracker {
     this.visit.darts = this.visit.darts.filter((d) => d.id !== dartId);
     if (this.visit.phase === "complete" && this.visit.darts.length < this.dartsPerVisit) this.visit.phase = "throwing";
   }
+}
+
+/**
+ * Large changes plus the smaller ones close to them. Slivers elsewhere (wires
+ * and digits after a tiny shift of the camera) would otherwise chain
+ * everything on the board into one big "dart".
+ */
+function nearLarge(comps: Component[], mm2: number, ppm: number): Component[] {
+  const near = (c: Component, big: Component[], reach: number) =>
+    big.some((b) => c.minX <= b.maxX + reach && c.maxX >= b.minX - reach && c.minY <= b.maxY + reach && c.maxY >= b.minY - reach);
+  const flights = comps.filter((c) => c.area >= 150 * mm2);
+  // pieces of a barrel or shaft may lie further from the flight than slivers are allowed to
+  const parts = comps.filter((c) => c.area >= 12 * mm2 && (!flights.length || near(c, flights, 60 * ppm)));
+  return comps.filter((c) => parts.includes(c) || near(c, parts, 20 * ppm));
 }
 
 function overlapFraction(a: Int32Array, b: Int32Array): number {

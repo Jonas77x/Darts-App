@@ -1,64 +1,60 @@
 import type { Point } from "./board";
+import { dilate } from "./diff";
 import type { RGBAImage } from "./image";
 
 /**
- * The tip model (training/tip_model.py): looks at a 128x128 window of the
- * top-down view before and after a throw and returns the exact entry point of
- * the new dart. This file is runtime-agnostic: the caller provides a function
- * that runs the ONNX model (onnxruntime-web in the browser, onnxruntime-node
- * in evaluations).
+ * The tip model (training/tip_model.py): looks at a window of the top-down
+ * view before and after a throw and returns the exact entry point of the new
+ * dart. This file is runtime-agnostic: the caller provides a function that
+ * runs the ONNX model (onnxruntime-web in the browser, onnxruntime-node in
+ * evaluations).
  */
-export const TIP_CROP = 128;
-const OUT = 64;
+export const TIP_CROP = 256;
 const STRIDE = 2;
+const OUT = TIP_CROP / STRIDE;
 
 export type RunModel = (input: Float32Array, dims: number[]) => Promise<Float32Array>;
 
 export type TipPrediction = { tip: Point; confidence: number };
 
-/** 9 channels: before RGB, after RGB, after - before; each in [-1, 1] (difference in [-2, 2]). */
+/**
+ * Colour value -> model input. The square root spreads the dark tones: a steel
+ * point on a black field differs from it by only a few levels.
+ */
+const TONE = Float32Array.from({ length: 256 }, (_, v) => 2 * Math.sqrt(v / 255) - 1);
+
+/** 9 channels: before RGB, after RGB, twice their difference. Outside the picture: black. */
 export function buildTipInput(before: RGBAImage, after: RGBAImage, left: number, top: number): Float32Array {
   const n = TIP_CROP * TIP_CROP;
-  const x = new Float32Array(9 * n);
+  const x = new Float32Array(9 * n).fill(-1, 0, 6 * n);
   const w = after.width;
   const h = after.height;
   for (let v = 0; v < TIP_CROP; v++) {
     const yy = top + v;
+    if (yy < 0 || yy >= h) continue;
     for (let u = 0; u < TIP_CROP; u++) {
       const xx = left + u;
+      if (xx < 0 || xx >= w) continue;
       const k = v * TIP_CROP + u;
-      let br = -1, bg = -1, bb = -1, ar = -1, ag = -1, ab = -1;
-      if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
-        const o = (yy * w + xx) * 4;
-        if (before.data[o + 3] !== 0) {
-          br = before.data[o] / 127.5 - 1;
-          bg = before.data[o + 1] / 127.5 - 1;
-          bb = before.data[o + 2] / 127.5 - 1;
-        }
-        if (after.data[o + 3] !== 0) {
-          ar = after.data[o] / 127.5 - 1;
-          ag = after.data[o + 1] / 127.5 - 1;
-          ab = after.data[o + 2] / 127.5 - 1;
-        }
+      const o = (yy * w + xx) * 4;
+      for (let c = 0; c < 3; c++) {
+        const b = before.data[o + 3] !== 0 ? TONE[before.data[o + c]] : -1;
+        const a = after.data[o + 3] !== 0 ? TONE[after.data[o + c]] : -1;
+        x[c * n + k] = b;
+        x[(3 + c) * n + k] = a;
+        x[(6 + c) * n + k] = 2 * (a - b);
       }
-      x[k] = br;
-      x[n + k] = bg;
-      x[2 * n + k] = bb;
-      x[3 * n + k] = ar;
-      x[4 * n + k] = ag;
-      x[5 * n + k] = ab;
-      x[6 * n + k] = ar - br;
-      x[7 * n + k] = ag - bg;
-      x[8 * n + k] = ab - bb;
     }
   }
   return x;
 }
 
-export function decodeTip(out: Float32Array): TipPrediction {
+/** Strongest tip in the model's answer; `allowed` limits it to some cells (index in the 128x128 heatmap). */
+export function decodeTip(out: Float32Array, allowed?: Uint8Array): TipPrediction | null {
   const n = OUT * OUT;
-  let best = 0;
-  for (let i = 1; i < n; i++) if (out[i] > out[best]) best = i;
+  let best = -1;
+  for (let i = 0; i < n; i++) if ((!allowed || allowed[i]) && (best < 0 || out[i] > out[best])) best = i;
+  if (best < 0) return null;
   const ci = best % OUT;
   const cj = (best / OUT) | 0;
   const conf = 1 / (1 + Math.exp(-out[best]));
@@ -67,15 +63,53 @@ export function decodeTip(out: Float32Array): TipPrediction {
   return { tip: { x, y }, confidence: conf };
 }
 
+/** Where the changed pixels of a new dart lie, in canonical px. */
+export type ChangedArea = { pixels: Int32Array; width: number };
+
+/** The dart's point can be nearly invisible: look this far (px) around the changed pixels. */
+const REACH = 24;
+
 /**
- * Predict the tip near `around` (canonical px). Returns canonical px.
+ * Top left corner of the model's window: around the whole changed area, so a
+ * wrong first guess (a shadow, the flight) does not matter. If the area is
+ * too large, the window stays near the guess.
  */
-export async function predictTip(run: RunModel, before: RGBAImage, after: RGBAImage, around: Point): Promise<TipPrediction> {
-  const left = Math.round(around.x - TIP_CROP / 2);
-  const top = Math.round(around.y - TIP_CROP / 2);
-  const input = buildTipInput(before, after, left, top);
-  const out = await run(input, [1, 9, TIP_CROP, TIP_CROP]);
-  const p = decodeTip(out);
-  // crop pixel centres: index u covers [u, u+1) in canonical px from `left`
-  return { tip: { x: p.tip.x + left, y: p.tip.y + top }, confidence: p.confidence };
+export function tipWindow(around: Point, area?: ChangedArea): { left: number; top: number } {
+  let cx = around.x, cy = around.y;
+  if (area && area.pixels.length) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const i of area.pixels) {
+      const x = i % area.width, y = (i / area.width) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const half = TIP_CROP / 2 - REACH;
+    const centre = (lo: number, hi: number, p: number) => (hi - lo <= 2 * half ? (lo + hi) / 2 : Math.min(hi - half, Math.max(lo + half, p)));
+    cx = centre(x0, x1, around.x);
+    cy = centre(y0, y1, around.y);
+  }
+  return { left: Math.round(cx - TIP_CROP / 2), top: Math.round(cy - TIP_CROP / 2) };
+}
+
+/** Heatmap cells within REACH of the changed area. */
+function cellsNear(area: ChangedArea, left: number, top: number): Uint8Array {
+  const m = new Uint8Array(OUT * OUT);
+  for (const i of area.pixels) {
+    const u = ((i % area.width) - left) >> 1, v = (((i / area.width) | 0) - top) >> 1;
+    if (u >= 0 && v >= 0 && u < OUT && v < OUT) m[v * OUT + u] = 1;
+  }
+  return dilate(m, OUT, OUT, REACH / STRIDE);
+}
+
+/**
+ * Predict the tip near `around` (canonical px), or anywhere near the changed
+ * area if that is given. Returns canonical px.
+ */
+export async function predictTip(run: RunModel, before: RGBAImage, after: RGBAImage, around: Point, area?: ChangedArea): Promise<TipPrediction | null> {
+  const { left, top } = tipWindow(around, area);
+  const out = await run(buildTipInput(before, after, left, top), [1, 9, TIP_CROP, TIP_CROP]);
+  const p = decodeTip(out, area && cellsNear(area, left, top));
+  return p && { tip: { x: p.tip.x + left, y: p.tip.y + top }, confidence: p.confidence };
 }

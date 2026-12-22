@@ -10,7 +10,7 @@ import { warpPerspective, type RGBAImage } from "../image";
 import { DartTracker, type Visit } from "../tracker";
 import { alignToReference } from "../align";
 import { mul3 } from "../homography";
-import { refineWithModel } from "../pipeline";
+import { refineNewDarts } from "../pipeline";
 import type { RunModel } from "../tipModel";
 
 type SequenceMeta = {
@@ -74,12 +74,8 @@ export async function evaluateSequence(folder: string, opts: EvalOptions = {}): 
         canon = warpPerspective(img, H, view.size, view.size);
       }
     }
-    const events = tracker.process(canon);
-    if (opts.model && tracker.lastBefore) {
-      for (const e of events) {
-        if (e.type === "dart" && e.dart.tip) await refineWithModel(opts.model, tracker, view, tracker.lastBefore, canon, e.dart.id, e.dart.tip);
-      }
-    }
+    let events = tracker.process(canon);
+    if (opts.model && tracker.lastBefore) events = (await refineNewDarts(opts.model, tracker, view, tracker.lastBefore, canon, events)).events;
     for (const e of events) {
       if (e.type === "visit-done") done.push(e.visit);
       if (opts.verbose && e.type !== "occluded") {
