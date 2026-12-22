@@ -240,6 +240,8 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
     padding-top: max(env(safe-area-inset-top), var(--gap)); padding-bottom: max(env(safe-area-inset-bottom), var(--gap));
     padding-left: max(env(safe-area-inset-left), clamp(12px, 2vw, 28px)); padding-right: max(env(safe-area-inset-right), clamp(12px, 2vw, 28px));
   }
+  /* Large plates: one stretched texture, the repeated tile would show a seam. */
+  .app .tv-board.grit, .app .result-plate.grit { background-size: cover; }
   .app .title-plate, .app .tv-foot { display: none; }
   .app .sc-top { display: grid; grid-template-columns: 1fr auto 1fr; }
   .app .sc-top > :first-child { justify-self: start; }
