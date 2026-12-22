@@ -34,7 +34,7 @@ function List() {
   return (
     <Shell>
       <PageHeader title="Turniere" right={<Button kind="dark" href="/turnier/neu/" className="!min-h-[40px] !px-4 !text-[15px] uppercase">Neu</Button>} />
-      <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col pb-8">
+      <div className="page safe-x mx-auto flex w-full max-w-[900px] flex-col pb-8">
         {tournaments !== undefined && sorted.length === 0 && (
           <Card className="flex flex-col gap-3 p-5">
             <p>Noch kein Turnier. Lege das erste an, die Spiele werden dann automatisch auf eure Scheiben verteilt.</p>
@@ -42,11 +42,11 @@ function List() {
           </Card>
         )}
         {sorted.length > 0 && (
-          <Card>
+          <Card className="wide:grid wide:grid-cols-2 wide:gap-4 wide:!bg-transparent">
             {sorted.map((t, i) => (
-              <div key={t.id}>
-                {i > 0 && <Divider />}
-                <Row href={`/turnier/?id=${t.id}`}>
+              <div key={t.id} className="wide:rounded-[10px] wide:bg-card">
+                {i > 0 && <div className="wide:hidden"><Divider /></div>}
+                <Row href={`/turnier/?id=${t.id}`} className="wide:min-h-[76px]">
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{t.name}</div>
                     <div className="text-[13px] text-mut">
@@ -68,7 +68,15 @@ function List() {
 function Winner({ t, players }: { t: Tournament; players: Map<string, Player> }) {
   const { view } = useEvening(t);
   const w = view?.placements ? [...view.placements].find(([, p]) => p === 1)?.[0] : null;
-  return w ? <Badge player={players.get(w)} size={28} /> : null;
+  return w ? (
+    <span className="flex items-center gap-2.5">
+      <span className="hidden text-right wide:block">
+        <span className="block text-[11px] font-bold uppercase tracking-[.08em] text-mut">Sieger</span>
+        <span className="block text-[15px] font-bold leading-tight">{players.get(w)?.name}</span>
+      </span>
+      <Badge player={players.get(w)} size={28} />
+    </span>
+  ) : null;
 }
 
 function Detail({ id }: { id: string }) {
@@ -95,7 +103,7 @@ function Detail({ id }: { id: string }) {
   return (
     <Shell>
       <PageHeader title={t.name} sub={`${FORMAT[t.format]} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
-      <div className="safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
+      <div className="page safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
         <div className="text-[14px] text-mut">
           {describeSettings(t.settings)}
           {t.stageLength &&
@@ -107,16 +115,19 @@ function Detail({ id }: { id: string }) {
               .filter(Boolean)
               .join(" · ")}`}
         </div>
-        {season && !t.playoff && (!online || isAdmin || t.createdBy === meId) && (
-          <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px]">
-            <span>
-              Zählt für die Rangliste
-              <span className="block text-[13px] text-mut">{season.name}</span>
-            </span>
-            <input type="checkbox" checked={!t.excluded} onChange={(e) => void store.put("tournaments", { ...t, excluded: !e.target.checked, updatedAt: Date.now() })} className="h-6 w-6 accent-[var(--a-link)]" />
-          </label>
-        )}
-        {options.length > 1 && <Segmented label="Ansicht" value={current} options={options} onChange={setTab} />}
+        {/* In landscape: view switch and the ranking tick box in one line. */}
+        <div className="contents wide:grid wide:grid-cols-2 wide:items-stretch wide:gap-4">
+          {season && !t.playoff && (!online || isAdmin || t.createdBy === meId) && (
+            <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px] wide:order-1">
+              <span>
+                Zählt für die Rangliste
+                <span className="block text-[13px] text-mut">{season.name}</span>
+              </span>
+              <input type="checkbox" checked={!t.excluded} onChange={(e) => void store.put("tournaments", { ...t, excluded: !e.target.checked, updatedAt: Date.now() })} className="h-6 w-6 accent-[var(--a-link)]" />
+            </label>
+          )}
+          {options.length > 1 && <Segmented label="Ansicht" value={current} options={options} onChange={setTab} />}
+        </div>
         {current === "groups" && <Groups t={t} view={view} players={players} />}
         {current === "ko" && <Bracket t={t} view={view} players={players} />}
         {current === "result" && <Placements view={view} players={players} rule={!season || t.excluded || t.playoff ? null : (season.points ?? DEFAULT_POINTS)} />}
@@ -133,7 +144,7 @@ function Detail({ id }: { id: string }) {
 function Groups({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
   const advance = t.format === "groups_ko" ? koSize(t) / Object.keys(t.structure.groups).length : 0;
   return (
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid gap-3 md:grid-cols-2 wide:gap-4">
       {Object.keys(t.structure.groups).map((g) => {
         const rows = groupTable(t.structure, view.results, g);
         const matches = view.matches.filter((m) => m.stage === "group" && m.group === g);
@@ -214,7 +225,9 @@ function Bracket({ t, view, players }: { t: Tournament; view: EveningView; playe
             <div className="bracket-head text-[12px] font-semibold uppercase tracking-wide text-mut">{roundName(t.structure.koRounds - r)}</div>
             <div className="bracket-list">
               {ms.map((m) => (
-                <BracketMatch key={m.id} m={m} view={view} players={players} />
+                <div key={m.id} className="bracket-slot">
+                  <BracketMatch m={m} view={view} players={players} />
+                </div>
               ))}
             </div>
           </div>
@@ -232,7 +245,7 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
     const won = m.result && m.result.winner === pid;
     const lost = m.result && pid && m.result.winner !== pid;
     return (
-      <div className={`flex min-h-[40px] items-center gap-2 px-3 ${lost ? "text-mut" : ""}`}>
+      <div className={`bracket-line flex min-h-[40px] items-center gap-2 px-3 ${lost ? "text-mut" : ""}`}>
         {pid && <Badge player={players.get(pid)} size={22} />}
         <span className={`flex-1 truncate text-[15px] ${won ? "font-bold" : ""}`}>{pid ? (players.get(pid)?.name ?? "?") : bye ? "Freilos" : "offen"}</span>
         <span className={`num text-[15px] ${won ? "font-bold text-link" : ""}`}>{m.result && !m.result.walkover ? legs : ""}</span>
@@ -259,19 +272,30 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
 
 function Placements({ view, players, rule }: { view: EveningView; players: Map<string, Player>; rule: PointsRule | null }) {
   const rows = [...(view.placements ?? [])].sort((a, b) => a[1] - b[1]);
+  const first = rows[0]?.[0];
   return (
-    <Card>
-      {rows.map(([pid, place], i) => (
-        <div key={pid}>
-          {i > 0 && <Divider />}
-          <Row>
-            <span className="num w-6 font-bold text-mut">{place}.</span>
-            <Badge player={players.get(pid)} />
-            <span className="flex-1 font-semibold">{players.get(pid)?.name ?? "?"}</span>
-            {rule && <span className="num text-[14px] text-mut">+{seasonPoints(place, rule)} Pkt</span>}
-          </Row>
-        </div>
-      ))}
-    </Card>
+    <div className="contents wide:grid wide:grid-cols-2 wide:gap-4">
+      {/* Winner plate beside the list, landscape only. */}
+      <div className="plate grit hidden min-h-[220px] flex-col items-center justify-center gap-1 text-center wide:flex">
+        <span className="streak w-[150px]" style={{ top: 10, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
+        <span className="streak w-[140px]" style={{ bottom: 12, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)" }} />
+        <Badge player={players.get(first)} size={76} />
+        <span className="relative mt-3 text-[14px] font-extrabold tracking-[.1em] text-cy">TURNIERSIEGER</span>
+        <span className="chalk chalkw relative text-[clamp(34px,4.6vw,64px)] font-extrabold leading-none">{players.get(first)?.name ?? "?"}</span>
+      </div>
+      <Card>
+        {rows.map(([pid, place], i) => (
+          <div key={pid}>
+            {i > 0 && <Divider />}
+            <Row>
+              <span className="num w-6 font-bold text-mut">{place}.</span>
+              <Badge player={players.get(pid)} />
+              <span className="flex-1 font-semibold">{players.get(pid)?.name ?? "?"}</span>
+              {rule && <span className="num text-[14px] text-mut">+{seasonPoints(place, rule)} Pkt</span>}
+            </Row>
+          </div>
+        ))}
+      </Card>
+    </div>
   );
 }

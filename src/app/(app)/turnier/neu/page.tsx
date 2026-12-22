@@ -89,118 +89,121 @@ export default function NeuesTurnier() {
   return (
     <Shell>
       <PageHeader title="Neues Turnier" />
-      <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
-        <Card className="p-3">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={40} aria-label="Name" className="min-h-[44px] w-full rounded-lg bg-fill px-4 text-[17px] outline-none ring-link focus:ring-2" />
-          {season && (
-            <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
-              <span>
-                Zählt für die Rangliste
-                <span className="block text-[13px] text-mut">
-                  {season.name} · Abend {eveningNo} von {season.evenings}
+      <div className="page safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4">
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col">
+          <Card className="p-3">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={40} aria-label="Name" className="min-h-[44px] w-full rounded-lg bg-fill px-4 text-[17px] outline-none ring-link focus:ring-2" />
+            {season && (
+              <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
+                <span>
+                  Zählt für die Rangliste
+                  <span className="block text-[13px] text-mut">
+                    {season.name} · Abend {eveningNo} von {season.evenings}
+                  </span>
                 </span>
-              </span>
-              <input type="checkbox" checked={inSeason} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
-            </label>
-          )}
-        </Card>
+                <input type="checkbox" checked={inSeason} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+              </label>
+            )}
+          </Card>
 
-        <SectionTitle right={<span className="num">{selected.length}</span>}>Spieler</SectionTitle>
-        {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
-        <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
+          <SectionTitle right={<span className="num">{selected.length}</span>}>Spieler</SectionTitle>
+          {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
+          <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
 
-        <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} />}>Modus</SectionTitle>
-        <Card className="flex flex-col gap-3 p-3">
-          <Segmented
-            label="Modus"
-            value={format}
-            onChange={setFormat}
-            options={[
-              { value: "ko", label: "K.-o." },
-              { value: "groups_ko", label: "Gruppen + K.-o." },
-              { value: "round_robin", label: "Jeder gg. Jeden" },
-            ]}
-          />
-          {format === "groups_ko" && (
-            <>
-              <Field label="Gruppen">
-                <Segmented label="Gruppen" value={String(groups)} onChange={(v) => setGroups(Number(v))} options={["2", "3", "4"].map((v) => ({ value: v, label: v }))} />
-              </Field>
-              <Field label="Weiter pro Gruppe">
-                <Segmented label="Weiter pro Gruppe" value={String(advance)} onChange={(v) => setAdvance(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
-              </Field>
-            </>
-          )}
-          {format !== "round_robin" && (
-            <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
-              <span>
-                {format === "ko" ? "K.-o.-Baum nach Stärke setzen" : "Gruppen nach Stärke ausgleichen"}
-                <span className="block text-[13px] text-mut">
-                  {!balanceable
-                    ? `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`
-                    : format === "ko"
-                      ? "Die Stärksten (nach Average) treffen erst spät aufeinander, wie bei den Profis."
-                      : "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark."}
-                </span>
-              </span>
-              <input type="checkbox" checked={balance} disabled={!balanceable} onChange={(e) => setBalance(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
-            </label>
-          )}
-          <Field label="Scheiben">
-            <Segmented label="Scheiben" value={String(boards)} onChange={(v) => setBoards(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
-          </Field>
-        </Card>
-
-        <SectionTitle>Spielart</SectionTitle>
-        <Card className="p-3">
-          <GameForm value={setup} onChange={setSetup} />
-        </Card>
-
-        {preview.stages.length > 1 && (
-          <>
-            <SectionTitle>Spiellänge pro Runde</SectionTitle>
-            <Card className="flex flex-col gap-3 p-3">
+          <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} />}>Modus</SectionTitle>
+          <Card className="flex flex-col gap-3 p-3">
+            <Segmented
+              label="Modus"
+              value={format}
+              onChange={setFormat}
+              options={[
+                { value: "ko", label: "K.-o." },
+                { value: "groups_ko", label: "Gruppen + K.-o." },
+                { value: "round_robin", label: "Jeder gg. Jeden" },
+              ]}
+            />
+            {format === "groups_ko" && (
+              <>
+                <Field label="Gruppen">
+                  <Segmented label="Gruppen" value={String(groups)} onChange={(v) => setGroups(Number(v))} options={["2", "3", "4"].map((v) => ({ value: v, label: v }))} />
+                </Field>
+                <Field label="Weiter pro Gruppe">
+                  <Segmented label="Weiter pro Gruppe" value={String(advance)} onChange={(v) => setAdvance(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
+                </Field>
+              </>
+            )}
+            {format !== "round_robin" && (
               <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
                 <span>
-                  Jede Runde einzeln einstellen
-                  <span className="block text-[13px] text-mut">z. B. Finale länger als die Gruppenspiele</span>
+                  {format === "ko" ? "K.-o.-Baum nach Stärke setzen" : "Gruppen nach Stärke ausgleichen"}
+                  <span className="block text-[13px] text-mut">
+                    {!balanceable
+                      ? `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`
+                      : format === "ko"
+                        ? "Die Stärksten (nach Average) treffen erst spät aufeinander, wie bei den Profis."
+                        : "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark."}
+                  </span>
                 </span>
-                <input type="checkbox" checked={perStage} onChange={(e) => setPerStage(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+                <input type="checkbox" checked={balance} disabled={!balanceable} onChange={(e) => setBalance(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
               </label>
-              {perStage &&
-                preview.stages.map((st) => {
-                  const len = lengthOf(st.key);
-                  const set = (patch: Partial<StageLength>) => setStageLength({ ...stageLength, [st.key]: { ...len, ...patch } });
-                  return (
-                    <div key={st.key} className="flex items-center gap-2 border-t border-line pt-3">
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{st.label}</span>
-                      <select aria-label={`${st.label}: Legs`} value={len.legsToWin} onChange={(e) => set({ legsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
-                        {[1, 2, 3, 4, 5, 6].map((n) => (
-                          <option key={n} value={n}>
-                            {len.setsToWin > 0 ? `Set: Bo${n * 2 - 1} Legs` : `Best of ${n * 2 - 1} Legs`}
-                          </option>
-                        ))}
-                      </select>
-                      <select aria-label={`${st.label}: Sets`} value={len.setsToWin} onChange={(e) => set({ setsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
-                        <option value={0}>ohne Sets</option>
-                        {[2, 3, 4].map((n) => (
-                          <option key={n} value={n}>
-                            Best of {n * 2 - 1} Sets
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-            </Card>
-          </>
-        )}
+            )}
+            <Field label="Scheiben">
+              <Segmented label="Scheiben" value={String(boards)} onChange={(v) => setBoards(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
+            </Field>
+          </Card>
+        </div>
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:-mt-4">
+          <SectionTitle>Spielart</SectionTitle>
+          <Card className="p-3">
+            <GameForm value={setup} onChange={setSetup} />
+          </Card>
 
-        <div className="mt-5 flex flex-col gap-1">
-          <Button onClick={create} disabled={!!problem || busy}>
-            Turnier starten
-          </Button>
-          {problem && <p className="text-center text-[13px] text-mut">{problem}</p>}
+          {preview.stages.length > 1 && (
+            <>
+              <SectionTitle>Spiellänge pro Runde</SectionTitle>
+              <Card className="flex flex-col gap-3 p-3">
+                <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
+                  <span>
+                    Jede Runde einzeln einstellen
+                    <span className="block text-[13px] text-mut">z. B. Finale länger als die Gruppenspiele</span>
+                  </span>
+                  <input type="checkbox" checked={perStage} onChange={(e) => setPerStage(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+                </label>
+                {perStage &&
+                  preview.stages.map((st) => {
+                    const len = lengthOf(st.key);
+                    const set = (patch: Partial<StageLength>) => setStageLength({ ...stageLength, [st.key]: { ...len, ...patch } });
+                    return (
+                      <div key={st.key} className="flex items-center gap-2 border-t border-line pt-3">
+                        <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{st.label}</span>
+                        <select aria-label={`${st.label}: Legs`} value={len.legsToWin} onChange={(e) => set({ legsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
+                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                            <option key={n} value={n}>
+                              {len.setsToWin > 0 ? `Set: Bo${n * 2 - 1} Legs` : `Best of ${n * 2 - 1} Legs`}
+                            </option>
+                          ))}
+                        </select>
+                        <select aria-label={`${st.label}: Sets`} value={len.setsToWin} onChange={(e) => set({ setsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
+                          <option value={0}>ohne Sets</option>
+                          {[2, 3, 4].map((n) => (
+                            <option key={n} value={n}>
+                              Best of {n * 2 - 1} Sets
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+              </Card>
+            </>
+          )}
+
+          <div className="mt-5 flex flex-col gap-1">
+            <Button onClick={create} disabled={!!problem || busy}>
+              Turnier starten
+            </Button>
+            {problem && <p className="text-center text-[13px] text-mut">{problem}</p>}
+          </div>
         </div>
       </div>
     </Shell>

@@ -7,10 +7,10 @@ import { atcTarget, playMode, type GameMode } from "@/game/modes";
 import type { Game, Player } from "@/data/types";
 
 /** One row of the results board: "JONAS [2 | 1] MAX", live rows in yellow. */
-export function BoardRow({ a, b, score, live, href, sub, dimA, dimB }: { a: string; b: string; score: [number, number] | null; live?: boolean; href?: string; sub?: React.ReactNode; dimA?: boolean; dimB?: boolean }) {
+export function BoardRow({ a, b, score, live, href, sub, dimA, dimB, tall }: { a: string; b: string; score: [number, number] | null; live?: boolean; href?: string; sub?: React.ReactNode; dimA?: boolean; dimB?: boolean; /** Same height as the rows of the table beside it. */ tall?: boolean }) {
   const row = (
     <>
-      <div className={`grid min-h-[42px] grid-cols-[1fr_64px_1fr] items-center text-[14px] font-extrabold uppercase ${live ? "bg-acc text-acc-ink" : "border-t border-line"}`}>
+      <div className={`grid ${tall ? "min-h-[42px] wide:min-h-[45px]" : "min-h-[42px]"} grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] items-center text-[14px] font-extrabold uppercase ${live ? "bg-acc text-acc-ink" : "border-t border-line"}`}>
         <span className={`truncate pr-2 text-right ${dimA ? "text-mut" : ""}`}>{a}</span>
         {score ? (
           <span className={`num mx-1 flex justify-center rounded-sm py-0.5 text-[19px] ${live ? "bg-[#111] text-acc" : ""}`}>

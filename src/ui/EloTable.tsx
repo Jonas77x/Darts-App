@@ -10,7 +10,7 @@ export function EloTable({ games, players }: { games: Game[]; players: Map<strin
   const rows = useMemo(() => [...eloRatings(games)].sort((a, b) => b[1].rating - a[1].rating), [games]);
   if (rows.length === 0) return <Card className="p-5 text-mut">Noch keine Turnier-Matches. Die Elo-Wertung startet mit dem ersten Turnier.</Card>;
   return (
-    <>
+    <div className="contents wide:grid wide:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] wide:items-start wide:gap-4">
       <Card className="overflow-hidden">
         <table className="num w-full text-[15px]">
           <thead>
@@ -45,9 +45,9 @@ export function EloTable({ games, players }: { games: Game[]; players: Map<strin
           </tbody>
         </table>
       </Card>
-      <p className="px-1 text-[13px] text-mut">
+      <p className="px-1 text-[13px] text-mut wide:rounded-[10px] wide:bg-card wide:p-4 wide:text-[14px] wide:leading-relaxed">
         Alle Turnier-Matches über alle Saisons. Jeder startet bei 1000. Ein Sieg gegen einen Stärkeren bringt mehr Punkte als gegen einen Schwächeren. 1v1-Spiele zählen nicht.
       </p>
-    </>
+    </div>
   );
 }

@@ -160,14 +160,19 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const withSets = game.settings.setsToWin > 0;
   const firstTo = withSets ? `First to ${game.settings.setsToWin} Sets` : `First to ${game.settings.legsToWin}`;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
-  const scoreCols = withSets ? "30px 30px 80px" : "38px 80px";
+  const scoreCols = withSets ? "var(--tv-sets) var(--tv-sets) var(--tv-rest)" : "var(--tv-legs) var(--tv-rest)";
+  const askStarter = !started && game.players.length > 1 && !hasBot && !watch;
+  // In landscape one box of fixed height shows one thing at a time, so the board never jumps.
+  const slotTaken = askStarter || edit ? "sc-off" : "";
+  const rowStats = (st: (typeof stats)[number]) => `Ø ${fmtAvg(average(st))}${st.t180 ? ` · ${st.t180} × 180` : ""}`;
 
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
-      <div className="flex items-center justify-between gap-2">
+      <div className="sc-top flex items-center justify-between gap-2">
         <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
+        <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
         <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
           Verlauf
         </button>
@@ -201,17 +206,17 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
           </div>
 
           {/* Scoreboard like on TV: white name panels with rank and flag, dark score cells */}
-          <div className="plate grit num">
+          <div className="tv-board plate grit num">
             <TvHeader label={`${firstTo} · ${game.settings.start}`} cols={scoreCols}>
               {withSets && <span className="text-center">Sets</span>}
               <span className="text-center">Legs</span>
               <span />
             </TvHeader>
             {game.players.map((pid, i) => (
-              <TvRow key={pid} player={players.get(pid)} rank={ranks.get(pid)} active={i === current} first={i === 0} cols={scoreCols}>
-                {withSets && <span className="text-center text-[20px] font-medium">{state.sets[i]}</span>}
-                <span className="text-center text-[20px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
-                <span key={state.remaining[i]} className="pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+              <TvRow key={pid} player={players.get(pid)} rank={ranks.get(pid)} active={i === current} first={i === 0} cols={scoreCols} sub={rowStats(stats[i])}>
+                {withSets && <span className="tv-small text-center text-[20px] font-medium">{state.sets[i]}</span>}
+                <span className="tv-small text-center text-[20px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
+                <span key={state.remaining[i]} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
                   {state.remaining[i]}
                 </span>
               </TvRow>
@@ -222,25 +227,27 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             </div>
           </div>
 
-          {!started && game.players.length > 1 && !hasBot && !watch && (
-            <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-3 py-2">
-              <div className="text-[13px] font-semibold text-mut">Wer beginnt?</div>
-              <div className="flex flex-1 flex-wrap justify-end gap-2">
-                {game.players.map((pid, i) => (
-                  <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-md px-4 text-[15px] font-bold ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
-                    {players.get(pid)?.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {!finished && (
-            <>
+            <div className="sc-slot contents">
+              {askStarter && (
+                <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-3 py-2">
+                  <div className="text-[13px] font-semibold text-mut side:text-[16px]">Wer beginnt?</div>
+                  <div className="flex flex-1 flex-wrap justify-end gap-2">
+                    {game.players.map((pid, i) => (
+                      <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-md px-4 text-[15px] font-bold side:min-h-[32px] side:min-w-[110px] ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
+                        {players.get(pid)?.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {edit ? (
+                <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>
+              ) : null}
               {current !== null && !state.opened[current] ? (
-                <div className="px-1 text-[13px] font-bold uppercase tracking-wide text-mut">Double zum Start nötig</div>
+                <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${slotTaken}`}>Double zum Start nötig</div>
               ) : checkout ? (
-                <div className="flex flex-col gap-1">
+                <div className={`sc-checkout flex flex-col gap-1 ${slotTaken}`}>
                   <span className="px-1 text-[12px] font-bold tracking-wide text-mut">CHECKOUT</span>
                   <div key={checkout.map((d) => d.label).join()} className="flex gap-1.5">
                     {checkout.map((d, k) => (
@@ -251,9 +258,23 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                   </div>
                 </div>
               ) : (
-                <div className="px-1 text-[13px] font-semibold text-mut">{lastClosed ? `Letzte Aufnahme: ${lastClosed.bust ? "überworfen" : lastClosed.scored}` : describeSettings(game.settings)}</div>
+                <div className={`sc-note px-1 text-[13px] font-semibold text-mut ${slotTaken}`}>
+                  {lastClosed ? (
+                    <>
+                      <span>Letzte Aufnahme<span className="side:hidden">: </span></span>
+                      {lastClosed.bust ? <span className="sc-value num">überworfen</span> : <span className="sc-value num">{lastClosed.scored}</span>}
+                    </>
+                  ) : (
+                    describeSettings(game.settings)
+                  )}
+                </div>
               )}
-              <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-1.5">
+            </div>
+          )}
+
+          {!finished && (
+            <>
+              <div className="sc-darts has-sum grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-1.5">
                 {[0, 1, 2].map((k) => {
                   const d = state.currentDarts[k];
                   const isEdit = edit && edit.turn === currentTurnIndex && edit.dart === k;
@@ -269,9 +290,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                     </button>
                   );
                 })}
-                <span className="num text-center text-[24px] font-extrabold">{state.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
+                <span className="sc-sum num text-center text-[24px] font-extrabold">{state.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
               </div>
-              {edit && <div className="px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
             </>
           )}
         </div>
@@ -279,8 +299,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         {!finished && watch ? (
           <WatchPanel onTakeOver={watch} />
         ) : !finished ? (
-          <div className="mt-auto flex flex-col gap-1.5">
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 text-[13px] font-bold uppercase tracking-wide">
+          <div className="pad mt-auto flex flex-col gap-1.5">
+            <div className="pad-mode grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 text-[13px] font-bold uppercase tracking-wide">
               <button onClick={() => setMode("darts")} className={`min-h-[32px] rounded-md ${mode === "darts" ? "bg-card" : "text-mut"}`}>
                 Einzelne Darts
               </button>
@@ -288,11 +308,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                 Summe
               </button>
             </div>
-            <div className={`relative flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
+            <div className={`pad-keys relative flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
               {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} /> : <TotalPad value={total} setValue={setTotal} onSubmit={submitTotal} onUndo={undoMine} />}
             </div>
             {botToThrow && (
-              <div className="flex items-center justify-between gap-2 px-1">
+              <div className="pad-bot flex items-center justify-between gap-2 px-1">
                 <span className="blink text-[14px] font-bold uppercase tracking-wide text-hi">{name(game.players.indexOf(botToThrow))} wirft …</span>
                 <button onClick={undoMine} className="pointer-events-auto min-h-[40px] text-[15px] font-semibold text-link">
                   Meinen letzten Dart zurück
@@ -327,17 +347,17 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   return (
     <>
       <div className="grid grid-cols-3 gap-1.5">
-        <button ref={haptic} onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
+        <button ref={haptic} onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} kp-word !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
           Double
         </button>
-        <button ref={haptic} onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
+        <button ref={haptic} onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} kp-word !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
           Triple
         </button>
-        <button ref={haptic} onClick={onUndo} className={`${key} !text-[17px] uppercase`}>
+        <button ref={haptic} onClick={onUndo} className={`${key} kp-word !text-[17px] uppercase`}>
           Zurück
         </button>
       </div>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="pad-numbers grid grid-cols-5 gap-1.5">
         {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
           <button ref={haptic} key={n} onClick={() => onDart(n, mult)} className={key}>
             {n}
@@ -364,20 +384,20 @@ function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setVal
   const press = (d: string) => setValue((value + d).replace(/^0+(?=\d)/, "").slice(0, 3));
   return (
     <>
-      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] font-extrabold">{value || <span className="text-mut">0</span>}</div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] side:min-h-0 side:flex-1 side:text-[clamp(26px,6dvh,56px)] font-extrabold">{value || <span className="text-mut">0</span>}</div>
+      <div className="pad-total grid grid-cols-3 gap-1.5">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <button ref={haptic} key={d} onClick={() => press(d)} className={key}>
             {d}
           </button>
         ))}
-        <button ref={haptic} onClick={() => (value ? setValue(value.slice(0, -1)) : onUndo())} className={`${key} !text-[16px]`}>
+        <button ref={haptic} onClick={() => (value ? setValue(value.slice(0, -1)) : onUndo())} className={`${key} kp-word !text-[16px]`}>
           <span>{value ? "Löschen" : "Zurück"}</span>
         </button>
         <button ref={haptic} onClick={() => press("0")} className={key}>
           0
         </button>
-        <button ref={haptic} onClick={onSubmit} className={`${key} !bg-acc !text-acc-ink !text-[17px]`}>
+        <button ref={haptic} onClick={onSubmit} className={`${key} !bg-acc !text-acc-ink kp-word !text-[17px]`}>
           OK
         </button>
       </div>
@@ -390,15 +410,16 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
   const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
   return (
-    <div className="mt-1 flex flex-col gap-2.5">
-      <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
+    <div className="result mt-1 flex flex-col gap-2.5">
+      <div className="result-col">
+      <div className="result-plate plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
         <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
         <span className="streak w-[80px]" style={{ top: 16, right: 18, height: 12, background: "#d63cf0", opacity: 0.8, animationDelay: ".1s" }} />
         <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".2s" }} />
         <span className="streak w-[70px]" style={{ bottom: 30, left: 20, height: 10, background: "#2f7bff", opacity: 0.7, animationDelay: ".25s" }} />
         <div className="relative text-[18px] font-semibold text-cy">{name(w)}</div>
         <div className="zoom relative">
-          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
+          <span className="result-word chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
         </div>
         <div className="num chalk relative mt-2 text-[30px] font-extrabold">
           {score.map((n, i) => (
@@ -409,8 +430,19 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
           ))}
         </div>
       </div>
-      <div className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
-        <table className="num w-full text-[14px]">
+      {game.players.length > 1 && (
+        <div className="order-2 up plate grit flex" style={{ animationDelay: ".7s" }}>
+          <span className="w-1.5 shrink-0 bg-cy" />
+          <div className="relative px-3.5 pb-3 pt-2.5">
+            <div className="text-[11px] font-extrabold tracking-[.08em] text-cy">SPIELBERICHT</div>
+            <p className="mt-1.5 text-[14px] font-medium leading-snug">{report}</p>
+          </div>
+        </div>
+      )}
+      </div>
+      <div className="result-col">
+      <div className="order-1 up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
+        <table className="num w-full text-[14px] side:text-[15px]">
           <thead>
             <tr className="text-[12px] text-mut">
               <th className="px-3 py-2 text-left font-semibold">Statistik</th>
@@ -441,27 +473,19 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
           </tbody>
         </table>
       </div>
-      {game.players.length > 1 && (
-        <div className="up plate grit flex" style={{ animationDelay: ".7s" }}>
-          <span className="w-1.5 shrink-0 bg-cy" />
-          <div className="relative px-3.5 pb-3 pt-2.5">
-            <div className="text-[11px] font-extrabold tracking-[.08em] text-cy">SPIELBERICHT</div>
-            <p className="mt-1.5 text-[14px] font-medium leading-snug">{report}</p>
-          </div>
-        </div>
-      )}
       <MatchBadges game={game} name={name} />
       {next && (
-        <Button onClick={next.onClick} className="uppercase tracking-wide">
+        <Button onClick={next.onClick} className="order-4 uppercase tracking-wide">
           {next.label}
         </Button>
       )}
-      <Button kind="plain" onClick={onBack}>
+      <Button kind="plain" onClick={onBack} className="order-4">
         Zur Übersicht
       </Button>
-      <button onClick={onUndo} className="min-h-[44px] text-[15px] font-semibold text-mut">
+      <button onClick={onUndo} className="order-4 min-h-[44px] text-[15px] font-semibold text-mut">
         Letzten Dart zurücknehmen
       </button>
+      </div>
     </div>
   );
 }
@@ -469,13 +493,13 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
 function History({ game, state, name, onClose, onPick }: { game: Game; state: MatchState; name: (i: number) => string; onClose: () => void; onPick: (turn: number, dart: number) => void }) {
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-app" role="dialog" aria-label="Verlauf">
-      <div className="safe-top safe-x flex items-center justify-between pb-2">
+      <div className="safe-top safe-x mx-auto flex w-full items-center justify-between pb-2 side:max-w-[900px]">
         <h2 className="text-[22px] font-bold">Verlauf</h2>
         <button onClick={onClose} className="min-h-[44px] text-[17px] font-semibold text-link">
           Fertig
         </button>
       </div>
-      <div className="safe-x flex-1 overflow-y-auto pb-10">
+      <div className="safe-x mx-auto w-full flex-1 overflow-y-auto pb-10 side:max-w-[900px]">
         <p className="pb-2 text-[13px] text-mut">Tippe auf einen Dart, um ihn zu korrigieren. Alles danach wird neu berechnet.</p>
         {[...state.legs].reverse().map((leg, li) => (
           <div key={li} className="mb-4">
@@ -515,7 +539,7 @@ export function MatchBadges({ game, name }: { game: Game; name: (i: number) => s
   const rows = game.players.map((pid, i) => ({ i, badges: isBot(pid) ? [] : matchBadges(pid, game) })).filter((r) => r.badges.length > 0);
   if (rows.length === 0) return null;
   return (
-    <div className="up flex flex-col gap-2" style={{ animationDelay: ".9s" }}>
+    <div className="order-3 up flex side:order-5 flex-col gap-2" style={{ animationDelay: ".9s" }}>
       <div className="px-1 text-[11px] font-extrabold tracking-[.08em] text-mut">ABZEICHEN IN DIESEM MATCH</div>
       {rows.map((r) => (
         <div key={r.i} className="flex flex-col gap-1.5">

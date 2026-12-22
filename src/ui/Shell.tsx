@@ -107,29 +107,39 @@ export function Shell({ children, bare = false }: { children: React.ReactNode; b
         {children}
       </main>
       <nav className="shell-nav" aria-label="Hauptmenü">
-        {TABS.map((t, i) => {
-          const active = i === current;
-          return (
-            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}>
-              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                {t.icon}
-              </svg>
-              {t.label}
-            </Link>
-          );
-        })}
+        <div className="shell-brand" aria-hidden="true">
+          <span className="chalk chalkw block text-[27px] font-black uppercase leading-[.95] tracking-[.01em]">
+            Nüchtern
+            <br />
+            Darts
+          </span>
+          <span className="mt-2.5 block h-1 w-12 -skew-x-[20deg] bg-acc" />
+        </div>
+        <div className="shell-tabs">
+          {TABS.map((t, i) => {
+            const active = i === current;
+            return (
+              <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "on" : ""}`}>
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  {t.icon}
+                </svg>
+                {t.label}
+              </Link>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );
 }
 
 /** Page title as a yellow broadcast bar (like a TV results board). */
-export function PageHeader({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
+export function PageHeader({ title, sub, right }: { title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <header className="pb-3 pt-[max(calc(env(safe-area-inset-top)+10px),18px)]">
       <div className="slide flex items-stretch bg-acc text-acc-ink">
-        <span aria-hidden="true" className="w-[max(env(safe-area-inset-left),16px)] shrink-0 bg-[#111] [clip-path:polygon(0_0,100%_0,60%_100%,0_100%)] sm:w-10" />
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-3 pr-[max(env(safe-area-inset-right),16px)]">
+        <span aria-hidden="true" className="page-head-edge w-[max(env(safe-area-inset-left),16px)] shrink-0 bg-[#111] [clip-path:polygon(0_0,100%_0,60%_100%,0_100%)] sm:w-10" />
+        <div className="page-head-text flex min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-3 pr-[max(env(safe-area-inset-right),16px)]">
           <div className="min-w-0">
             {sub && <div className="truncate text-[11px] font-bold uppercase tracking-wide">{sub}</div>}
             <h1 className="chalk truncate text-[26px] font-black uppercase leading-tight tracking-[.01em]">{title}</h1>
