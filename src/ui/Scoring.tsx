@@ -3,7 +3,7 @@
 import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, addTotal, correctDart, describeSettings, playMatch, totalProblem, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
+import { addDart, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
@@ -18,9 +18,10 @@ import { BadgeChips } from "./Medal";
 import { matchBadges } from "@/game/badges";
 import { callPhrase, requirePhrase, type Phrase } from "@/game/caller";
 import { WatchPanel } from "./WatchPanel";
-import { LeaveGame } from "./LeaveGame";
+import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
+import { useCheckoutHints } from "@/lib/viewPrefs";
 
 type Props = {
   game: Game;
@@ -40,13 +41,9 @@ type Flash = { key: number; text: string; sub?: string; kind: "180" | "leg" | "s
 
 export default function Scoring({ game, players, title, onSave, onBack, next, watch }: Props) {
   const [mult, setMult] = useState<Multiplier>(1);
-  const [mode, setMode] = useState<"darts" | "total">("darts");
-  const [total, setTotal] = useState("");
-  const [totalHint, setTotalHint] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit>(null);
   const [history, setHistory] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
-  const [leaving, setLeaving] = useState(false);
   const flashKey = useRef(0);
 
   const state = useMemo(() => playMatch(game.settings, game.players.length, game.turns, game.starter), [game]);
@@ -120,7 +117,6 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
 
   /** While correcting, "Zurück" only leaves the correction. */
   const back = () => {
-    setTotalHint(null);
     if (edit) setEdit(null);
     else undoMine();
   };
@@ -148,19 +144,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     return () => clearTimeout(timer);
   }, [botToThrow, game.turns, firstOfTurn]);
 
-  const submitTotal = () => {
-    const n = Number(total);
-    setTotal("");
-    const problem = totalProblem(state, n);
-    setTotalHint(problem);
-    if (problem) return;
-    save(addTotal(state, game.turns, n, 3));
-  };
-
   const current = state.current;
   const remaining = current !== null ? state.remaining[current] : 0;
   const dartsLeft = 3 - state.currentDarts.length;
-  const checkout = current !== null && state.opened[current] ? suggestCheckout(remaining, dartsLeft, game.settings.out) : null;
+  const showCheckout = useCheckoutHints();
+  const checkout = showCheckout && current !== null && state.opened[current] ? suggestCheckout(remaining, dartsLeft, game.settings.out) : null;
   const currentTurnIndex = game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
 
@@ -179,9 +167,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <button onClick={() => (game.turns.length > 0 && state.winner === null && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
-          ‹ Zurück
-        </button>
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01 onLeave={onBack} />
         <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
         <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
           Verlauf
@@ -240,11 +226,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
           {!finished && (
             <div className="sc-slot contents">
               {askStarter && (
-                <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-3 py-2">
-                  <div className="text-[13px] font-semibold text-mut side:text-[16px]">Wer beginnt?</div>
-                  <div className="flex flex-1 flex-wrap justify-end gap-2">
+                <div className="sc-starter flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-3 py-2">
+                  <div className="shrink-0 text-[13px] font-semibold text-mut side:text-[16px]">Wer beginnt?</div>
+                  <div className="flex min-w-0 flex-1 justify-end gap-2 self-stretch side:self-auto">
                     {game.players.map((pid, i) => (
-                      <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-h-[40px] rounded-md px-4 text-[15px] font-bold side:min-h-[32px] side:min-w-[110px] ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
+                      <button key={pid} onClick={() => onSave({ ...game, starter: i })} className={`min-w-0 truncate rounded-md px-3 text-[15px] font-bold side:min-h-[32px] side:min-w-[110px] ${game.starter === i ? "bg-acc text-acc-ink" : "bg-fill"}`}>
                         {players.get(pid)?.name}
                       </button>
                     ))}
@@ -271,7 +257,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                 <div className={`sc-note px-1 text-[13px] font-semibold text-mut ${slotTaken}`}>
                   {lastClosed ? (
                     <>
-                      <span>Letzte Aufnahme<span className="side:hidden">: </span></span>
+                      <span>Letzte Aufnahme</span>
                       {lastClosed.bust ? <span className="sc-value num">überworfen</span> : <span className="sc-value num">{lastClosed.scored}</span>}
                     </>
                   ) : (
@@ -310,16 +296,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
           <WatchPanel onTakeOver={watch} />
         ) : !finished ? (
           <div className="pad mt-auto flex flex-col gap-1.5">
-            <div className="pad-mode grid grid-cols-2 gap-1 rounded-lg bg-fill p-1 text-[13px] font-bold uppercase tracking-wide">
-              <button onClick={() => setMode("darts")} className={`min-h-[32px] rounded-md ${mode === "darts" ? "bg-card" : "text-mut"}`}>
-                Einzelne Darts
-              </button>
-              <button onClick={() => (setMode("total"), setEdit(null))} className={`min-h-[32px] rounded-md ${mode === "total" ? "bg-card" : "text-mut"}`}>
-                Summe
-              </button>
-            </div>
             <div className={`pad-keys relative flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
-              {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={back} /> : <TotalPad value={total} hint={totalHint} setValue={(v) => (setTotal(v), setTotalHint(null))} onSubmit={submitTotal} onUndo={back} />}
+              <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={back} />
             </div>
             {botToThrow && (
               <div className="pad-bot flex items-center justify-between gap-2 px-1">
@@ -346,8 +324,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         </div>
       )}
 
-      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={watch ? null : (turn, dart) => (setEdit({ turn, dart }), setHistory(false), setMode("darts"))} />}
-      {leaving && <LeaveGame resumable={!!game.tournamentId} onStay={() => setLeaving(false)} onLeave={onBack} />}
+      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={watch ? null : (turn, dart) => (setEdit({ turn, dart }), setHistory(false))} />}
     </div>
   );
 }
@@ -383,32 +360,6 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
         </button>
         <button ref={haptic} onClick={() => onDart(25, 2)} className={`${key} uppercase`}>
           Bull
-        </button>
-      </div>
-    </>
-  );
-}
-
-function TotalPad({ value, hint, setValue, onSubmit, onUndo }: { value: string; /** Why the last total was not accepted. */ hint: string | null; setValue: (v: string) => void; onSubmit: () => void; onUndo: () => void }) {
-  const key = "kp kp-l num rounded-lg bg-key text-[22px] font-bold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
-  const press = (d: string) => setValue((value + d).replace(/^0+(?=\d)/, "").slice(0, 3));
-  return (
-    <>
-      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] side:min-h-0 side:flex-1 side:text-[clamp(26px,6dvh,56px)] font-extrabold">{value || (hint ? <span role="alert" className="text-[17px] text-live">{hint}</span> : <span className="text-mut">0</span>)}</div>
-      <div className="pad-total grid grid-cols-3 gap-1.5">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-          <button ref={haptic} key={d} onClick={() => press(d)} className={key}>
-            {d}
-          </button>
-        ))}
-        <button ref={haptic} onClick={() => (value ? setValue(value.slice(0, -1)) : onUndo())} className={`${key} kp-word !text-[16px]`}>
-          <span>{value ? "Löschen" : "Zurück"}</span>
-        </button>
-        <button ref={haptic} onClick={() => press("0")} className={key}>
-          0
-        </button>
-        <button ref={haptic} onClick={onSubmit} className={`${key} !bg-acc !text-acc-ink kp-word !text-[17px]`}>
-          OK
         </button>
       </div>
     </>
@@ -489,12 +440,14 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
           {next.label}
         </Button>
       )}
-      <Button kind="plain" onClick={onBack} className="order-4">
-        Zur Übersicht
-      </Button>
-      <button onClick={onUndo} className="order-4 min-h-[44px] text-[15px] font-semibold text-mut">
-        Letzten Dart zurücknehmen
-      </button>
+      <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
+        <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
+          Letzter Dart zurück
+        </Button>
+        <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
+          Zur Übersicht
+        </Button>
+      </div>
       </div>
     </div>
   );
@@ -549,10 +502,10 @@ export function MatchBadges({ game, name }: { game: Game; name: (i: number) => s
   const rows = game.players.map((pid, i) => ({ i, badges: isBot(pid) ? [] : matchBadges(pid, game) })).filter((r) => r.badges.length > 0);
   if (rows.length === 0) return null;
   return (
-    <div className="order-3 up flex side:order-5 flex-col gap-2" style={{ animationDelay: ".9s" }}>
-      <div className="px-1 text-[11px] font-extrabold tracking-[.08em] text-mut">ABZEICHEN IN DIESEM MATCH</div>
+    <div className="order-3 up flex flex-wrap gap-x-4 gap-y-2 side:order-5 side:flex-col" style={{ animationDelay: ".9s" }}>
+      <div className="w-full px-1 text-[11px] font-extrabold tracking-[.08em] text-mut">ABZEICHEN IN DIESEM MATCH</div>
       {rows.map((r) => (
-        <div key={r.i} className="flex flex-col gap-1.5">
+        <div key={r.i} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 side:flex-col side:items-start">
           {game.players.length > 1 && <span className="px-1 text-[13px] font-semibold">{name(r.i)}</span>}
           <BadgeChips badges={r.badges} />
         </div>

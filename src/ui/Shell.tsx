@@ -3,23 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { loadThemePref, onThemePref } from "@/lib/theme";
 import { Gate } from "./Gate";
 import { SyncNotice } from "./SyncNotice";
 import { Tour } from "./Tour";
-
-export type ThemePref = "auto" | "light" | "dark";
-const THEME_KEY = "darts.theme.v1";
-
-export function loadThemePref(): ThemePref {
-  if (typeof localStorage === "undefined") return "auto";
-  const v = localStorage.getItem(THEME_KEY);
-  return v === "light" || v === "dark" ? v : "auto";
-}
-
-export function saveThemePref(p: ThemePref) {
-  localStorage.setItem(THEME_KEY, p);
-  window.dispatchEvent(new Event("darts-theme"));
-}
 
 function useTheme(): "light" | "dark" {
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -33,10 +20,10 @@ function useTheme(): "light" | "dark" {
     };
     apply();
     mq.addEventListener("change", apply);
-    window.addEventListener("darts-theme", apply);
+    const off = onThemePref(apply);
     return () => {
       mq.removeEventListener("change", apply);
-      window.removeEventListener("darts-theme", apply);
+      off();
     };
   }, []);
   return theme;

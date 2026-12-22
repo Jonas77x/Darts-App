@@ -4,20 +4,20 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
-import { Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { CallerSettings } from "@/ui/CallerSettings";
 import { setHaptics, useHaptics } from "@/lib/haptics";
-import { loadThemePref, PageHeader, saveThemePref, Shell, type ThemePref } from "@/ui/Shell";
+import { PageHeader, Shell } from "@/ui/Shell";
 import { openTour } from "@/ui/Tour";
+import { ThemeChoice, Toggle } from "@/ui/ViewSettings";
+import { setCheckoutHints, useCheckoutHints } from "@/lib/viewPrefs";
 
 export default function Einstellungen() {
   const { online } = useApp();
-  const [theme, setTheme] = useState<ThemePref>("auto");
   const [standalone, setStandalone] = useState(true);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read device settings once after mount
-    setTheme(loadThemePref());
     setStandalone(isStandalone());
   }, []);
 
@@ -34,22 +34,10 @@ export default function Einstellungen() {
       <div className="page safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4">
         <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:-mt-4">
           <SectionTitle>Darstellung</SectionTitle>
-          <Segmented
-            label="Darstellung"
-            value={theme}
-            onChange={(v) => {
-              setTheme(v);
-              saveThemePref(v);
-            }}
-            options={[
-              { value: "auto", label: "Automatisch" },
-              { value: "light", label: "Hell" },
-              { value: "dark", label: "Dunkel" },
-            ]}
-          />
+          <ThemeChoice />
 
           <SectionTitle>Beim Zählen</SectionTitle>
-          <Vibration />
+          <Counting />
 
           <div className="order-1 flex flex-col wide:order-none">
             {online && <Notifications />}
@@ -98,17 +86,13 @@ export default function Einstellungen() {
   );
 }
 
-function Vibration() {
+function Counting() {
   const on = useHaptics();
+  const checkout = useCheckoutHints();
   return (
-    <Card className="p-4">
-      <label className="flex min-h-[44px] items-center justify-between gap-3 text-[16px]">
-        <span>
-          Vibration beim Tippen
-          <span className="block text-[13px] text-mut">Kurzes Ticken bei jeder Zahl auf der Tastatur</span>
-        </span>
-        <input type="checkbox" checked={on} onChange={(e) => setHaptics(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
-      </label>
+    <Card className="flex flex-col gap-1 p-4">
+      <Toggle label="Checkout-Weg anzeigen" sub="Vorschlag zum Ausmachen über der Tastatur" on={checkout} onChange={setCheckoutHints} />
+      <Toggle label="Vibration beim Tippen" sub="Kurzes Ticken bei jeder Zahl auf der Tastatur" on={on} onChange={setHaptics} />
       <p className="pt-1 text-[12px] leading-snug text-mut">Auf dem iPhone braucht es iOS 17.4 oder neuer und eingeschaltete „Systemhaptik“ (Einstellungen → Töne &amp; Haptik).</p>
     </Card>
   );
