@@ -2,8 +2,8 @@
  * Glue between the stored documents (tournament + its games) and the pure
  * tournament / game engines: who plays where, what's next, who won.
  */
-import { playMatch, type X01Settings } from "@/game/x01";
-import { playMode, type GameMode, type ModeOptions } from "@/game/modes";
+import { bestOfLegs, describeSettings, playMatch, type X01Settings } from "@/game/x01";
+import { MODE_LABEL, playMode, type GameMode, type ModeOptions } from "@/game/modes";
 import { buildStructure, placements, resolve, roundName, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
 import { fillBoards, queue, type Assignments } from "@/tournament/scheduler";
 import type { Store } from "@/data/store";
@@ -25,12 +25,14 @@ export function eveningView(t: Tournament, games: Game[]): EveningView {
   const bySlot = new Map<string, Game>();
   for (const g of games) if (g.tournamentId === t.id && g.slotId) bySlot.set(g.slotId, g);
   const results: Record<string, Result> = {};
-  const onBoard: Assignments = {};
-  for (const [slot, g] of bySlot) {
-    if (g.result) results[slot] = g.result;
-    else if (g.board) onBoard[slot] = g.board;
-  }
+  for (const [slot, g] of bySlot) if (g.result) results[slot] = g.result;
   const matches = resolve(t.structure, results);
+  for (const m of matches) {
+    const g = bySlot.get(m.id);
+    if (g && !fits(g, m)) bySlot.delete(m.id);
+  }
+  const onBoard: Assignments = {};
+  for (const [slot, g] of bySlot) if (!g.result && g.board) onBoard[slot] = g.board;
   const plan = fillBoards(matches, onBoard, t.boards);
   const boardPlan = new Map<number, string>();
   for (const [slot, board] of Object.entries(plan)) boardPlan.set(board, slot);
@@ -43,6 +45,14 @@ export function eveningView(t: Tournament, games: Game[]): EveningView {
     games: bySlot,
     placements: placements(t.structure, results),
   };
+}
+
+/**
+ * An earlier result was corrected after this match had been put on a board:
+ * nobody has thrown yet, so the match simply starts again with the right players.
+ */
+function fits(g: Game, m: ResolvedMatch): boolean {
+  return g.turns.length > 0 || (g.players[0] === m.playerA && g.players[1] === m.playerB);
 }
 
 /** Stage key of a match: "group", or "ko1" (final), "ko2" (semi-final), ... */
@@ -107,15 +117,14 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
     status: "running",
     updatedAt: Date.now(),
   };
-  await store.put("tournaments", t);
+  // Shown at once; sending goes on in the background.
+  void store.put("tournaments", t).catch(() => {});
   return t;
 }
 
 /** Put a match on a board (creates its game). Safe to call twice, also from two phones: the id is fixed. */
 export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, board: number): Promise<Game> {
   const id = gameId(t.id, m.id);
-  const existing = await store.get("games", id);
-  if (existing) return existing;
   const g: Game = {
     id,
     tournamentId: t.id,
@@ -133,8 +142,11 @@ export async function startMatch(store: Store, t: Tournament, m: ResolvedMatch, 
     updatedAt: Date.now(),
   };
   // Two phones may start the same match at once: only the first one creates it.
-  await store.putIfAbsent("games", g);
-  return (await store.get("games", id)) ?? g;
+  if (await store.putIfAbsent("games", g)) return g;
+  const existing = await store.get("games", id);
+  if (existing && fits(existing, m)) return existing;
+  await store.put("games", g);
+  return g;
 }
 
 export function newFreeGame(players: string[], settings: X01Settings, mode: GameMode = "x01", modeOpts: ModeOptions = {}): Game {
@@ -156,12 +168,17 @@ export function newFreeGame(players: string[], settings: X01Settings, mode: Game
   };
 }
 
-/** Recompute a game's result from its turns (after every dart / correction). */
+/** What is played, in one line ("501 · Best of 5 Legs · Double Out" or "Cricket · Best of 3 Legs"). */
+export function describeGame(g: { mode?: GameMode; settings: X01Settings }): string {
+  return isX01(g) ? describeSettings(g.settings) : `${MODE_LABEL[g.mode!]} · ${bestOfLegs(g.settings.legsToWin)}`;
+}
+
 /** Is this an X01 game (the only kind with averages, checkouts and so on)? */
 export function isX01(g: { mode?: GameMode }): boolean {
   return !g.mode || g.mode === "x01";
 }
 
+/** Recompute a game's result from its turns (after every dart / correction). */
 export function withResult(g: Game): Game {
   if (!isX01(g)) {
     const mm = playMode(g.mode as Exclude<GameMode, "x01">, g.modeOpts ?? {}, g.settings.legsToWin, g.players.length, g.turns, g.starter);

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useApp } from "@/data/AppProvider";
-import { byId, useColl } from "@/data/hooks";
+import { byId, useColl, useCollState } from "@/data/hooks";
 import type { Game, Player, Tournament } from "@/data/types";
 import { eveningView, type EveningView } from "./evening";
 import { PlayerMap } from "./bots";
@@ -14,14 +14,16 @@ export function usePlayers(): Map<string, Player> {
 }
 
 /** Tournament + its games, kept live. Marks the tournament finished once all matches are played. */
-export function useEvening(t: Tournament | null | undefined): { games: Game[] | undefined; view: EveningView | null } {
+export function useEvening(t: Tournament | null | undefined): { games: Game[] | undefined; view: EveningView | null; settled: boolean } {
   const { store } = useApp();
-  const games = useColl("games", t ? { parent: t.id } : null);
+  const state = useCollState("games", t ? { parent: t.id } : null);
+  const games = state?.docs;
+  const settled = !!state?.settled;
   const view = useMemo(() => (t && games ? eveningView(t, games) : null), [t, games]);
   useEffect(() => {
-    if (t && view?.placements && t.status === "running") void store.put("tournaments", { ...t, status: "finished" });
-  }, [t, view, store]);
-  return { games, view };
+    if (t && settled && view?.placements && t.status === "running") void store.put("tournaments", { ...t, status: "finished" });
+  }, [t, view, settled, store]);
+  return { games, view, settled };
 }
 
 /** Saves a game; tells the host when a tournament match has just ended (push, online only). */
@@ -31,6 +33,11 @@ export function useSaveGame() {
     // Online, the first phone that enters something counts the game; the others watch.
     const g = online && !game.scorer ? { ...game, scorer: deviceId() } : game;
     await store.put("games", g);
+    // The last dart of the final was taken back: the evening goes on.
+    if (g.tournamentId && before?.result && !g.result) {
+      const t = await store.get("tournaments", g.tournamentId).catch(() => null);
+      if (t?.status === "finished") await store.put("tournaments", { ...t, status: "running" });
+    }
     if (online && sb && g.tournamentId && g.result && !before?.result && notify) {
       void sb.functions.invoke("notify", { body: { tournamentId: g.tournamentId, title: notify.title, body: notify.body, tag: g.id } }).catch(() => {});
     }

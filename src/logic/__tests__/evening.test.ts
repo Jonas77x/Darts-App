@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { buildStructure, seasonPoints } from "@/tournament/tournament";
 import { seasonTable } from "@/tournament/season";
-import type { Tournament } from "@/data/types";
-import { settingsFor, stagesOf } from "../evening";
+import { LocalStore } from "@/data/localStore";
+import { gameId, type Tournament } from "@/data/types";
+import { createTournament, eveningView, settingsFor, stagesOf, startMatch } from "../evening";
 
 const players = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -32,5 +33,29 @@ describe("season points", () => {
     const s = buildStructure({ format: "ko", players: ["a", "b"] });
     const table = seasonTable([{ structure: s, results: { [s.matches[0].id]: { winner: "a", legsA: 3, legsB: 0 } } }], [], { win: 10, final: 6, semi: 3 });
     expect(table.map((r) => [r.player, r.points])).toEqual([["a", 10], ["b", 6]]);
+  });
+});
+
+describe("correcting an earlier result", () => {
+  it("starts the next match again with the right players if nobody has thrown yet", async () => {
+    const m = new Map<string, string>();
+    const store = new LocalStore({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage);
+    const t = await createTournament(store, { name: "x", seasonId: null, format: "ko", players: players.slice(0, 4), seeded: true, settings: DEFAULT_SETTINGS, boards: 1, createdBy: null });
+    const win = async (slot: string, winner: string) => {
+      const g = (await store.get("games", gameId(t.id, slot)))!;
+      await store.put("games", { ...g, turns: [{ kind: "total", total: 60, darts: 3 }], result: { winner, legsA: 3, legsB: 0 } });
+    };
+    const view = async () => eveningView(t, await store.all("games"));
+    const start = async (slot: string) => startMatch(store, t, (await view()).matches.find((x) => x.id === slot)!, 1);
+
+    await start("ko-0-0");
+    await win("ko-0-0", "a");
+    await start("ko-0-1");
+    await win("ko-0-1", "b");
+    expect((await start("ko-1-0")).players).toEqual(["a", "b"]);
+
+    await win("ko-0-0", "d"); // it was the other way round
+    expect((await view()).games.has("ko-1-0")).toBe(false);
+    expect((await start("ko-1-0")).players).toEqual(["d", "b"]);
   });
 });

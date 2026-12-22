@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Gate } from "./Gate";
+import { SyncNotice } from "./SyncNotice";
 import { Tour } from "./Tour";
 
 export type ThemePref = "auto" | "light" | "dark";
@@ -59,6 +60,7 @@ export function AppRoot({ children }: { children: React.ReactNode }) {
       <Gate>
         {children}
         <Tour />
+        <SyncNotice />
       </Gate>
     </div>
   );

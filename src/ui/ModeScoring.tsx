@@ -147,7 +147,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
               {(hint || edit !== null) && (
                 <div className="sc-slot contents">
                   {hint && <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${edit !== null ? "sc-off" : ""}`}>{hint}</div>}
-                  {edit !== null && <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
+                  {edit !== null && <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>}
                 </div>
               )}
               <div className="sc-darts grid grid-cols-3 gap-1.5">
@@ -175,7 +175,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
         ) : !finished ? (
           <div className="pad mt-auto flex flex-col gap-1.5">
             <div className={`pad-keys flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
-              <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} />
+              <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={() => (edit !== null ? setEdit(null) : undoMine())} />
             </div>
             {botToThrow && (
               <div className="pad-bot flex items-center justify-between gap-2 px-1">

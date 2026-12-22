@@ -30,7 +30,7 @@ function Scheibe() {
   const { store } = useApp();
   const t = useDoc("tournaments", tid);
   const players = usePlayers();
-  const { view } = useEvening(t);
+  const { view, settled } = useEvening(t);
   const save = useSaveGame();
   const slot = view?.boardPlan.get(board);
   const match = slot ? view?.matches.find((m) => m.id === slot) : undefined;
@@ -43,12 +43,21 @@ function Scheibe() {
 
   // Start the planned match automatically, unless a result is still on screen.
   useEffect(() => {
-    if (!t || !match || planned || held) return;
-    void startMatch(store, t, match, board);
-  }, [t, match, planned, held, store, board]);
+    // Only when the server has confirmed the plan, so an old copy never starts a wrong match.
+    if (!t || !settled || !match || planned || held) return;
+    void startMatch(store, t, match, board).catch(() => {});
+  }, [t, settled, match, planned, held, store, board]);
 
-  if (t === undefined || !view) return <Shell bare><div className="p-6 text-mut">Lädt …</div></Shell>;
-  if (!t) return <Shell bare><div className="p-6">Turnier nicht gefunden.</div></Shell>;
+  if (t === undefined || (t && !view)) return <Shell bare><div className="late p-6 text-mut">Lädt …</div></Shell>;
+  if (!t || !view)
+    return (
+      <Shell bare>
+        <div className="safe-x safe-top flex flex-col items-start gap-4">
+          <p>Dieses Turnier gibt es nicht mehr.</p>
+          <Button href="/">Zur Übersicht</Button>
+        </div>
+      </Shell>
+    );
 
   const name = (pid: string | null) => (pid ? (players.get(pid)?.name ?? "?") : "offen");
 
@@ -70,7 +79,10 @@ function Scheibe() {
               </Button>
             </>
           ) : (
-            <div className="text-[22px] font-semibold">{view.placements ? "Turnier beendet" : "Warte auf das nächste Match …"}</div>
+            <>
+              <div className="text-[22px] font-semibold">{view.placements ? "Turnier beendet" : "Warte auf das nächste Match …"}</div>
+              {view.placements && <Button href={`/turnier/?id=${t.id}`}>Ergebnis ansehen</Button>}
+            </>
           )}
           <Button kind="plain" onClick={() => router.push("/")}>
             Zur Übersicht
@@ -87,10 +99,10 @@ function Scheibe() {
         game={game}
         players={players}
         watch={watch}
-        title={`Scheibe ${board} · ${match?.label ?? ""}`}
+        title={[`Scheibe ${board}`, view.matches.find((m) => m.id === game.slotId)?.label].filter(Boolean).join(" · ")}
         onBack={() => router.push("/")}
         onSave={(g) => {
-          if (g.result) setHeld(g.id);
+          if (g.result) setHeld(g.slotId);
           const loser = g.result ? g.players.find((p) => p !== g.result!.winner)! : "";
           void save(g, game, g.result ? { title: `Match vorbei · Scheibe ${board}`, body: `${name(g.result.winner)} schlägt ${name(loser)} ${g.result.legsA}:${g.result.legsB}. Die Scheibe ist frei.` } : undefined);
         }}

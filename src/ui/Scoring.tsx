@@ -3,7 +3,7 @@
 import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, addTotal, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
+import { addDart, addTotal, correctDart, describeSettings, playMatch, totalProblem, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
@@ -42,6 +42,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const [mult, setMult] = useState<Multiplier>(1);
   const [mode, setMode] = useState<"darts" | "total">("darts");
   const [total, setTotal] = useState("");
+  const [totalHint, setTotalHint] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit>(null);
   const [history, setHistory] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
@@ -60,16 +61,15 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     return () => lock?.release();
   }, []);
 
-  const save = (turns: Turn[], starter = game.starter) => {
+  const save = (turns: Turn[], quiet = false) => {
     const before = state;
-    const g = withResult({ ...game, turns, starter });
+    const g = withResult({ ...game, turns });
     const after = playMatch(g.settings, g.players.length, g.turns, g.starter);
-    announce(before, after);
+    if (!quiet) announce(before, after);
     onSave(g);
   };
 
   const announce = (before: MatchState, after: MatchState) => {
-    const lastLeg = after.legs[after.legs.length - 1];
     const prevTurns = before.legs.reduce((s, l) => s + l.turns.length, 0);
     const nowTurns = after.legs.reduce((s, l) => s + l.turns.length, 0);
     if (nowTurns < prevTurns) return;
@@ -86,7 +86,6 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     } else if (t.bust) {
       setFlash({ key: flashKey.current, text: "BUST", sub: `${name(t.player)} hat sich überworfen`, kind: "bust" });
     }
-    void lastLeg;
   };
 
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
@@ -111,11 +110,19 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     const d: Dart = segment === 0 ? makeScore(0, 0) : makeScore(segment, segment === 25 && m === 3 ? 2 : m);
     setMult(1);
     if (edit) {
-      save(correctDart(game.turns, edit.turn, edit.dart, d));
+      // An older turn: the last one was already called, don't call it again.
+      save(correctDart(game.turns, edit.turn, edit.dart, d), edit.turn !== game.turns.length - 1);
       setEdit(null);
       return;
     }
     save(addDart(state, game.turns, d));
+  };
+
+  /** While correcting, "Zurück" only leaves the correction. */
+  const back = () => {
+    setTotalHint(null);
+    if (edit) setEdit(null);
+    else undoMine();
   };
 
   /** Undo the last dart of a person; darts a bot threw after it go too (it throws them again). */
@@ -143,8 +150,10 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
 
   const submitTotal = () => {
     const n = Number(total);
-    if (!Number.isFinite(n) || n < 0 || n > 180) return;
     setTotal("");
+    const problem = totalProblem(state, n);
+    setTotalHint(problem);
+    if (problem) return;
     save(addTotal(state, game.turns, n, 3));
   };
 
@@ -155,7 +164,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const currentTurnIndex = game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
 
-  const finished = state.winner !== null;
+  // A dart of a finished match is being corrected: the keypad comes back for it.
+  const finished = state.winner !== null && !edit;
 
   const withSets = game.settings.setsToWin > 0;
   const firstTo = withSets ? `First to ${game.settings.setsToWin} Sets` : `First to ${game.settings.legsToWin}`;
@@ -169,7 +179,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
+        <button onClick={() => (game.turns.length > 0 && state.winner === null && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
         <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
@@ -242,7 +252,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                 </div>
               )}
               {edit ? (
-                <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>
+                <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>
               ) : null}
               {current !== null && !state.opened[current] ? (
                 <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${slotTaken}`}>Double zum Start nötig</div>
@@ -304,12 +314,12 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
               <button onClick={() => setMode("darts")} className={`min-h-[32px] rounded-md ${mode === "darts" ? "bg-card" : "text-mut"}`}>
                 Einzelne Darts
               </button>
-              <button onClick={() => setMode("total")} className={`min-h-[32px] rounded-md ${mode === "total" ? "bg-card" : "text-mut"}`}>
+              <button onClick={() => (setMode("total"), setEdit(null))} className={`min-h-[32px] rounded-md ${mode === "total" ? "bg-card" : "text-mut"}`}>
                 Summe
               </button>
             </div>
             <div className={`pad-keys relative flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
-              {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} /> : <TotalPad value={total} setValue={setTotal} onSubmit={submitTotal} onUndo={undoMine} />}
+              {mode === "darts" ? <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={back} /> : <TotalPad value={total} hint={totalHint} setValue={(v) => (setTotal(v), setTotalHint(null))} onSubmit={submitTotal} onUndo={back} />}
             </div>
             {botToThrow && (
               <div className="pad-bot flex items-center justify-between gap-2 px-1">
@@ -336,7 +346,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         </div>
       )}
 
-      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={(turn, dart) => (setEdit({ turn, dart }), setHistory(false), setMode("darts"))} />}
+      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={watch ? null : (turn, dart) => (setEdit({ turn, dart }), setHistory(false), setMode("darts"))} />}
       {leaving && <LeaveGame resumable={!!game.tournamentId} onStay={() => setLeaving(false)} onLeave={onBack} />}
     </div>
   );
@@ -379,12 +389,12 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   );
 }
 
-function TotalPad({ value, setValue, onSubmit, onUndo }: { value: string; setValue: (v: string) => void; onSubmit: () => void; onUndo: () => void }) {
+function TotalPad({ value, hint, setValue, onSubmit, onUndo }: { value: string; /** Why the last total was not accepted. */ hint: string | null; setValue: (v: string) => void; onSubmit: () => void; onUndo: () => void }) {
   const key = "kp kp-l num rounded-lg bg-key text-[22px] font-bold shadow-[0_1px_0_rgba(0,0,0,0.12)] active:scale-95 transition";
   const press = (d: string) => setValue((value + d).replace(/^0+(?=\d)/, "").slice(0, 3));
   return (
     <>
-      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] side:min-h-0 side:flex-1 side:text-[clamp(26px,6dvh,56px)] font-extrabold">{value || <span className="text-mut">0</span>}</div>
+      <div className="num flex min-h-[52px] items-center justify-center rounded-lg bg-card text-[32px] side:min-h-0 side:flex-1 side:text-[clamp(26px,6dvh,56px)] font-extrabold">{value || (hint ? <span role="alert" className="text-[17px] text-live">{hint}</span> : <span className="text-mut">0</span>)}</div>
       <div className="pad-total grid grid-cols-3 gap-1.5">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
           <button ref={haptic} key={d} onClick={() => press(d)} className={key}>
@@ -490,7 +500,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
   );
 }
 
-function History({ game, state, name, onClose, onPick }: { game: Game; state: MatchState; name: (i: number) => string; onClose: () => void; onPick: (turn: number, dart: number) => void }) {
+function History({ game, state, name, onClose, onPick }: { game: Game; state: MatchState; name: (i: number) => string; onClose: () => void; onPick: ((turn: number, dart: number) => void) | null }) {
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-app" role="dialog" aria-label="Verlauf">
       <div className="safe-top safe-x mx-auto flex w-full items-center justify-between pb-2 side:max-w-[900px]">
@@ -500,7 +510,7 @@ function History({ game, state, name, onClose, onPick }: { game: Game; state: Ma
         </button>
       </div>
       <div className="safe-x mx-auto w-full flex-1 overflow-y-auto pb-10 side:max-w-[900px]">
-        <p className="pb-2 text-[13px] text-mut">Tippe auf einen Dart, um ihn zu korrigieren. Alles danach wird neu berechnet.</p>
+        {onPick && <p className="pb-2 text-[13px] text-mut">Tippe auf einen Dart, um ihn zu korrigieren. Alles danach wird neu berechnet.</p>}
         {[...state.legs].reverse().map((leg, li) => (
           <div key={li} className="mb-4">
             <div className="pb-1 text-[13px] font-semibold uppercase text-mut">
@@ -514,7 +524,7 @@ function History({ game, state, name, onClose, onPick }: { game: Game; state: Ma
                   <div className="flex flex-1 gap-1.5">
                     {t.turn.kind === "darts" ? (
                       t.turn.darts.map((d, di) => (
-                        <button key={di} onClick={() => onPick(t.index, di)} className="num min-h-[36px] min-w-[52px] rounded-lg bg-fill px-2 text-[15px] font-semibold">
+                        <button key={di} onClick={() => onPick?.(t.index, di)} disabled={!onPick} className="num min-h-[36px] min-w-[52px] rounded-lg bg-fill px-2 text-[15px] font-semibold">
                           {d.label}
                         </button>
                       ))
