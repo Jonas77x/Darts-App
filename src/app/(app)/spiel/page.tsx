@@ -37,8 +37,16 @@ function PlayGame({ id }: { id: string }) {
   const players = usePlayers();
   const save = useSaveGame();
   const watch = useWatching(game);
-  if (game === undefined) return <Shell bare><div className="p-6 text-mut">Lädt …</div></Shell>;
-  if (!game) return <Shell bare><div className="p-6">Spiel nicht gefunden.</div></Shell>;
+  if (game === undefined) return <Shell bare><div className="late p-6 text-mut">Lädt …</div></Shell>;
+  if (!game)
+    return (
+      <Shell bare>
+        <div className="safe-x safe-top flex flex-col items-start gap-4">
+          <p>Dieses Spiel gibt es nicht mehr.</p>
+          <Button href="/">Zur Übersicht</Button>
+        </div>
+      </Shell>
+    );
   const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || !!game.modeOpts?.atcDoubles);
   const title = game.board ? `Scheibe ${game.board}` : training ? "Training" : "Freies Spiel";
   const name = (pid: string) => players.get(pid)?.name ?? "?";
@@ -49,7 +57,7 @@ function PlayGame({ id }: { id: string }) {
         players={players}
         watch={watch}
         title={t ? `${title} · ${t.name}` : title}
-        onBack={() => router.push(t ? "/" : "/")}
+        onBack={() => router.push("/")}
         onSave={(g) => {
           const score = g.result ? `${g.result.legsA}:${g.result.legsB}` : "";
           const loser = g.result ? g.players.find((p) => p !== g.result!.winner)! : "";
@@ -91,7 +99,7 @@ function NewGame() {
             onChange={setVs}
           />
           <Field label={bot ? "Wer spielt gegen den Bot?" : "Wer spielt? (Reihenfolge = Wurfreihenfolge)"}>
-            <PlayerPicker players={all ?? []} selected={people} onChange={(ids) => setSel(bot ? ids.slice(-1) : ids.slice(-2))} max={2} />
+            <PlayerPicker players={all ?? []} selected={people} onChange={setSel} max={bot ? 1 : 2} swap />
           </Field>
           {bot && (
             <>
@@ -132,11 +140,12 @@ function NewGame() {
           <GameForm value={setup} onChange={setSetup} />
           <Button
             disabled={bot ? people.length < 1 : people.length < 2}
-            onClick={async () => {
+            onClick={() => {
               const ids = bot ? [people[0], botId(level)] : people;
               const g = newFreeGame(ids, setup.settings, setup.mode, setup.modeOpts);
               if (bot) g.starter = starter === "bot" ? 1 : starter === "random" ? Math.round(Math.random()) : 0;
-              await store.put("games", g);
+              // Shown at once; sending goes on in the background.
+              void store.put("games", g).catch(() => {});
               router.replace(`/spiel/?id=${g.id}`);
             }}
           >

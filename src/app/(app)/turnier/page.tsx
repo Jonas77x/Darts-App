@@ -5,9 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useDoc, useColl } from "@/data/hooks";
-import type { Player, Tournament } from "@/data/types";
-import { describeSettings } from "@/game/x01";
-import { stagesOf, type EveningView } from "@/logic/evening";
+import type { Game, Player, Tournament } from "@/data/types";
+import { describeGame, eveningView, stagesOf, type EveningView } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { DEFAULT_POINTS, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
@@ -29,6 +28,8 @@ function TurnierInner() {
 
 function List() {
   const tournaments = useColl("tournaments");
+  // One list for all rows: a live connection per tournament would be slow.
+  const games = useColl("games");
   const players = usePlayers();
   const sorted = useMemo(() => [...(tournaments ?? [])].sort((a, b) => b.createdAt - a.createdAt), [tournaments]);
   return (
@@ -53,7 +54,7 @@ function List() {
                       {new Date(t.createdAt).toLocaleDateString("de-DE")} · {FORMAT[t.format]} · {t.structure.players.length} Spieler
                     </div>
                   </div>
-                  {t.status === "running" ? <LiveTag /> : <Winner t={t} players={players} />}
+                  {t.status === "running" ? <LiveTag /> : <Winner t={t} games={games} players={players} />}
                   <span className="text-mut">›</span>
                 </Row>
               </div>
@@ -65,9 +66,11 @@ function List() {
   );
 }
 
-function Winner({ t, players }: { t: Tournament; players: Map<string, Player> }) {
-  const { view } = useEvening(t);
-  const w = view?.placements ? [...view.placements].find(([, p]) => p === 1)?.[0] : null;
+function Winner({ t, games, players }: { t: Tournament; games: Game[] | undefined; players: Map<string, Player> }) {
+  const w = useMemo(() => {
+    const places = games && eveningView(t, games).placements;
+    return places ? [...places].find(([, p]) => p === 1)?.[0] : null;
+  }, [t, games]);
   return w ? (
     <span className="flex items-center gap-2.5">
       <span className="hidden text-right wide:block">
@@ -90,7 +93,7 @@ function Detail({ id }: { id: string }) {
   const hasKo = t?.format !== "round_robin";
   const [tab, setTab] = useState<"groups" | "ko" | "result">("groups");
 
-  if (t === undefined) return <Shell><div className="p-6 text-mut">Lädt …</div></Shell>;
+  if (t === undefined || (t && !view)) return <Shell><div className="late p-6 text-mut">Lädt …</div></Shell>;
   if (!t || !view) return <Shell><PageHeader title="Turnier" /><div className="safe-x text-mut">Nicht gefunden.</div></Shell>;
 
   const options = [
@@ -105,7 +108,7 @@ function Detail({ id }: { id: string }) {
       <PageHeader title={t.name} sub={`${FORMAT[t.format]} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
       <div className="page safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
         <div className="text-[14px] text-mut">
-          {describeSettings(t.settings)}
+          {describeGame(t)}
           {t.stageLength &&
             ` · ${stagesOf(t.structure)
               .map((st) => {
@@ -142,7 +145,8 @@ function Detail({ id }: { id: string }) {
 }
 
 function Groups({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
-  const advance = t.format === "groups_ko" ? koSize(t) / Object.keys(t.structure.groups).length : 0;
+  // The last place that still goes through (not every bracket is full: some start with a bye).
+  const advance = Math.max(0, ...t.structure.matches.flatMap((m) => [m.a, m.b]).map((s) => (s.kind === "group" ? s.rank : 0)));
   return (
     <div className="grid gap-3 md:grid-cols-2 wide:gap-4">
       {Object.keys(t.structure.groups).map((g) => {
@@ -192,10 +196,6 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
   );
 }
 
-function koSize(t: Tournament) {
-  return 2 ** t.structure.koRounds;
-}
-
 function MatchLine({ m, view, players }: { m: ResolvedMatch; view: EveningView; players: Map<string, Player> }) {
   const name = (id: string | null) => (id ? (players.get(id)?.name ?? "?") : "offen");
   const live = view.games.get(m.id);
@@ -212,8 +212,9 @@ function MatchLine({ m, view, players }: { m: ResolvedMatch; view: EveningView; 
 /** KO bracket: one column per round (side by side when there is room, otherwise one round at a time). */
 function Bracket({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
   const rounds = Array.from({ length: t.structure.koRounds }, (_, r) => view.matches.filter((m) => m.stage === "ko" && m.round === r).sort((a, b) => a.order - b.order));
-  const firstOpen = Math.max(0, rounds.findIndex((r) => r.some((m) => !m.result && (m.playerA || m.playerB))));
-  const [round, setRound] = useState(firstOpen);
+  const open = rounds.findIndex((r) => r.some((m) => !m.result));
+  // The round being played now; everything played: the final.
+  const [round, setRound] = useState(open < 0 ? rounds.length - 1 : open);
   return (
     <>
       <div className="bracket-tabs">

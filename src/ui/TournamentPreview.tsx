@@ -6,7 +6,7 @@ import type { Structure } from "@/tournament/tournament";
 import { Button } from "./bits";
 
 /** Small round "i" that opens the expected tournament tree for the chosen players and mode. */
-export function TournamentInfo({ structure, boards }: { structure: Structure | null; boards: number }) {
+export function TournamentInfo({ structure, boards, balanced }: { structure: Structure | null; boards: number; /** Set by strength instead of drawn. */ balanced: boolean }) {
   const [open, setOpen] = useState(false);
   if (!structure) return null;
   return (
@@ -15,12 +15,12 @@ export function TournamentInfo({ structure, boards }: { structure: Structure | n
         <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] border-current font-serif text-[13px] font-black italic leading-none">i</span>
         Turnierbaum
       </button>
-      {open && <PreviewSheet structure={structure} boards={boards} onClose={() => setOpen(false)} />}
+      {open && <PreviewSheet structure={structure} boards={boards} balanced={balanced} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function PreviewSheet({ structure, boards, onClose }: { structure: Structure; boards: number; onClose: () => void }) {
+function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Structure; boards: number; balanced: boolean; onClose: () => void }) {
   const p = previewOf(structure);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -92,7 +92,7 @@ function PreviewSheet({ structure, boards, onClose }: { structure: Structure; bo
               </div>
             </>
           )}
-          <p className="px-1 pt-3 text-[13px] text-mut">Die Namen stehen erst beim Start fest: Die Auslosung ist zufällig.</p>
+          <p className="px-1 pt-3 text-[13px] text-mut">{balanced ? "Gesetzt wird nach Stärke. Die Namen stehen mit dem Start fest." : "Die Namen stehen erst beim Start fest: Die Auslosung ist zufällig."}</p>
         </div>
         <div className="border-t border-line px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3">
           <Button onClick={onClose} className="w-full">

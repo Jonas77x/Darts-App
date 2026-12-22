@@ -1,5 +1,5 @@
 import type { Coll, DocOf } from "./types";
-import { parentOf, type Filter, type Store } from "./store";
+import { parentOf, type Filter, type Snapshot, type Store } from "./store";
 
 const KEY = (c: Coll) => `darts.data.v1.${c}`;
 
@@ -10,6 +10,8 @@ export class LocalStore implements Store {
   readonly mode = "local" as const;
   private listeners = new Set<Listener>();
   private ch: BroadcastChannel | null | undefined;
+  /** Lists as last read, so the screens get the same object until something changes. */
+  private known = new Map<string, Snapshot<Coll>>();
 
   /** Storage and channel are opened on first use, so the class can be created while pre-rendering. */
   constructor(private custom?: Storage) {}
@@ -44,6 +46,7 @@ export class LocalStore implements Store {
   }
 
   private notify(coll: Coll, broadcast = true) {
+    for (const key of this.known.keys()) if (key.startsWith(`${coll}|`)) this.known.delete(key);
     for (const l of this.listeners) if (l.coll === coll) l.cb(this.filtered(coll, l.filter) as never[]);
     if (broadcast) this.channel?.postMessage(coll);
   }
@@ -64,7 +67,9 @@ export class LocalStore implements Store {
   }
 
   async putIfAbsent<C extends Coll>(coll: C, doc: DocOf<C>) {
-    if (!this.read(coll)[doc.id]) await this.put(coll, doc);
+    if (this.read(coll)[doc.id]) return false;
+    await this.put(coll, doc);
+    return true;
   }
 
   async remove(coll: Coll, id: string) {
@@ -80,5 +85,15 @@ export class LocalStore implements Store {
     void this.channel; // start listening to other tabs
     queueMicrotask(() => cb(this.filtered(coll, filter)));
     return () => void this.listeners.delete(l);
+  }
+
+  peek<C extends Coll>(coll: C, filter?: Filter): Snapshot<C> {
+    const key = `${coll}|${filter?.parent ?? "*"}`;
+    let snap = this.known.get(key) as Snapshot<C> | undefined;
+    if (!snap) {
+      snap = { docs: this.filtered(coll, filter), settled: true };
+      this.known.set(key, snap as Snapshot<Coll>);
+    }
+    return snap;
   }
 }

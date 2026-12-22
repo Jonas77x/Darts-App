@@ -65,11 +65,11 @@ export default function TrainingPage() {
     return r;
   }, [games, me]);
 
-  const start = async (id: DrillId) => {
+  const start = (id: DrillId) => {
     if (!me) return;
     const d = DRILLS.find((x) => x.id === id)!;
     const g = newFreeGame([me], { ...DEFAULT_SETTINGS, legsToWin: 1, setsToWin: 0 }, d.mode, d.opts);
-    await store.put("games", g);
+    void store.put("games", g).catch(() => {});
     router.push(`/spiel/?id=${g.id}`);
   };
 

@@ -120,6 +120,9 @@ body:has(.app[data-theme="dark"]) {
 .app .streak{position:absolute;height:14px;border-radius:7px;opacity:.9;transform:rotate(-14deg);pointer-events:none}
 @keyframes a-streak{from{transform:translateX(-60px) rotate(-14deg);opacity:0}}
 .app .streak{animation:a-streak .7s cubic-bezier(.2,.8,.2,1) both}
+/* Loading text only after a moment: most of the time everything is there at once. */
+@keyframes a-late{from{opacity:0}}
+.late{animation:a-late .2s .6s both}
 @keyframes a-blink{50%{opacity:.2}}
 .app .blink{animation:a-blink 1s steps(2) infinite}
 @keyframes a-zoom{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}

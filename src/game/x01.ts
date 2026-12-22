@@ -8,6 +8,7 @@
  * or edits an earlier dart.
  */
 import { makeScore, MISS, type Multiplier, type Score } from "@/vision/board";
+import { suggestCheckout } from "./checkout";
 
 export type Dart = Score;
 
@@ -240,6 +241,16 @@ export function addTotal(state: MatchState, turns: Turn[], total: number, darts 
   return [...base, { kind: "total", total, darts }];
 }
 
+/** Totals nobody can throw with three darts. */
+const IMPOSSIBLE = new Set([163, 166, 169, 172, 173, 175, 176, 178, 179]);
+
+/** Why this total can't be right for the player to throw, or null if it can. */
+export function totalProblem(state: MatchState, total: number): string | null {
+  if (!Number.isInteger(total) || total < 0 || total > 180 || IMPOSSIBLE.has(total)) return `${total} geht nicht mit 3 Darts`;
+  if (state.current !== null && state.remaining[state.current] === total && !suggestCheckout(total, 3, state.settings.out)) return `${total} kann man nicht ausmachen`;
+  return null;
+}
+
 /** Remove the last dart (or the last total). */
 export function undo(turns: Turn[]): Turn[] {
   const last = turns[turns.length - 1];
@@ -270,9 +281,13 @@ export function bestOfToWin(bestOf: number): number {
   return Math.floor(bestOf / 2) + 1;
 }
 
+export function bestOfLegs(legsToWin: number): string {
+  return legsToWin === 1 ? "1 Leg" : `Best of ${legsToWin * 2 - 1} Legs`;
+}
+
 export function describeSettings(s: X01Settings): string {
   const out = s.out === "double" ? "Double Out" : s.out === "master" ? "Master Out" : "Single Out";
-  const legs = `Best of ${s.legsToWin * 2 - 1} Legs`;
+  const legs = bestOfLegs(s.legsToWin);
   const sets = s.setsToWin > 0 ? `Best of ${s.setsToWin * 2 - 1} Sets, ` : "";
   return `${s.start} · ${sets}${legs} · ${s.doubleIn ? "Double In · " : ""}${out}`;
 }

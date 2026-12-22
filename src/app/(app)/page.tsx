@@ -7,8 +7,7 @@ import { useMemo } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { Tournament } from "@/data/types";
-import { describeSettings } from "@/game/x01";
-import { isX01, startMatch } from "@/logic/evening";
+import { describeGame, isX01, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
@@ -80,7 +79,7 @@ function Running({ t }: { t: Tournament }) {
   return (
     <div className="flex flex-col gap-3 wide:gap-4">
       <div className="px-1 text-[13px] font-semibold text-mut wide:px-0">
-        {FORMAT[t.format]} · {t.structure.players.length} Spieler · {describeSettings(t.settings)}
+        {FORMAT[t.format]} · {t.structure.players.length} Spieler · {describeGame(t)}
       </div>
 
       {free.some((x) => x.match) && (

@@ -160,7 +160,7 @@ export function tips(a: Analysis): Tip[] {
     const weak = a.doubles.filter((d) => d.attempts >= 4).sort((x, y) => x.hits / x.attempts - y.hits / y.attempts)[0];
     out.push({
       title: "Doppel trainieren",
-      text: `Deine Checkout-Quote liegt bei ${pct(co)}.${weak ? ` Am schwersten fällt dir D${weak.target === 25 ? "Bull" : weak.target} (${weak.hits} von ${weak.attempts}).` : ""} Profi-Tipp: Bleib auf einer Seite, die sich teilt: D16 → D8 → D4. Wer D16 verfehlt und die 8 trifft, hat gleich wieder ein Doppel.`,
+      text: `Deine Checkout-Quote liegt bei ${pct(co)}.${weak ? ` Am schwersten fällt dir ${weak.target === 25 ? "das Bull" : `D${weak.target}`} (${weak.hits} von ${weak.attempts}).` : ""} Profi-Tipp: Bleib auf einer Seite, die sich teilt: D16 → D8 → D4. Wer D16 verfehlt und die 8 trifft, hat gleich wieder ein Doppel.`,
       drill: "bobs27",
     });
   }

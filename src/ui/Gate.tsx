@@ -9,11 +9,24 @@ import { Button } from "./bits";
 export function Gate({ children }: { children: React.ReactNode }) {
   const { auth } = useApp();
   if (auth === "member") return <>{children}</>;
-  if (auth === "loading") return <div className="flex min-h-[100dvh] items-center justify-center text-mut">Lädt …</div>;
+  // Only shows up if starting takes a moment (see .late).
+  if (auth === "loading") return <div className="late flex min-h-[100dvh] items-center justify-center text-mut">Lädt …</div>;
+  if (auth === "offline") return <NoConnection />;
   return (
     <Suspense>
       <Login />
     </Suspense>
+  );
+}
+
+function NoConnection() {
+  const { retry } = useApp();
+  return (
+    <main className="safe-x mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col justify-center gap-4">
+      <h1 className="text-[28px] font-bold">Keine Verbindung</h1>
+      <p className="text-[15px] text-mut">Der Server ist gerade nicht erreichbar. Prüfe dein Internet und versuch es noch einmal.</p>
+      <Button onClick={retry}>Nochmal versuchen</Button>
+    </main>
   );
 }
 

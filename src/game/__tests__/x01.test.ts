@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parseScore } from "@/vision/board";
-import { addDart, addTotal, correctDart, DEFAULT_SETTINGS, playMatch, undo, type Turn, type X01Settings } from "../x01";
+import { addDart, addTotal, correctDart, DEFAULT_SETTINGS, playMatch, totalProblem, undo, type Turn, type X01Settings } from "../x01";
 import { checkoutLabel, suggestCheckout } from "../checkout";
 import { average, checkoutRate, matchStats } from "../stats";
+import { replay } from "../replay";
 
 const d = (s: string) => parseScore(s)!;
 const darts = (...l: string[]): Turn => ({ kind: "darts", darts: l.map(d) });
@@ -122,5 +123,28 @@ describe("Checkout", () => {
       expect(c!.reduce((s, x) => s + x.points, 0)).toBe(r);
       expect(c![c!.length - 1].multiplier).toBe(2);
     }
+  });
+});
+
+describe("totals", () => {
+  it("does not accept totals that can't be thrown or checked out", () => {
+    const s: X01Settings = { ...DEFAULT_SETTINGS, start: 301 };
+    const at = (left: number) => playMatch(s, 1, [{ kind: "total", total: 301 - left, darts: 3 }]);
+    expect(totalProblem(playMatch(s, 1, []), 180)).toBeNull();
+    expect(totalProblem(playMatch(s, 1, []), 179)).toContain("179");
+    expect(totalProblem(at(159), 159)).toContain("ausmachen");
+    expect(totalProblem(at(170), 170)).toBeNull();
+    expect(totalProblem(at(121), 140)).toBeNull(); // simply a bust
+  });
+});
+
+describe("replay", () => {
+  it("plays a finished match again after a correction", () => {
+    const s: X01Settings = { ...DEFAULT_SETTINGS, start: 301, legsToWin: 1 };
+    const g = { id: "g", settings: s, players: ["a"], starter: 0, result: {}, finishedAt: 1, turns: [{ kind: "total", total: 180, darts: 3 }, { kind: "total", total: 121, darts: 3 }] as Turn[] };
+    const first = replay(g);
+    expect(replay({ ...g, turns: g.turns.map((t) => ({ ...t })) })).toBe(first);
+    const fixed = replay({ ...g, turns: [{ kind: "total", total: 100, darts: 3 }, g.turns[1]] });
+    expect(fixed.remaining[0]).toBe(80);
   });
 });

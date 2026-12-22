@@ -8,20 +8,25 @@ import { playMatch, type MatchState, type Turn, type X01Settings } from "./x01";
 
 type Replayable = { id?: string; settings: X01Settings; players: string[]; turns: Turn[]; starter: number; result?: unknown; finishedAt?: number | null };
 
-const cache = new Map<string, { state: MatchState; stats: PlayerStats[] | null }>();
+const cache = new Map<string, { turns: Turn[]; starter: number; state: MatchState; stats: PlayerStats[] | null }>();
 const MAX = 2000;
+
+const same = (a: Turn[], b: Turn[]) => a === b || (a.length === b.length && JSON.stringify(a) === JSON.stringify(b));
 
 function entry(g: Replayable) {
   const done = !!g.result && !!g.id;
-  const key = `${g.id}|${g.turns.length}|${g.finishedAt ?? 0}`;
   if (done) {
-    const hit = cache.get(key);
-    if (hit) return hit;
+    const hit = cache.get(g.id!);
+    // Corrected afterwards: play it again.
+    if (hit && hit.starter === g.starter && same(hit.turns, g.turns)) {
+      hit.turns = g.turns;
+      return hit;
+    }
   }
-  const e = { state: playMatch(g.settings, g.players.length, g.turns, g.starter), stats: null as PlayerStats[] | null };
+  const e = { turns: g.turns, starter: g.starter, state: playMatch(g.settings, g.players.length, g.turns, g.starter), stats: null as PlayerStats[] | null };
   if (done) {
     if (cache.size >= MAX) cache.delete(cache.keys().next().value!);
-    cache.set(key, e);
+    cache.set(g.id!, e);
   }
   return e;
 }

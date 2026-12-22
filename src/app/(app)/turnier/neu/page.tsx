@@ -110,7 +110,7 @@ export default function NeuesTurnier() {
           {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
           <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
 
-          <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} />}>Modus</SectionTitle>
+          <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} balanced={balance} />}>Modus</SectionTitle>
           <Card className="flex flex-col gap-3 p-3">
             <Segmented
               label="Modus"

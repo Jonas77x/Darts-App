@@ -7,20 +7,31 @@ import { PLAYER_COLORS } from "./colors";
 import { Badge } from "./bits";
 
 /** Tap players to select them (in order). New guests can be added on the spot. */
-export function PlayerPicker({ players, selected, onChange, max }: { players: Player[]; selected: string[]; onChange: (ids: string[]) => void; max?: number }) {
+export function PlayerPicker({ players, selected, onChange, max, swap = false }: { players: Player[]; selected: string[]; onChange: (ids: string[]) => void; max?: number; /** When full, a new pick replaces the last one. */ swap?: boolean }) {
   const { store } = useApp();
   const [name, setName] = useState("");
-  const toggle = (id: string) => {
-    if (selected.includes(id)) onChange(selected.filter((x) => x !== id));
-    else if (!max || selected.length < max) onChange([...selected, id]);
+  const [hint, setHint] = useState<string | null>(null);
+  const pick = (id: string) => {
+    if (!max || selected.length < max) onChange([...selected, id]);
+    else if (swap) onChange([...selected.slice(0, max - 1), id]);
   };
-  const add = async () => {
+  const toggle = (id: string) => (selected.includes(id) ? onChange(selected.filter((x) => x !== id)) : pick(id));
+  const add = () => {
     const n = name.trim();
     if (!n) return;
+    setHint(null);
+    const known = players.find((p) => p.name.trim().toLowerCase() === n.toLowerCase());
+    if (known) {
+      // Two players with the same name could not be told apart (and would split the statistics).
+      setHint(`${known.name} gibt es schon und ist jetzt ausgewählt. Für jemand anderen nimm einen anderen Namen, z. B. „${known.name} 2“.`);
+      setName("");
+      if (!selected.includes(known.id)) pick(known.id);
+      return;
+    }
     const p: Player = { id: newId(), name: n, color: PLAYER_COLORS[players.length % PLAYER_COLORS.length], updatedAt: Date.now() };
-    await store.put("players", p);
+    void store.put("players", p).catch(() => setHint("Der Spieler konnte nicht angelegt werden."));
     setName("");
-    if (!max || selected.length < max) onChange([...selected, p.id]);
+    pick(p.id);
   };
   return (
     <div className="flex flex-col gap-2">
@@ -36,12 +47,13 @@ export function PlayerPicker({ players, selected, onChange, max }: { players: Pl
           );
         })}
       </div>
-      <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), void add())}>
+      <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), add())}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Neuer Spieler" maxLength={20} className="min-h-[44px] min-w-0 flex-1 rounded-lg bg-card px-4 text-[16px] outline-none ring-link focus:ring-2" />
         <button type="submit" className="min-h-[44px] rounded-lg bg-fill px-4 text-[15px] font-semibold">
           Hinzufügen
         </button>
       </form>
+      {hint && <p className="px-1 text-[13px] text-mut" role="status">{hint}</p>}
     </div>
   );
 }
