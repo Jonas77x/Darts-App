@@ -51,9 +51,9 @@ export function Duels({ games, players }: { games: Game[]; players: Players }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 wide:grid-cols-2 wide:gap-4">
         {select(pa, setA, "Spieler links")}
-        <span className="chalk text-[18px] font-extrabold text-mut">v</span>
+        <span className="chalk text-[18px] font-extrabold text-mut wide:hidden">v</span>
         {select(pb, setB, "Spieler rechts")}
       </div>
 
@@ -65,8 +65,8 @@ export function Duels({ games, players }: { games: Game[]; players: Players }) {
         </Card>
       ) : (
         duel && (
-          <>
-            <div className="plate grit relative overflow-hidden px-3 pb-4 pt-3 text-center">
+          <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:grid-rows-[auto_auto_1fr] wide:gap-x-4">
+            <div className="plate grit relative overflow-hidden px-3 pb-4 pt-3 text-center wide:py-6">
               <span className="streak w-[130px]" style={{ top: 4, left: -16, height: 14, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
               <span className="streak w-[110px]" style={{ bottom: 8, right: -20, height: 12, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".15s" }} />
               <div className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">HEAD TO HEAD</div>
@@ -94,12 +94,12 @@ export function Duels({ games, players }: { games: Game[]; players: Players }) {
               </div>
             </div>
 
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden wide:col-start-2 wide:row-span-3 wide:row-start-1 wide:flex wide:flex-col wide:self-start">
               {rows.map(([label, f, fmt]) => {
                 const x = f(duel.stats[0]);
                 const y = f(duel.stats[1]);
                 return (
-                  <div key={label} className="num grid grid-cols-[1fr_auto_1fr] items-center border-t border-line px-4 py-2.5 first:border-t-0">
+                  <div key={label} className="num grid grid-cols-[1fr_auto_1fr] items-center border-t border-line px-4 py-2.5 first:border-t-0 wide:py-3.5">
                     <span className={`text-left text-[17px] ${x > y ? "font-extrabold" : "font-medium text-mut"}`}>{fmt(x)}</span>
                     <span className="text-[13px] font-semibold text-mut">{label}</span>
                     <span className={`text-right text-[17px] ${y > x ? "font-extrabold" : "font-medium text-mut"}`}>{fmt(y)}</span>
@@ -109,7 +109,7 @@ export function Duels({ games, players }: { games: Game[]; players: Players }) {
             </Card>
 
             <div className="px-1 pt-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut">Letzte Matches</div>
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden wide:self-start">
               {duel.games.slice(0, 10).map((g) => (
                 <div key={g.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5 first:border-t-0">
                   <span className="w-[88px] shrink-0 text-[14px] text-mut">{new Date(g.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" })}</span>
@@ -122,7 +122,7 @@ export function Duels({ games, players }: { games: Game[]; players: Players }) {
                 </div>
               ))}
             </Card>
-          </>
+          </div>
         )
       )}
     </div>

@@ -76,7 +76,7 @@ export default function TrainingPage() {
   return (
     <Shell>
       <PageHeader title="Training" sub="Heatmap, Quoten, Tipps und Übungen" />
-      <div className="safe-x mx-auto flex w-full max-w-[720px] flex-col gap-3 pb-10">
+      <div className="page safe-x mx-auto flex w-full max-w-[720px] flex-col gap-3 pb-10 wide:gap-4">
         {!me ? (
           <Card className="flex flex-col gap-3 p-5">
             <p>Leg im Profil fest, wer du bist. Dann siehst du hier dein Training.</p>
@@ -106,24 +106,32 @@ export default function TrainingPage() {
 
             {a && a.darts > 0 && <Numbers a={a} />}
 
-            <Section title="Tipps für dich">
-              <div className="flex flex-col gap-2.5">
-                {tipList.map((t) => (
-                  <TipCard key={t.title} tip={t} onDrill={start} />
-                ))}
-              </div>
-            </Section>
-
-            {a && a.darts > 0 && (
-              <>
-                <Section title="Heatmap">
-                  <Heatmap fields={a.fields} total={a.darts} />
+            {/* Landscape: heatmap left, tips and quotas right. */}
+            <div className="contents wide:grid wide:grid-cols-2 wide:items-start wide:gap-4">
+              {a && a.darts > 0 && (
+                <div className="order-1 wide:order-none">
+                  <Section title="Heatmap">
+                    <Heatmap fields={a.fields} total={a.darts} />
+                  </Section>
+                </div>
+              )}
+              <div className={`contents wide:flex wide:min-w-0 wide:flex-col wide:gap-3 ${a && a.darts > 0 ? "" : "wide:col-span-2"}`}>
+                <Section title="Tipps für dich">
+                  <div className="flex flex-col gap-2.5">
+                    {tipList.map((t) => (
+                      <TipCard key={t.title} tip={t} onDrill={start} />
+                    ))}
+                  </div>
                 </Section>
-                {a.bed.darts >= 10 && <Bed a={a} />}
-                {a.doubles.length > 0 && <Doubles a={a} />}
-                <p className="px-1 text-[12px] text-mut">Ausgewertet: {a.games} {a.games === 1 ? "Spiel" : "Spiele"} (501 und Co.) mit {a.darts} einzeln eingetippten Darts. Summen-Eingaben zählen hier nicht.</p>
-              </>
-            )}
+                {a && a.darts > 0 && (
+                  <div className="order-2 flex flex-col gap-3 wide:order-none">
+                    {a.bed.darts >= 10 && <Bed a={a} />}
+                    {a.doubles.length > 0 && <Doubles a={a} />}
+                    <p className="px-1 text-[12px] text-mut">Ausgewertet: {a.games} {a.games === 1 ? "Spiel" : "Spiele"} (501 und Co.) mit {a.darts} einzeln eingetippten Darts. Summen-Eingaben zählen hier nicht.</p>
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>

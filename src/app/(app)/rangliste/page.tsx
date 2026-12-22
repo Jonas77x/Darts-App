@@ -57,7 +57,7 @@ function Rangliste() {
   return (
     <Shell>
       <PageHeader title="Rangliste" sub={season ? `${season.name} · ${data?.played ?? 0} von ${season.evenings} Abenden` : undefined} />
-      <div className="safe-x mx-auto flex w-full max-w-[900px] flex-col gap-3 pb-8">
+      <div className="page safe-x mx-auto flex w-full max-w-[900px] flex-col gap-3 pb-8">
         <Segmented
           label="Ansicht"
           value={tab}
@@ -165,7 +165,8 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
   };
 
   return (
-    <>
+    <div className="contents wide:grid wide:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] wide:items-start wide:gap-4">
+      <div className="contents wide:flex wide:flex-col wide:gap-4">
       {data.champion && (
         <Card className="pop flex items-center gap-4 p-4">
           <Badge player={players.get(data.champion)} size={52} />
@@ -213,7 +214,9 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
           </table>
         </Card>
       )}
-      <p className="px-1 text-[13px] text-mut">
+      </div>
+      <div className="contents wide:flex wide:flex-col wide:gap-3">
+      <p className="px-1 text-[13px] text-mut wide:order-1">
         {size >= 2 ? `Über der Linie: Play-offs der besten ${size}. ` : "Keine Play-offs: Wer am Ende vorne liegt, gewinnt die Saison. "}
         Pro Abend: Sieg {pts.win}, Finale {pts.final}, Halbfinale {pts.semi} Punkte. Bei Gleichstand zählt die Leg-Differenz.
       </p>
@@ -248,8 +251,10 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
 
       {data.evenings.length > 0 && (
         <>
-          <SectionTitle>Abende</SectionTitle>
-          <Card>
+          <div className="wide:-order-1 wide:-mb-3 wide:-mt-4">
+            <SectionTitle>Abende</SectionTitle>
+          </div>
+          <Card className="wide:-order-1">
             {[...data.evenings].reverse().map((t, i) => (
               <div key={t.id}>
                 {i > 0 && <Divider />}
@@ -263,7 +268,8 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
           </Card>
         </>
       )}
-    </>
+      </div>
+    </div>
   );
 }
 

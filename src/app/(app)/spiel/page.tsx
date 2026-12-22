@@ -79,66 +79,70 @@ function NewGame() {
   return (
     <Shell>
       <PageHeader title="1v1" sub="Ungewertet, zählt nicht für die Rangliste" />
-      <div className="safe-x mx-auto flex max-w-[640px] flex-col gap-5 pb-10">
-        <Segmented
-          label="Gegner"
-          value={vs}
-          options={[
-            { value: "people", label: "Gegen einen Freund" },
-            { value: "bot", label: "Gegen den Bot" },
-          ]}
-          onChange={setVs}
-        />
-        <Field label={bot ? "Wer spielt gegen den Bot?" : "Wer spielt? (Reihenfolge = Wurfreihenfolge)"}>
-          <PlayerPicker players={all ?? []} selected={people} onChange={(ids) => setSel(bot ? ids.slice(-1) : ids.slice(-2))} max={2} />
-        </Field>
-        {bot && (
-          <>
-            <Field label="Stärke des Bots (3-Dart-Average)">
-              <div className="plate grit flex items-center gap-4 px-4 py-3">
-                <div className="num chalk shrink-0 text-[40px] font-extrabold leading-none text-cy">{level}</div>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-[15px] font-bold">{botClass(level)}</span>
-                  <input
-                    type="range"
-                    min={BOT_MIN}
-                    max={BOT_MAX}
-                    step={5}
-                    value={level}
-                    onChange={(e) => setLevel(Number(e.target.value))}
-                    aria-label="Stärke des Bots"
-                    className="w-full accent-[#62d8e8]"
-                  />
+      <div className="page safe-x mx-auto flex max-w-[640px] flex-col gap-5 pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-8">
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-5">
+          <Segmented
+            label="Gegner"
+            value={vs}
+            options={[
+              { value: "people", label: "Gegen einen Freund" },
+              { value: "bot", label: "Gegen den Bot" },
+            ]}
+            onChange={setVs}
+          />
+          <Field label={bot ? "Wer spielt gegen den Bot?" : "Wer spielt? (Reihenfolge = Wurfreihenfolge)"}>
+            <PlayerPicker players={all ?? []} selected={people} onChange={(ids) => setSel(bot ? ids.slice(-1) : ids.slice(-2))} max={2} />
+          </Field>
+          {bot && (
+            <>
+              <Field label="Stärke des Bots (3-Dart-Average)">
+                <div className="plate grit flex items-center gap-4 px-4 py-3">
+                  <div className="num chalk shrink-0 text-[40px] font-extrabold leading-none text-cy">{level}</div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span className="text-[15px] font-bold">{botClass(level)}</span>
+                    <input
+                      type="range"
+                      min={BOT_MIN}
+                      max={BOT_MAX}
+                      step={5}
+                      value={level}
+                      onChange={(e) => setLevel(Number(e.target.value))}
+                      aria-label="Stärke des Bots"
+                      className="w-full accent-[#62d8e8]"
+                    />
+                  </div>
                 </div>
-              </div>
-            </Field>
-            <Field label="Wer beginnt?">
-              <Segmented
-                label="Wer beginnt?"
-                value={starter}
-                options={[
-                  { value: "me", label: "Ich" },
-                  { value: "bot", label: "Bot" },
-                  { value: "random", label: "Zufall" },
-                ]}
-                onChange={setStarter}
-              />
-            </Field>
-          </>
-        )}
-        <GameForm value={setup} onChange={setSetup} />
-        <Button
-          disabled={bot ? people.length < 1 : people.length < 2}
-          onClick={async () => {
-            const ids = bot ? [people[0], botId(level)] : people;
-            const g = newFreeGame(ids, setup.settings, setup.mode, setup.modeOpts);
-            if (bot) g.starter = starter === "bot" ? 1 : starter === "random" ? Math.round(Math.random()) : 0;
-            await store.put("games", g);
-            router.replace(`/spiel/?id=${g.id}`);
-          }}
-        >
-          {bot ? "Gegen den Bot spielen" : "Spiel starten"}
-        </Button>
+              </Field>
+              <Field label="Wer beginnt?">
+                <Segmented
+                  label="Wer beginnt?"
+                  value={starter}
+                  options={[
+                    { value: "me", label: "Ich" },
+                    { value: "bot", label: "Bot" },
+                    { value: "random", label: "Zufall" },
+                  ]}
+                  onChange={setStarter}
+                />
+              </Field>
+            </>
+          )}
+        </div>
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-5">
+          <GameForm value={setup} onChange={setSetup} />
+          <Button
+            disabled={bot ? people.length < 1 : people.length < 2}
+            onClick={async () => {
+              const ids = bot ? [people[0], botId(level)] : people;
+              const g = newFreeGame(ids, setup.settings, setup.mode, setup.modeOpts);
+              if (bot) g.starter = starter === "bot" ? 1 : starter === "random" ? Math.round(Math.random()) : 0;
+              await store.put("games", g);
+              router.replace(`/spiel/?id=${g.id}`);
+            }}
+          >
+            {bot ? "Gegen den Bot spielen" : "Spiel starten"}
+          </Button>
+        </div>
       </div>
     </Shell>
   );

@@ -107,11 +107,12 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
 
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
-      <div className="flex items-center justify-between gap-2">
+      <div className="sc-top flex items-center justify-between gap-2">
         <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
           ‹ Zurück
         </button>
-        <span className="text-[13px] font-bold uppercase tracking-wide text-mut">{modeName}</span>
+        <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
+        <span className="text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]">{modeName}</span>
       </div>
 
       <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""}`}>
@@ -143,8 +144,13 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
 
           {!finished && (
             <>
-              {hint && <div className="px-1 text-[13px] font-bold uppercase tracking-wide text-mut">{hint}</div>}
-              <div className="grid grid-cols-3 gap-1.5">
+              {(hint || edit !== null) && (
+                <div className="sc-slot contents">
+                  {hint && <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${edit !== null ? "sc-off" : ""}`}>{hint}</div>}
+                  {edit !== null && <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
+                </div>
+              )}
+              <div className="sc-darts grid grid-cols-3 gap-1.5">
                 {[0, 1, 2].map((k) => {
                   const d = state.currentDarts[k];
                   if (!d)
@@ -160,7 +166,6 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
                   );
                 })}
               </div>
-              {edit !== null && <div className="px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein.</div>}
             </>
           )}
         </div>
@@ -168,12 +173,12 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
         {!finished && watch ? (
           <WatchPanel onTakeOver={watch} />
         ) : !finished ? (
-          <div className="mt-auto flex flex-col gap-1.5">
-            <div className={`flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
+          <div className="pad mt-auto flex flex-col gap-1.5">
+            <div className={`pad-keys flex flex-col gap-1.5 ${botToThrow ? "pointer-events-none opacity-40" : ""}`} aria-hidden={botToThrow ? true : undefined}>
               <Keypad mult={mult} setMult={setMult} onDart={throwDart} onUndo={undoMine} />
             </div>
             {botToThrow && (
-              <div className="flex items-center justify-between gap-2 px-1">
+              <div className="pad-bot flex items-center justify-between gap-2 px-1">
                 <span className="blink text-[14px] font-bold uppercase tracking-wide text-hi">{name(game.players.indexOf(botToThrow))} wirft …</span>
                 <button onClick={undoMine} className="min-h-[40px] text-[15px] font-semibold text-link">
                   Meinen letzten Dart zurück
@@ -237,9 +242,9 @@ function NameCell({ pid, players, ranks, active }: { pid: string; players: Map<s
   return (
     <span className={`flex w-full min-w-0 items-center justify-center gap-1.5 rounded-[3px] bg-white px-1.5 py-1 text-[#1c1f26] ${active ? "shadow-[inset_0_-3px_0_#d63cf0]" : ""}`}>
       <Flag code={p?.flag} onLight showCode={false} />
-      <span className="truncate text-[17px] font-extrabold">
+      <span className="tv-cname truncate text-[17px] font-extrabold">
         {p?.name ?? "?"}
-        {rank && <span className="ml-1 text-[13px] font-semibold text-[#6b7180]">({rank})</span>}
+        {rank && <span className="tv-rank ml-1 text-[13px] font-semibold text-[#6b7180]">({rank})</span>}
       </span>
     </span>
   );
@@ -248,7 +253,7 @@ function NameCell({ pid, players, ranks, active }: { pid: string; players: Map<s
 function Mark({ n }: { n: number }) {
   if (n <= 0) return <span className="inline-block h-6 w-6" />;
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-label={`${n} von 3`} className={n >= 3 ? "text-cy" : "text-white"}>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-label={`${n} von 3`} className={`tv-mark ${n >= 3 ? "text-cy" : "text-white"}`}>
       <path d="M6 18L18 6" />
       {n >= 2 && <path d="M6 6l12 12" />}
       {n >= 3 && <circle cx="12" cy="12" r="10" strokeWidth="2" />}
@@ -260,16 +265,15 @@ function CricketBoard({ state, game, players, ranks }: BoardProps) {
   if (state.leg.kind !== "cricket") return null;
   const s = state.leg;
   const n = game.players.length;
-  const cols = `grid-cols-[52px_repeat(${n},minmax(0,1fr))]`;
   return (
-    <div className="plate grit num overflow-hidden">
-      <div className={`grid ${cols} items-end gap-x-1 border-b border-plate-line px-2 pb-1.5 pt-2`} style={{ gridTemplateColumns: `52px repeat(${n}, minmax(0, 1fr))` }}>
+    <div className="tv-board plate grit num overflow-hidden">
+      <div className="grid items-end gap-x-1 border-b border-plate-line px-2 pb-1.5 pt-2" style={{ gridTemplateColumns: `var(--tv-field) repeat(${n}, minmax(0, 1fr))` }}>
         <span />
         {game.players.map((pid, i) => (
           <div key={pid} className={`relative flex min-w-0 flex-col items-center ${i === state.current ? "" : "opacity-80"}`}>
             <NameCell pid={pid} players={players} ranks={ranks} active={i === state.current} />
             <span className="text-[12px] font-semibold text-plate-mut">Legs {state.legsTotal[i]}</span>
-            <span key={s.score[i]} className="pop text-[30px] font-bold leading-tight text-cy">{s.score[i]}</span>
+            <span key={s.score[i]} className="tv-points pop text-[30px] font-bold leading-tight text-cy">{s.score[i]}</span>
             {i === state.current && <span className="absolute -bottom-1.5 left-1/4 right-1/4 h-1 bg-cy" />}
           </div>
         ))}
@@ -277,8 +281,8 @@ function CricketBoard({ state, game, players, ranks }: BoardProps) {
       {CRICKET_NUMBERS.map((num, k) => {
         const closedAll = s.marks.every((m) => m[k] >= 3);
         return (
-          <div key={num} className={`grid h-9 items-center gap-x-1 border-t border-plate-line px-2 first:border-t-0 ${closedAll ? "opacity-35" : ""}`} style={{ gridTemplateColumns: `52px repeat(${n}, minmax(0, 1fr))` }}>
-            <span className="text-[18px] font-extrabold">{num === 25 ? "Bull" : num}</span>
+          <div key={num} className={`tv-line grid h-9 items-center gap-x-1 border-t border-plate-line px-2 first:border-t-0 ${closedAll ? "opacity-35" : ""}`} style={{ gridTemplateColumns: `var(--tv-field) repeat(${n}, minmax(0, 1fr))` }}>
+            <span className="tv-field text-[18px] font-extrabold">{num === 25 ? "Bull" : num}</span>
             {game.players.map((pid, i) => (
               <span key={pid} className="flex justify-center">
                 <Mark n={s.marks[i][k]} />
@@ -296,9 +300,9 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
   const doubles = !!game.modeOpts?.atcDoubles;
   const solo = game.players.length === 1;
   if (s.kind === "cricket") return null;
-  const cols = "44px 84px";
+  const cols = "var(--tv-legs) var(--tv-rest)";
   return (
-    <div className="plate grit num">
+    <div className="tv-board tv-target plate grit num">
       <TvHeader label={solo ? "Training" : `First to ${state.legsToWin}`} cols={cols}>
         <span className="text-center">{solo ? "" : "Legs"}</span>
         <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : "Punkte"}</span>
@@ -318,7 +322,7 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
             cols={cols}
             below={
               bar && (
-                <div className="flex gap-[2px] px-4 pb-2">
+                <div className="tv-steps flex gap-[2px] px-4 pb-2">
                   {Array.from({ length: bar.steps }, (_, k) => (
                     <span key={k} className={`h-1.5 flex-1 rounded-sm ${k < bar.done ? "bg-[#1c1f26]" : k === bar.done && active ? "bg-[#d63cf0]" : "bg-[#d9dce2]"}`} />
                   ))}
@@ -326,8 +330,8 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
               )
             }
           >
-            <span className="text-center text-[20px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
-            <span key={String(big)} className="pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+            <span className="tv-small text-center text-[20px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
+            <span key={String(big)} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
               {big}
             </span>
           </TvRow>
@@ -342,18 +346,21 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
   const rows = summary(state);
   const solo = game.players.length === 1;
   return (
-    <div className="mt-1 flex flex-col gap-2.5">
-      <div className="plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
+    <div className="result mt-1 flex flex-col gap-2.5">
+      <div className="result-col">
+      <div className="result-plate plate grit px-3 pb-5 pt-5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
         <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
         <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)", animationDelay: ".2s" }} />
         <div className="relative text-[18px] font-semibold text-cy">{solo ? (game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[state.mode]) : name(w)}</div>
         <div className="zoom relative">
-          <span className="chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">{solo ? soloResult(state) : "WINNER"}</span>
+          <span className="result-word chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">{solo ? soloResult(state) : "WINNER"}</span>
         </div>
         {solo ? <div className="relative mt-1 text-[14px] font-semibold text-plate-mut">{soloSub(state)}</div> : <div className="num chalk relative mt-2 text-[30px] font-extrabold">{state.legsTotal.join(" : ")}</div>}
       </div>
-      <div className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
-        <table className="num w-full text-[14px]">
+      </div>
+      <div className="result-col">
+      <div className="order-1 up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".4s" }}>
+        <table className="num w-full text-[14px] side:text-[15px]">
           <thead>
             <tr className="text-[12px] text-mut">
               <th className="px-3 py-2 text-left font-semibold">{MODE_LABEL[state.mode]}</th>
@@ -380,16 +387,17 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
       </div>
       <MatchBadges game={game} name={name} />
       {next && (
-        <Button onClick={next.onClick} className="uppercase tracking-wide">
+        <Button onClick={next.onClick} className="order-4 uppercase tracking-wide">
           {next.label}
         </Button>
       )}
-      <Button kind="plain" onClick={onBack}>
+      <Button kind="plain" onClick={onBack} className="order-4">
         Zur Übersicht
       </Button>
-      <button onClick={onUndo} className="min-h-[44px] text-[15px] font-semibold text-mut">
+      <button onClick={onUndo} className="order-4 min-h-[44px] text-[15px] font-semibold text-mut">
         Letzten Dart zurücknehmen
       </button>
+      </div>
     </div>
   );
 }
