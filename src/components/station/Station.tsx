@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Point, Score } from "@/vision/board";
+import type { NearField, Point, Score } from "@/vision/board";
 import { boardToCanonical, calibrate, validateCalibration, type Calibration, type CanonicalView } from "@/vision/calibration";
 import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
 import { closestTurn, StationPipeline } from "@/vision/pipeline";
-import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
+import { fieldChoices, visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
 import { CameraWatch, clockMs, FrameGrabber, keepAwake, largestPicture, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
 import { drawBoardWires, drawMarker } from "@/lib/overlay";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveOptions, saveStats, type Options, type Stats } from "@/lib/settings";
@@ -27,6 +27,7 @@ import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/c
 import { nextZoom, zoomToFit } from "@/vision/zoom";
 import { log } from "@/lib/stationLog";
 import { configureUpload, sendDart, sendLog, sendReport } from "@/lib/stationUpload";
+import { FieldChoice } from "./FieldChoice";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -609,6 +610,15 @@ export default function Station() {
     return v ? { visit: v, done: true } : null;
   };
 
+  /** A dart of an already counted visit was changed. */
+  const countLateCorrection = (wasCorrected: boolean) => {
+    const s = loadStats();
+    if (!wasCorrected) s.visitsCorrected++;
+    s.dartsCorrected++;
+    saveStats(s);
+    setStats(s);
+  };
+
   const applyCorrection = (tip: Point | null, score: Score) => {
     const t = pipelineRef.current?.tracker;
     if (!t || !correcting) return;
@@ -622,14 +632,29 @@ export default function Station() {
     else t.addManualDart(tip, score);
     if (found.done) {
       // a finished visit: update the statistics and the stored training image
-      const s = loadStats();
-      if (!wasCorrected) s.visitsCorrected++;
-      s.dartsCorrected++;
-      saveStats(s);
-      setStats(s);
+      countLateCorrection(wasCorrected);
       void storeTraining(found.visit);
     }
     setCorrecting(null);
+    refresh();
+  };
+
+  /** One tap on a field offered for an unsure dart. */
+  const pickField = (visitId: number, dart: TrackedDart, field: NearField) => {
+    const p = pipelineRef.current;
+    const found = findVisit(visitId);
+    if (!p || !found) return;
+    const wasCorrected = found.visit.darts.some((d) => d.corrected);
+    const changed = field.score.label !== dart.score.label;
+    log("picked", { visit: visitId, dart: dart.id, from: dart.score.label, to: field.score.label });
+    const live = p.tracker.pickField(dart.id, field);
+    if (found.done && live) {
+      // the visit was sent before the answer: send the dart again with it
+      const crop = p.dartCrops.get(dart.id);
+      if (crop) sendDart(visitId, live, crop, p.view);
+      if (changed) countLateCorrection(wasCorrected);
+      void storeTraining(found.visit);
+    }
     refresh();
   };
 
@@ -806,6 +831,14 @@ export default function Station() {
       others: found.visit.darts.filter((d) => d.tip && d.id !== live?.id).map((d) => d.tip!),
     });
   };
+
+  // unsure darts of this visit, and of the last one: the darts are often pulled before anybody looks at the phone
+  const questions = [...(history[0] ? [history[0]] : []), ...(current ? [current] : [])].flatMap((v) =>
+    v.darts.flatMap((dart, i) => {
+      const choices = fieldChoices(dart);
+      return choices.length ? [{ visitId: v.id, dart, choices, title: `${v.done ? "Letzte Aufnahme, " : ""}Dart ${i + 1}` }] : [];
+    }),
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 p-3 pb-10" style={{ paddingTop: "max(env(safe-area-inset-top), 12px)" }}>
@@ -1008,6 +1041,13 @@ export default function Station() {
                 );
               })}
             </div>
+            {questions.length > 0 && (
+              <div className="mt-2 flex flex-col gap-2">
+                {questions.map((q) => (
+                  <FieldChoice key={q.dart.id} title={q.title} choices={q.choices} onPick={(f) => pickField(q.visitId, q.dart, f)} onOther={() => openCorrection(q.visitId, q.dart)} />
+                ))}
+              </div>
+            )}
             {notice && <div className="mt-2 rounded-md bg-sky-950 px-3 py-2 text-sm">{notice}</div>}
             <div className="mt-3 flex gap-2">
               <button className="flex-1 rounded-lg bg-background px-3 py-3 font-semibold" onClick={nextVisit}>
@@ -1047,7 +1087,7 @@ export default function Station() {
             </div>
             <div className="mt-1 flex justify-between text-foreground/60">
               <span>Ziel</span>
-              <span>90 %</span>
+              <span>100 %</span>
             </div>
             <div className="mt-1 flex justify-between text-foreground/60">
               <span>Licht / Bildrauschen</span>

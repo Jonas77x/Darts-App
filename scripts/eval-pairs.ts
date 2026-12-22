@@ -17,7 +17,7 @@ import { canonicalToBoard, DEFAULT_VIEW } from "../src/vision/calibration";
 import { loadNodeModel } from "../src/vision/eval/evaluate";
 import type { RGBAImage } from "../src/vision/image";
 import { cropImage, refineNewDarts } from "../src/vision/pipeline";
-import { DartTracker } from "../src/vision/tracker";
+import { DartTracker, fieldChoices } from "../src/vision/tracker";
 
 const args = process.argv.slice(2);
 const opt = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -57,7 +57,7 @@ async function main() {
     if (got === p.score) right++;
     errs.push(err);
     const c0 = Math.min(...classic.map(dist));
-    console.log(`${p.k.padEnd(5)} ${got === p.score ? "OK " : "BAD"} want ${p.score.padEnd(4)} got ${got.padEnd(4)} error ${err.toFixed(1).padStart(5)} mm (before the model ${c0.toFixed(1)}, sure ${sure.map((x) => x.toFixed(2)).join(" ")})${darts.length === 1 ? "" : ` ${darts.length} darts`}${best?.uncertain ? " (marked unsure)" : ""}`);
+    console.log(`${p.k.padEnd(5)} ${got === p.score ? "OK " : "BAD"} want ${p.score.padEnd(4)} got ${got.padEnd(4)} error ${err.toFixed(1).padStart(5)} mm (before the model ${c0.toFixed(1)}, sure ${sure.map((x) => x.toFixed(2)).join(" ")})${darts.length === 1 ? "" : ` ${darts.length} darts`}${best?.uncertain ? ` asks: ${fieldChoices(best).map((c) => c.score.label).join(" ") || "-"}` : ""}`);
   }
   errs.sort((a, b) => a - b);
   console.log(`${right}/${pairs.length} fields right, median ${errs[errs.length >> 1].toFixed(1)} mm, 90 % within ${errs[Math.floor(errs.length * 0.9)].toFixed(1)} mm`);
