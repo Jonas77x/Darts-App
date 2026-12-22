@@ -1,13 +1,17 @@
 "use client";
 
 import { useMemo } from "react";
-import type { Game, Player } from "@/data/types";
+import type { Game, Player, Tournament } from "@/data/types";
 import { eloRatings } from "@/logic/elo";
 import { Badge, Card } from "./bits";
 
 /** All-time Elo rating from tournament matches. */
-export function EloTable({ games, players }: { games: Game[]; players: Map<string, Player> }) {
-  const rows = useMemo(() => [...eloRatings(games)].sort((a, b) => b[1].rating - a[1].rating), [games]);
+export function EloTable({ games, tournaments, players }: { games: Game[]; tournaments: Tournament[]; players: Map<string, Player> }) {
+  const rows = useMemo(() => {
+    // Matches of a cancelled tournament don't count.
+    const off = new Set(tournaments.filter((t) => t.status === "cancelled").map((t) => t.id));
+    return [...eloRatings(games.filter((g) => !g.tournamentId || !off.has(g.tournamentId)))].sort((a, b) => b[1].rating - a[1].rating);
+  }, [games, tournaments]);
   if (rows.length === 0) return <Card className="p-5 text-mut">Noch keine Turnier-Matches. Die Elo-Wertung startet mit dem ersten Turnier.</Card>;
   return (
     <div className="contents wide:grid wide:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] wide:items-start wide:gap-4">

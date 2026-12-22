@@ -10,6 +10,7 @@ import type { Tournament } from "@/data/types";
 import { describeGame, isX01, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
+import { CancelTournament } from "@/ui/CancelTournament";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
@@ -175,6 +176,7 @@ function Running({ t }: { t: Tournament }) {
           <p className="px-1 text-[13px] text-mut wide:pt-2">
             Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, startet dort automatisch das nächste. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
           </p>
+          <CancelTournament t={t} />
         </div>
       </div>
     </div>
