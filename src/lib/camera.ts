@@ -28,6 +28,13 @@ export const clockMs = () => performance.now();
 
 export type ZoomRange = { min: number; max: number; step: number; value: number };
 
+/** The largest picture the phone says it can deliver (null if the browser does not tell). */
+export function largestPicture(stream: MediaStream | null): [number, number] | null {
+  const track = stream?.getVideoTracks()[0];
+  const caps = track?.getCapabilities?.();
+  return caps?.width?.max && caps.height?.max ? [caps.width.max, caps.height.max] : null;
+}
+
 type ZoomCaps = { zoom?: { min: number; max: number; step?: number } };
 type ZoomTrack = Omit<MediaStreamTrack, "getCapabilities"> & { getCapabilities?: () => ZoomCaps };
 

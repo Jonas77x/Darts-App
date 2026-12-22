@@ -264,6 +264,9 @@ export const MODEL_TIMEOUT_MS = 3000;
 /** Minimum model confidence to override the classical tip. */
 export const MODEL_MIN_CONFIDENCE = 0.15;
 
+/** Below this the tip counts as unsure and the station asks the player to check it. */
+export const MODEL_SURE = 0.55;
+
 /** Below this the model is sure that no dart landed there. */
 export const MODEL_NO_DART = 0.03;
 /** Outside this radius (mm) there is only the number ring. */
@@ -301,7 +304,7 @@ export async function refineNewDarts(
         drop.add(d);
         continue;
       }
-      tracker.refineDart(d.id, tip);
+      tracker.refineDart(d.id, tip, p.confidence < MODEL_SURE);
       kept.push(d);
     } else if (p && ((p.confidence < MODEL_MIN_CONFIDENCE && kept.length > 0) || (p.confidence < MODEL_NO_DART && onlyOnRing(view, d)))) drop.add(d);
   }
