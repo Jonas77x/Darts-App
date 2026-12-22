@@ -32,56 +32,59 @@ export default function Profil() {
           </Link>
         }
       />
-      <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
-        {editMe && me ? (
-          <Card>
-            <PlayerEditor player={me} onDone={() => setEditMe(false)} />
-          </Card>
-        ) : (
-          <Card className="flex items-center gap-4 p-4">
-            <Badge player={me} size={56} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[22px] font-bold">{me?.name ?? (online ? "Lädt …" : "Wer bist du?")}</div>
-              <div className="text-[14px] text-mut">{online ? "Dein Spieler" : "Spieler auf diesem Handy"}</div>
+      <div className="page safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4">
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col">
+          {editMe && me ? (
+            <Card>
+              <PlayerEditor player={me} onDone={() => setEditMe(false)} />
+            </Card>
+          ) : (
+            <Card className="flex items-center gap-4 p-4">
+              <Badge player={me} size={56} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[22px] font-bold">{me?.name ?? (online ? "Lädt …" : "Wer bist du?")}</div>
+                <div className="text-[14px] text-mut">{online ? "Dein Spieler" : "Spieler auf diesem Handy"}</div>
+              </div>
+              {me && (
+                <button onClick={() => setEditMe(true)} className="min-h-[44px] px-2 text-[15px] font-semibold text-link">
+                  Bearbeiten
+                </button>
+              )}
+            </Card>
+          )}
+          {!online && list && list.length > 0 && (
+            <div className="pt-2">
+              <select value={meId ?? ""} onChange={(e) => setMeId(e.target.value || null)} aria-label="Ich bin" className="min-h-[44px] w-full rounded-lg bg-card px-3 text-[16px]">
+                <option value="">Ich bin …</option>
+                {[...list].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            {me && (
-              <button onClick={() => setEditMe(true)} className="min-h-[44px] px-2 text-[15px] font-semibold text-link">
-                Bearbeiten
-              </button>
-            )}
+          )}
+
+          <Card className="mt-3">
+            <Row href="/einstellungen/">
+              <span className="flex-1">
+                Einstellungen
+                <span className="block text-[13px] text-mut">Hell/Dunkel, Caller-Ansage, Mitteilungen, Einführung</span>
+              </span>
+              <span className="text-mut">›</span>
+            </Row>
           </Card>
-        )}
-        {!online && list && list.length > 0 && (
-          <div className="pt-2">
-            <select value={meId ?? ""} onChange={(e) => setMeId(e.target.value || null)} aria-label="Ich bin" className="min-h-[44px] w-full rounded-lg bg-card px-3 text-[16px]">
-              <option value="">Ich bin …</option>
-              {[...list].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
 
-        <Card className="mt-3">
-          <Row href="/einstellungen/">
-            <span className="flex-1">
-              Einstellungen
-              <span className="block text-[13px] text-mut">Hell/Dunkel, Caller-Ansage, Mitteilungen, Einführung</span>
-            </span>
-            <span className="text-mut">›</span>
-          </Row>
-        </Card>
+          {online && isAdmin && <Invites />}
+          {online && isAdmin && <MembersAdmin />}
+        </div>
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:-mt-4">
+          <SectionTitle>Spieler</SectionTitle>
+          <PlayerList players={list ?? []} />
 
-        {online && isAdmin && <Invites />}
-        {online && isAdmin && <MembersAdmin />}
-
-        <SectionTitle>Spieler</SectionTitle>
-        <PlayerList players={list ?? []} />
-
-        {online && <AccountSection />}
-        {!online && <p className="px-1 pt-4 text-center text-[13px] text-mut">Die Daten liegen nur auf diesem Handy, bis die Online-Konten eingerichtet sind.</p>}
+          {online && <AccountSection />}
+          {!online && <p className="px-1 pt-4 text-center text-[13px] text-mut">Die Daten liegen nur auf diesem Handy, bis die Online-Konten eingerichtet sind.</p>}
+        </div>
       </div>
     </Shell>
   );

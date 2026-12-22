@@ -31,63 +31,68 @@ export default function Einstellungen() {
           </Link>
         }
       />
-      <div className="safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10">
-        <SectionTitle>Darstellung</SectionTitle>
-        <Segmented
-          label="Darstellung"
-          value={theme}
-          onChange={(v) => {
-            setTheme(v);
-            saveThemePref(v);
-          }}
-          options={[
-            { value: "auto", label: "Automatisch" },
-            { value: "light", label: "Hell" },
-            { value: "dark", label: "Dunkel" },
-          ]}
-        />
+      <div className="page safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4">
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:-mt-4">
+          <SectionTitle>Darstellung</SectionTitle>
+          <Segmented
+            label="Darstellung"
+            value={theme}
+            onChange={(v) => {
+              setTheme(v);
+              saveThemePref(v);
+            }}
+            options={[
+              { value: "auto", label: "Automatisch" },
+              { value: "light", label: "Hell" },
+              { value: "dark", label: "Dunkel" },
+            ]}
+          />
 
-        <SectionTitle>Beim Zählen</SectionTitle>
-        <Vibration />
+          <SectionTitle>Beim Zählen</SectionTitle>
+          <Vibration />
 
-        <SectionTitle>Caller-Ansage</SectionTitle>
-        <CallerSettings />
+          <div className="order-1 flex flex-col wide:order-none">
+            {online && <Notifications />}
 
-        {online && <Notifications />}
+            {!standalone && (
+              <>
+                <SectionTitle>Vollbild auf dem iPhone</SectionTitle>
+                <Card className="p-4 text-[15px] leading-relaxed">
+                  <ol className="list-decimal pl-5">
+                    <li>Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil).</li>
+                    <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
+                    <li>Die App ab jetzt über das neue Symbol öffnen: Sie läuft dann im Vollbild, auch quer.</li>
+                  </ol>
+                </Card>
+              </>
+            )}
 
-        {!standalone && (
-          <>
-            <SectionTitle>Vollbild auf dem iPhone</SectionTitle>
-            <Card className="p-4 text-[15px] leading-relaxed">
-              <ol className="list-decimal pl-5">
-                <li>Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil).</li>
-                <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
-                <li>Die App ab jetzt über das neue Symbol öffnen: Sie läuft dann im Vollbild, auch quer.</li>
-              </ol>
+            <SectionTitle>Hilfe und mehr</SectionTitle>
+            <Card>
+              <Row onClick={openTour}>
+                <span className="flex-1">Einführung ansehen</span>
+                <span className="text-mut">›</span>
+              </Row>
+              <Divider />
+              <Row href="/spiel/?neu=1">
+                <span className="flex-1">Freies Spiel</span>
+                <span className="text-mut">›</span>
+              </Row>
+              <Divider />
+              <Row href="/station/">
+                <span className="flex-1">
+                  Kamera-Station
+                  <span className="block text-[13px] text-mut">Handy an der Scheibe zählt automatisch (in Arbeit)</span>
+                </span>
+                <span className="text-mut">›</span>
+              </Row>
             </Card>
-          </>
-        )}
-
-        <SectionTitle>Hilfe und mehr</SectionTitle>
-        <Card>
-          <Row onClick={openTour}>
-            <span className="flex-1">Einführung ansehen</span>
-            <span className="text-mut">›</span>
-          </Row>
-          <Divider />
-          <Row href="/spiel/?neu=1">
-            <span className="flex-1">Freies Spiel</span>
-            <span className="text-mut">›</span>
-          </Row>
-          <Divider />
-          <Row href="/station/">
-            <span className="flex-1">
-              Kamera-Station
-              <span className="block text-[13px] text-mut">Handy an der Scheibe zählt automatisch (in Arbeit)</span>
-            </span>
-            <span className="text-mut">›</span>
-          </Row>
-        </Card>
+          </div>
+        </div>
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:-mt-4">
+          <SectionTitle>Caller-Ansage</SectionTitle>
+          <CallerSettings />
+        </div>
       </div>
     </Shell>
   );

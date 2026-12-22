@@ -24,11 +24,21 @@ export default function Start() {
 
   return (
     <Shell>
-      <PageHeader title={current ? current.name : "Nüchtern Darts"} sub={today} />
-      <div className="safe-x mx-auto flex max-w-[900px] flex-col pb-8">
+      <PageHeader title={current ? current.name : <IdleTitle />} sub={today} />
+      <div className="page safe-x mx-auto flex max-w-[900px] flex-col pb-8">
         {tournaments === undefined ? null : current ? <Running t={current} /> : <Idle last={last} />}
       </div>
     </Shell>
+  );
+}
+
+/** The app name; "Start" where the menu already shows the name (large landscape screens). */
+function IdleTitle() {
+  return (
+    <>
+      <span className="without-brand">Nüchtern Darts</span>
+      <span className="with-brand">Start</span>
+    </>
   );
 }
 
@@ -36,6 +46,9 @@ function Idle({ last }: { last: Tournament | null }) {
   const players = usePlayers();
   return <HomeIdle last={last} players={players} />;
 }
+
+/** A part of the results board that becomes its own card in landscape. */
+const WIDE_CARD = "wide:overflow-hidden wide:rounded-[10px] wide:bg-card";
 
 function Running({ t }: { t: Tournament }) {
   const { store } = useApp();
@@ -62,14 +75,16 @@ function Running({ t }: { t: Tournament }) {
   const free = live.filter((x) => !(x.game && !x.game.result));
   const done = view.matches.filter((m) => m.result && !m.result.walkover).sort((a, b) => (view.games.get(b.id)?.finishedAt ?? 0) - (view.games.get(a.id)?.finishedAt ?? 0));
 
+  const left = done.length > 0 ? "wide:col-start-1" : "wide:col-span-2";
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="px-1 text-[13px] font-semibold text-mut">
+    <div className="flex flex-col gap-3 wide:gap-4">
+      <div className="px-1 text-[13px] font-semibold text-mut wide:px-0">
         {FORMAT[t.format]} · {t.structure.players.length} Spieler · {describeSettings(t.settings)}
       </div>
 
       {free.some((x) => x.match) && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 wide:gap-4">
           {free.map(({ b, match: m }) =>
             m ? (
               <div key={b} className="up flex items-center gap-3 rounded-[10px] bg-card p-3">
@@ -94,68 +109,75 @@ function Running({ t }: { t: Tournament }) {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-[10px] bg-card pb-2">
-        {running.length > 0 && (
-          <>
-            <BoardTitle>Läuft gerade</BoardTitle>
-            <div className="flex flex-col gap-1.5">
-              {running.map(({ b, game }) => (
-                <LiveGame key={b} game={game!} players={players} board={b} href={`/spiel/?id=${encodeURIComponent(game!.id)}`} />
+      {/* One results board on the phone. In landscape: running and coming matches left, finished ones right. */}
+      <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:grid-rows-[auto_auto_auto_auto_1fr] wide:items-start wide:gap-x-4 wide:gap-y-4">
+        <div className="overflow-hidden rounded-[10px] bg-card pb-2 wide:contents">
+          {running.length > 0 && (
+            <div className={`${WIDE_CARD} ${left}`}>
+              <BoardTitle>Läuft gerade</BoardTitle>
+              <div className="flex flex-col gap-1.5">
+                {running.map(({ b, game }) => (
+                  <LiveGame key={b} game={game!} players={players} board={b} href={`/spiel/?id=${encodeURIComponent(game!.id)}`} />
+                ))}
+              </div>
+            </div>
+          )}
+          {done.length > 0 && (
+            <div className={`${WIDE_CARD} wide:col-start-2 wide:row-span-5 wide:row-start-1`}>
+              <BoardTitle>Fertig</BoardTitle>
+              {done.slice(0, 8).map((m) => (
+                <BoardRow key={m.id} a={name(m.playerA)} b={name(m.playerB)} score={[m.result!.legsA, m.result!.legsB]} dimA={m.result!.winner !== m.playerA} dimB={m.result!.winner !== m.playerB} href={`/spiel/?id=${encodeURIComponent(view.games.get(m.id)?.id ?? "")}`} />
               ))}
             </div>
-          </>
-        )}
-        {done.length > 0 && (
-          <>
-            <BoardTitle>Fertig</BoardTitle>
-            {done.slice(0, 8).map((m) => (
-              <BoardRow key={m.id} a={name(m.playerA)} b={name(m.playerB)} score={[m.result!.legsA, m.result!.legsB]} dimA={m.result!.winner !== m.playerA} dimB={m.result!.winner !== m.playerB} href={`/spiel/?id=${encodeURIComponent(view.games.get(m.id)?.id ?? "")}`} />
-            ))}
-          </>
-        )}
-        {view.waiting.length > 0 && (
-          <>
-            <BoardTitle>Als Nächstes</BoardTitle>
-            {view.waiting.slice(0, 6).map((m) => (
-              <BoardRow key={m.id} a={name(m.playerA)} b={name(m.playerB)} score={null} />
-            ))}
-          </>
-        )}
-        {running.length === 0 && done.length === 0 && view.waiting.length === 0 && <div className="p-4 text-center text-mut">{view.placements ? "Turnier beendet" : "Gleich geht's los."}</div>}
-      </div>
+          )}
+          {view.waiting.length > 0 && (
+            <div className={`${WIDE_CARD} ${left}`}>
+              <BoardTitle>Als Nächstes</BoardTitle>
+              {view.waiting.slice(0, 6).map((m) => (
+                <BoardRow key={m.id} a={name(m.playerA)} b={name(m.playerB)} score={null} />
+              ))}
+            </div>
+          )}
+          {running.length === 0 && done.length === 0 && view.waiting.length === 0 && <div className={`p-4 text-center text-mut ${WIDE_CARD} ${left}`}>{view.placements ? "Turnier beendet" : "Gleich geht's los."}</div>}
+        </div>
 
-      {best && best.finish > 0 && (
-        <div className="plate grit up flex">
-          <span className="w-2 shrink-0 bg-cy" />
-          <span className="streak w-[110px]" style={{ top: -2, right: -46, height: 12, background: "linear-gradient(90deg,#d63cf0,#7b4dff)" }} />
-          <div className="relative px-3.5 py-2.5">
-            <div className="chalk chalkw text-[17px] font-extrabold">Höchstes Finish heute: {best.finish}</div>
-            <div className="text-[12px] font-medium text-cy">
-              {name(best.player)} · {best.label}
+        {best && best.finish > 0 && (
+          <div className={`plate grit up flex ${left}`}>
+            <span className="w-2 shrink-0 bg-cy" />
+            <span className="streak w-[110px]" style={{ top: -2, right: -46, height: 12, background: "linear-gradient(90deg,#d63cf0,#7b4dff)" }} />
+            <div className="relative px-3.5 py-2.5">
+              <div className="chalk chalkw text-[17px] font-extrabold">Höchstes Finish heute: {best.finish}</div>
+              <div className="text-[12px] font-medium text-cy">
+                {name(best.player)} · {best.label}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <SectionTitle>Dieses Handy</SectionTitle>
-      <Card>
-        <Row href={`/turnier/?id=${t.id}`}>
-          <span className="flex-1">Turnierbaum ansehen</span>
-          <span className="text-mut">›</span>
-        </Row>
-        {boards.map((b) => (
-          <div key={b}>
-            <Divider />
-            <Row href={`/scheibe/?t=${t.id}&b=${b}`}>
-              <span className="flex-1">Als Station für Scheibe {b} nutzen</span>
+        <div className={`flex flex-col gap-3 wide:gap-0 ${left}`}>
+          <div className="wide:hidden">
+            <SectionTitle>Dieses Handy</SectionTitle>
+          </div>
+          <Card>
+            <Row href={`/turnier/?id=${t.id}`}>
+              <span className="flex-1">Turnierbaum ansehen</span>
               <span className="text-mut">›</span>
             </Row>
-          </div>
-        ))}
-      </Card>
-      <p className="px-1 text-[13px] text-mut">
-        Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, startet dort automatisch das nächste. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
-      </p>
+            {boards.map((b) => (
+              <div key={b}>
+                <Divider />
+                <Row href={`/scheibe/?t=${t.id}&b=${b}`}>
+                  <span className="flex-1">Als Station für Scheibe {b} nutzen</span>
+                  <span className="text-mut">›</span>
+                </Row>
+              </div>
+            ))}
+          </Card>
+          <p className="px-1 text-[13px] text-mut wide:pt-2">
+            Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, startet dort automatisch das nächste. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

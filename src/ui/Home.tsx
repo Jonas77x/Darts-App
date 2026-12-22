@@ -30,24 +30,28 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
   const rec = useMemo(() => records(games ?? []), [games]);
   const recent = useMemo(() => (games ?? []).filter((g) => g.result && g.players.length === 2).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 5), [games]);
   const name = (id: string) => players.get(id)?.name ?? "?";
+  const hasTable = !!season && !!table && table.rows.length > 0;
+
+  // Bigger tiles while there is nothing below them yet.
+  const tile = hasTable || recent.length > 0 ? "wide:min-h-[clamp(112px,19dvh,190px)]" : "wide:min-h-[clamp(130px,38dvh,360px)]";
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:gap-4">
       {/* Big actions: a match against a friend or the bot, and training */}
-      <div className="grid grid-cols-[1.35fr_1fr] gap-2.5">
-        <Link href="/spiel/?neu=1" className="plate grit up relative flex min-h-[132px] flex-col justify-between overflow-hidden p-4 transition active:scale-[0.98]">
+      <div className="grid grid-cols-[1.35fr_1fr] gap-2.5 wide:contents">
+        <Link href="/spiel/?neu=1" className={`plate grit up relative flex min-h-[132px] flex-col justify-between overflow-hidden ${tile} p-4 transition active:scale-[0.98]`}>
           <span className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">FREUND ODER BOT</span>
           <span className="relative">
-            <span className="chalk chalkw block text-[48px] font-extrabold leading-none">1v1</span>
+            <span className="chalk chalkw block text-[48px] font-extrabold leading-none wide:text-[clamp(44px,9dvh,76px)]">1v1</span>
             <span className="mt-1 block text-[13px] font-semibold text-plate-mut">Ungewertet, zählt nicht für die Rangliste</span>
           </span>
         </Link>
-        <Link href="/training/" className="up flex min-h-[132px] flex-col justify-between rounded-[10px] bg-acc p-4 text-acc-ink transition active:scale-[0.98]">
+        <Link href="/training/" className={`up flex min-h-[132px] flex-col justify-between ${tile} rounded-[10px] bg-acc p-4 text-acc-ink transition active:scale-[0.98]`}>
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {ICON.chart}
           </svg>
           <span>
-            <span className="block text-[24px] font-black uppercase leading-none">Training</span>
+            <span className="block text-[24px] font-black uppercase leading-none wide:text-[clamp(26px,5dvh,42px)]">Training</span>
             <span className="mt-1 block text-[13px] font-semibold">Heatmap, Tipps, Übungen</span>
           </span>
         </Link>
@@ -55,7 +59,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
       {/* Season leaders as a results board */}
       {season && table && table.rows.length > 0 && (
-        <section className="up overflow-hidden rounded-[10px] bg-card" style={{ animationDelay: ".08s" }}>
+        <section className={`up overflow-hidden rounded-[10px] bg-card wide:order-2 ${recent.length > 0 ? "" : "wide:col-span-2"}`} style={{ animationDelay: ".08s" }}>
           <Heading href="/rangliste/" more="Tabelle">
             Tabellenspitze
           </Heading>
@@ -75,9 +79,9 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
       {/* All-time records */}
       {(
-        <section className="up" style={{ animationDelay: ".14s" }}>
+        <section className="up wide:order-1 wide:col-span-2" style={{ animationDelay: ".14s" }}>
           <div className="px-1 pb-1.5 pt-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut">Rekorde</div>
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 wide:gap-4">
             {rec.map((r) => (
               <div key={r.label} className="plate grit flex">
                 <span className="w-1.5 shrink-0 bg-cy" />
@@ -94,11 +98,11 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
       {/* Last matches */}
       {recent.length > 0 && (
-        <section className="up overflow-hidden rounded-[10px] bg-card pb-1" style={{ animationDelay: ".2s" }}>
+        <section className={`up overflow-hidden rounded-[10px] bg-card pb-1 wide:order-2 wide:pb-0 ${hasTable ? "" : "wide:col-span-2"}`} style={{ animationDelay: ".2s" }}>
           <Heading>Letzte Matches</Heading>
           {recent.map((g) => {
             const [a, b] = g.players;
-            return <BoardRow key={g.id} a={name(a)} b={name(b)} score={[g.result!.legsA, g.result!.legsB]} dimA={g.result!.winner !== a} dimB={g.result!.winner !== b} href={`/spiel/?id=${encodeURIComponent(g.id)}`} />;
+            return <BoardRow key={g.id} tall a={name(a)} b={name(b)} score={[g.result!.legsA, g.result!.legsB]} dimA={g.result!.winner !== a} dimB={g.result!.winner !== b} href={`/spiel/?id=${encodeURIComponent(g.id)}`} />;
           })}
         </section>
       )}
@@ -125,7 +129,7 @@ function LastTournament({ t, players }: { t: Tournament; players: Players }) {
   const { view } = useEvening(t);
   const winner = view?.placements ? [...view.placements].find(([, p]) => p === 1)?.[0] : null;
   return (
-    <Link href={`/turnier/?id=${t.id}`} className="up flex items-center gap-3 rounded-[10px] bg-card px-4 py-3" style={{ animationDelay: ".26s" }}>
+    <Link href={`/turnier/?id=${t.id}`} className="up flex items-center gap-3 rounded-[10px] bg-card px-4 py-3 wide:order-3 wide:col-span-2" style={{ animationDelay: ".26s" }}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-plate text-acc">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />
