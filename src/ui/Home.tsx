@@ -9,7 +9,7 @@ import { average, fmtAvg } from "@/game/stats";
 import { isBot } from "@/logic/bots";
 import { isX01 } from "@/logic/evening";
 import { useEvening } from "@/logic/useEvening";
-import { seasonTable } from "@/tournament/season";
+import { inSeason, seasonTable } from "@/tournament/season";
 import type { Result } from "@/tournament/tournament";
 import { Flag } from "./Flag";
 import { BoardRow } from "./LiveGame";
@@ -147,7 +147,7 @@ function LastTournament({ t, players }: { t: Tournament; players: Players }) {
 
 function leaders(season: Season, tournaments: Tournament[], games: Game[]) {
   const evenings = tournaments
-    .filter((t) => t.seasonId === season.id && !t.playoff && !t.excluded)
+    .filter((t) => inSeason(t, season.id) && !t.playoff)
     .map((t) => {
       const results: Record<string, Result> = {};
       for (const g of games) if (g.tournamentId === t.id && g.slotId && g.result) results[g.slotId] = g.result;

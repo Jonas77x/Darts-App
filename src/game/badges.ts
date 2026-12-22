@@ -122,6 +122,7 @@ export function factsFor(player: string, games: Game[], tournaments: Tournament[
     }
   }
   for (const t of tournaments) {
+    if (t.status === "cancelled") continue;
     const results: Record<string, Result> = {};
     for (const g of games) if (g.tournamentId === t.id && g.slotId && g.result) results[g.slotId] = g.result;
     const pl = placements(t.structure, results);

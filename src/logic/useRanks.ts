@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useColl } from "@/data/hooks";
 import type { Game, Season, Tournament } from "@/data/types";
-import { seasonTable } from "@/tournament/season";
+import { inSeason, seasonTable } from "@/tournament/season";
 import type { Result } from "@/tournament/tournament";
 
 /** The table only changes with results, not with every dart: keep the last one. */
@@ -13,7 +13,7 @@ function ranksOf(seasons: Season[] | undefined, tournaments: Tournament[] | unde
   const season = (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0];
   const ranks = new Map<string, number>();
   if (!season || !tournaments || !games) return ranks;
-  const counted = tournaments.filter((t) => t.seasonId === season.id && !t.playoff && !t.excluded);
+  const counted = tournaments.filter((t) => inSeason(t, season.id) && !t.playoff);
   const results = new Map<string, Record<string, Result>>(counted.map((t) => [t.id, {}]));
   let sig = JSON.stringify([season.id, season.points, counted.map((t) => t.id)]);
   for (const g of games) {

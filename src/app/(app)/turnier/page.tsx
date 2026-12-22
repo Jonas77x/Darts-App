@@ -10,6 +10,7 @@ import { describeGame, eveningView, stagesOf, type EveningView } from "@/logic/e
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { DEFAULT_POINTS, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
+import { CancelTournament, useMayManage } from "@/ui/CancelTournament";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
 
@@ -54,7 +55,7 @@ function List() {
                       {new Date(t.createdAt).toLocaleDateString("de-DE")} · {FORMAT[t.format]} · {t.structure.players.length} Spieler
                     </div>
                   </div>
-                  {t.status === "running" ? <LiveTag /> : <Winner t={t} games={games} players={players} />}
+                  {t.status === "running" ? <LiveTag /> : t.status === "cancelled" ? <span className="text-[13px] font-semibold text-mut">Abgebrochen</span> : <Winner t={t} games={games} players={players} />}
                   <span className="text-mut">›</span>
                 </Row>
               </div>
@@ -83,12 +84,16 @@ function Winner({ t, games, players }: { t: Tournament; games: Game[] | undefine
 }
 
 function Detail({ id }: { id: string }) {
-  const { store, online, isAdmin, meId } = useApp();
+  const { store } = useApp();
   const t = useDoc("tournaments", id);
   const seasons = useColl("seasons");
   const season = t?.seasonId ? (seasons ?? []).find((s) => s.id === t.seasonId) : undefined;
   const players = usePlayers();
-  const { view } = useEvening(t);
+  const { view: all } = useEvening(t);
+  const cancelled = t?.status === "cancelled";
+  // Nothing is live in a cancelled tournament, even if a match was still open.
+  const view = useMemo(() => (all && cancelled ? { ...all, games: new Map([...all.games].filter(([, g]) => g.result)) } : all), [all, cancelled]);
+  const manage = useMayManage(t);
   const hasGroups = t?.format !== "ko";
   const hasKo = t?.format !== "round_robin";
   const [tab, setTab] = useState<"groups" | "ko" | "result">("groups");
@@ -118,9 +123,18 @@ function Detail({ id }: { id: string }) {
               .filter(Boolean)
               .join(" · ")}`}
         </div>
+        {cancelled && (
+          <Card className="flex flex-col gap-3 p-4 wide:flex-row wide:items-center wide:justify-between">
+            <div>
+              <div className="text-[17px] font-bold">Abgebrochen</div>
+              <p className="text-[14px] text-mut">Zählt nicht für Rangliste und Elo.</p>
+            </div>
+            {manage && <Button onClick={() => void store.put("tournaments", { ...t, status: "running" }).catch(() => {})}>Turnier fortsetzen</Button>}
+          </Card>
+        )}
         {/* In landscape: view switch and the ranking tick box in one line. */}
         <div className="contents wide:grid wide:grid-cols-2 wide:items-stretch wide:gap-4">
-          {season && !t.playoff && (!online || isAdmin || t.createdBy === meId) && (
+          {season && !t.playoff && !cancelled && manage && (
             <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px] wide:order-1">
               <span>
                 Zählt für die Rangliste
@@ -133,12 +147,13 @@ function Detail({ id }: { id: string }) {
         </div>
         {current === "groups" && <Groups t={t} view={view} players={players} />}
         {current === "ko" && <Bracket t={t} view={view} players={players} />}
-        {current === "result" && <Placements view={view} players={players} rule={!season || t.excluded || t.playoff ? null : (season.points ?? DEFAULT_POINTS)} />}
+        {current === "result" && <Placements view={view} players={players} rule={!season || t.excluded || t.playoff || cancelled ? null : (season.points ?? DEFAULT_POINTS)} />}
         {t.status === "running" && (
           <Button kind="plain" href="/">
             Zur Übersicht vom Abend
           </Button>
         )}
+        <CancelTournament t={t} />
       </div>
     </Shell>
   );

@@ -12,6 +12,7 @@ import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
+import { inSeason as inSeasonOf } from "@/tournament/season";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { TournamentInfo } from "@/ui/TournamentPreview";
 
@@ -24,7 +25,7 @@ export default function NeuesTurnier() {
   const games = useColl("games");
   const strength = useMemo(() => strengths(games ?? []), [games]);
   const season = useMemo(() => (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [seasons]);
-  const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && t.seasonId === season.id && !t.playoff && !t.excluded).length + 1, [tournaments, season]);
+  const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && inSeasonOf(t, season.id) && !t.playoff).length + 1, [tournaments, season]);
 
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);

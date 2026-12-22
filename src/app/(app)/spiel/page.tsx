@@ -56,7 +56,7 @@ function PlayGame({ id }: { id: string }) {
         game={game}
         players={players}
         watch={watch}
-        title={t ? `${title} · ${t.name}` : title}
+        title={t ? `${title} · ${t.name}${t.status === "cancelled" ? " (abgebrochen)" : ""}` : title}
         onBack={() => router.push("/")}
         onSave={(g) => {
           const score = g.result ? `${g.result.legsA}:${g.result.legsB}` : "";

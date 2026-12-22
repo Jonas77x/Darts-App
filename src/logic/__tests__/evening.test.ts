@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { buildStructure, seasonPoints } from "@/tournament/tournament";
-import { seasonTable } from "@/tournament/season";
+import { inSeason, seasonTable } from "@/tournament/season";
 import { LocalStore } from "@/data/localStore";
 import { gameId, type Tournament } from "@/data/types";
 import { createTournament, eveningView, settingsFor, stagesOf, startMatch } from "../evening";
@@ -57,5 +57,15 @@ describe("correcting an earlier result", () => {
     await win("ko-0-0", "d"); // it was the other way round
     expect((await view()).games.has("ko-1-0")).toBe(false);
     expect((await start("ko-1-0")).players).toEqual(["d", "b"]);
+  });
+});
+
+describe("cancelled tournaments", () => {
+  it("don't count for the season, but do again when resumed", () => {
+    const t = { seasonId: "s", status: "running" };
+    expect(inSeason(t, "s")).toBe(true);
+    expect(inSeason({ ...t, status: "cancelled" }, "s")).toBe(false);
+    expect(inSeason({ ...t, excluded: true }, "s")).toBe(false);
+    expect(inSeason(t, "other")).toBe(false);
   });
 });

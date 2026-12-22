@@ -9,6 +9,11 @@ export type EveningResult = { structure: Structure; results: Record<string, Resu
 
 export type SeasonRow = { player: string; evenings: number; points: number; wins: number; legsFor: number; legsAgainst: number };
 
+/** Does this tournament belong to the season? Friendly evenings and cancelled ones don't. */
+export function inSeason(t: { seasonId: string | null; excluded?: boolean; status: string }, seasonId: string): boolean {
+  return t.seasonId === seasonId && !t.excluded && t.status !== "cancelled";
+}
+
 export function seasonTable(evenings: EveningResult[], players: string[] = [], rule?: PointsRule): SeasonRow[] {
   const rows = new Map<string, SeasonRow>();
   const row = (p: string) => {

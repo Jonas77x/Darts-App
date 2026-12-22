@@ -10,7 +10,7 @@ import { addStats, average, checkoutRate, emptyStats, fmtAvg, fmtPct, type Playe
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { isX01, createTournament } from "@/logic/evening";
 import { usePlayers } from "@/logic/useEvening";
-import { seasonTable, type EveningResult } from "@/tournament/season";
+import { inSeason, seasonTable, type EveningResult } from "@/tournament/season";
 import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { Field } from "@/ui/SettingsForm";
@@ -72,7 +72,7 @@ function Rangliste() {
         {tab === "duels" ? (
           <Duels games={games ?? []} players={players} />
         ) : tab === "elo" ? (
-          <EloTable games={games ?? []} players={players} />
+          <EloTable games={games ?? []} tournaments={tournaments ?? []} players={players} />
         ) : !season ? (
           <Card className="flex flex-col gap-3 p-5">
             <p>
@@ -117,7 +117,7 @@ function resultsOf(t: Tournament, games: Game[]): Record<string, Result> {
 }
 
 function seasonData(season: Season, tournaments: Tournament[], games: Game[]): SeasonData {
-  const mine = tournaments.filter((t) => t.seasonId === season.id && !t.excluded).sort((a, b) => a.createdAt - b.createdAt);
+  const mine = tournaments.filter((t) => inSeason(t, season.id)).sort((a, b) => a.createdAt - b.createdAt);
   const evenings = mine.filter((t) => !t.playoff);
   const playoff = mine.find((t) => t.playoff) ?? null;
   const evResults: EveningResult[] = evenings.map((t) => ({ structure: t.structure, results: resultsOf(t, games) }));

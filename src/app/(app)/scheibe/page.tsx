@@ -44,7 +44,7 @@ function Scheibe() {
   // Start the planned match automatically, unless a result is still on screen.
   useEffect(() => {
     // Only when the server has confirmed the plan, so an old copy never starts a wrong match.
-    if (!t || !settled || !match || planned || held) return;
+    if (!t || t.status === "cancelled" || !settled || !match || planned || held) return;
     void startMatch(store, t, match, board).catch(() => {});
   }, [t, settled, match, planned, held, store, board]);
 
@@ -55,6 +55,19 @@ function Scheibe() {
         <div className="safe-x safe-top flex flex-col items-start gap-4">
           <p>Dieses Turnier gibt es nicht mehr.</p>
           <Button href="/">Zur Übersicht</Button>
+        </div>
+      </Shell>
+    );
+
+  if (t.status === "cancelled")
+    return (
+      <Shell bare>
+        <div className="safe-x safe-top flex min-h-[100dvh] flex-col items-center justify-center gap-4 text-center">
+          <div className="text-[15px] text-mut">{t.name} · Scheibe {board}</div>
+          <div className="text-[22px] font-semibold">Turnier abgebrochen</div>
+          <Button kind="plain" href="/">
+            Zur Übersicht
+          </Button>
         </div>
       </Shell>
     );
