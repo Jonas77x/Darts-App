@@ -474,14 +474,14 @@ export class DartTracker {
   }
 
   /** Replace an automatic tip with a better automatic estimate (e.g. from the tip model). */
-  refineDart(dartId: number, tip: Point): TrackedDart | null {
+  refineDart(dartId: number, tip: Point, unsure = false): TrackedDart | null {
     for (const v of [this.visit, ...this.history]) {
       const d = v.darts.find((x) => x.id === dartId);
       if (!d || d.corrected) continue;
       d.measured = true;
       d.tip = tip;
       d.score = scoreAt(tip);
-      d.uncertain = distanceToWire(tip) < 1.5;
+      d.uncertain = unsure || distanceToWire(tip) < 1.5;
       return d;
     }
     return null;

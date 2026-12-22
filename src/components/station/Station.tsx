@@ -8,7 +8,7 @@ import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
 import { closestTurn, StationPipeline } from "@/vision/pipeline";
 import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
-import { CameraWatch, clockMs, FrameGrabber, keepAwake, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
+import { CameraWatch, clockMs, FrameGrabber, keepAwake, largestPicture, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
 import { drawBoardWires, drawMarker } from "@/lib/overlay";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveOptions, saveStats, type Options, type Stats } from "@/lib/settings";
 import { countSamples, exportZip, clearSamples } from "@/lib/trainingStore";
@@ -197,7 +197,7 @@ export default function Station() {
       const range = zoomRange(streamRef.current);
       setZoomState(range);
       setZoomSupported(range !== null);
-      log("camera-start", { video: [video.videoWidth, video.videoHeight], zoom: range });
+      log("camera-start", { video: [video.videoWidth, video.videoHeight], zoom: range, largest: largestPicture(streamRef.current) });
       startWatch(video);
       smallGrab.current = new FrameGrabber();
       fullGrab.current = new FrameGrabber();
@@ -1001,8 +1001,8 @@ export default function Station() {
                     onClick={() => openCorrection(current.id, d ?? null)}
                   >
                     {d ? d.score.label : "–"}
-                    <span className="text-[11px] font-normal text-foreground/50">
-                      {d ? (d.source === "late" ? "nachgetragen" : d.corrected ? "korrigiert" : d.uncertain ? "knapp – prüfen" : "antippen = ändern") : "hinzufügen"}
+                    <span className={`text-[11px] ${d?.uncertain && !d.corrected ? "font-semibold text-warn" : "font-normal text-foreground/50"}`}>
+                      {d ? (d.source === "late" ? "nachgetragen" : d.corrected ? "korrigiert" : d.uncertain ? "unsicher – prüfen" : "antippen = ändern") : "hinzufügen"}
                     </span>
                   </button>
                 );
