@@ -1,0 +1,51 @@
+"use client";
+
+import { useState } from "react";
+import { loadCaller, saveCaller, useCallerPrefs } from "@/lib/caller";
+import { setHaptics, useHaptics } from "@/lib/haptics";
+import { setCheckoutHints, useCheckoutHints } from "@/lib/viewPrefs";
+import { Button } from "./bits";
+import { LeaveGame } from "./LeaveGame";
+import { ThemeChoice, Toggle } from "./ViewSettings";
+
+/**
+ * Menu at the top left of the scoring screen: what the screen shows, and the
+ * way out. A running game is only left after asking.
+ */
+export function GameMenu({ running, resumable, x01, onLeave }: { /** Darts were thrown and this phone counts. */ running: boolean; /** Tournament match: it can be continued later. */ resumable: boolean; x01: boolean; onLeave: () => void }) {
+  const [open, setOpen] = useState<"menu" | "leave" | null>(null);
+  const caller = useCallerPrefs();
+  const haptics = useHaptics();
+  const checkout = useCheckoutHints();
+  const close = () => setOpen(null);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen("menu")} className="flex min-h-[40px] shrink-0 items-center gap-2 pr-3 text-[16px] font-semibold text-link">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+        Menü
+      </button>
+      {open === "menu" && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center" role="dialog" aria-modal="true" aria-label="Menü" onClick={close}>
+          <div className="safe-x max-h-[100dvh] w-full max-w-[440px] overflow-y-auto rounded-t-[16px] bg-card px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-5 text-left sm:rounded-[16px]" onClick={(e) => e.stopPropagation()}>
+            <div className="pb-3 text-[22px] font-extrabold">Ansicht</div>
+            <ThemeChoice />
+            <div className="flex flex-col gap-1 py-3">
+              {x01 && <Toggle label="Checkout-Weg anzeigen" on={checkout} onChange={setCheckoutHints} />}
+              <Toggle label="Caller-Ansage" on={caller.on} onChange={(on) => saveCaller({ ...loadCaller(), on })} />
+              <Toggle label="Vibration beim Tippen" on={haptics} onChange={setHaptics} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button onClick={close}>{running ? "Weiterspielen" : "Fertig"}</Button>
+              <Button kind="danger" onClick={() => (running ? setOpen("leave") : onLeave())}>
+                {!running ? "Zur Übersicht" : resumable ? "Match verlassen" : "Spiel abbrechen"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {open === "leave" && <LeaveGame resumable={resumable} onStay={close} onLeave={onLeave} />}
+    </>
+  );
+}

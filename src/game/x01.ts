@@ -8,7 +8,6 @@
  * or edits an earlier dart.
  */
 import { makeScore, MISS, type Multiplier, type Score } from "@/vision/board";
-import { suggestCheckout } from "./checkout";
 
 export type Dart = Score;
 
@@ -233,22 +232,12 @@ export function addDart(state: MatchState, turns: Turn[], dart: Dart): Turn[] {
   return [...turns, { kind: "darts", darts: [dart] }];
 }
 
-/** Enter a whole turn by its total. */
+/** A whole turn by its total (older games were partly entered this way). */
 export function addTotal(state: MatchState, turns: Turn[], total: number, darts = 3): Turn[] {
   if (state.winner !== null) return turns;
   // Darts already entered for this turn are replaced by the total.
   const base = state.currentDarts.length > 0 ? turns.slice(0, -1) : turns;
   return [...base, { kind: "total", total, darts }];
-}
-
-/** Totals nobody can throw with three darts. */
-const IMPOSSIBLE = new Set([163, 166, 169, 172, 173, 175, 176, 178, 179]);
-
-/** Why this total can't be right for the player to throw, or null if it can. */
-export function totalProblem(state: MatchState, total: number): string | null {
-  if (!Number.isInteger(total) || total < 0 || total > 180 || IMPOSSIBLE.has(total)) return `${total} geht nicht mit 3 Darts`;
-  if (state.current !== null && state.remaining[state.current] === total && !suggestCheckout(total, 3, state.settings.out)) return `${total} kann man nicht ausmachen`;
-  return null;
 }
 
 /** Remove the last dart (or the last total). */

@@ -14,7 +14,7 @@ import { Button } from "./bits";
 import { Flag } from "./Flag";
 import { Keypad, MatchBadges } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
-import { LeaveGame } from "./LeaveGame";
+import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callPhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
@@ -40,7 +40,6 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const [mult, setMult] = useState<Multiplier>(1);
   const [edit, setEdit] = useState<number | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
-  const [leaving, setLeaving] = useState(false);
   const state = useMemo(() => playMode(mode, opts, game.settings.legsToWin, game.players.length, game.turns, game.starter), [mode, opts, game]);
   const ranks = useRanks();
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
@@ -108,14 +107,12 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <button onClick={() => (game.turns.length > 0 && !finished && !watch ? setLeaving(true) : onBack())} className="min-h-[40px] shrink-0 whitespace-nowrap pr-3 text-[16px] font-semibold text-link">
-          ‹ Zurück
-        </button>
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} onLeave={onBack} />
         <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
         <span className="text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]">{modeName}</span>
       </div>
 
-      <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""}`}>
+      <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""} ${state.leg.kind === "cricket" ? "is-cricket" : ""}`}>
         <div className="flex flex-col gap-2.5">
           <div className="title-plate plate grit flex items-stretch">
             <span className="w-2 shrink-0 bg-cy" />
@@ -145,7 +142,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
           {!finished && (
             <>
               {(hint || edit !== null) && (
-                <div className="sc-slot contents">
+                <div className={`sc-slot contents ${hint ? "" : "no-hint"}`}>
                   {hint && <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${edit !== null ? "sc-off" : ""}`}>{hint}</div>}
                   {edit !== null && <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>}
                 </div>
@@ -200,7 +197,6 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
           </div>
         </div>
       )}
-      {leaving && <LeaveGame resumable={!!game.tournamentId} onStay={() => setLeaving(false)} onLeave={onBack} />}
     </div>
   );
 }
@@ -270,7 +266,7 @@ function CricketBoard({ state, game, players, ranks }: BoardProps) {
       <div className="grid items-end gap-x-1 border-b border-plate-line px-2 pb-1.5 pt-2" style={{ gridTemplateColumns: `var(--tv-field) repeat(${n}, minmax(0, 1fr))` }}>
         <span />
         {game.players.map((pid, i) => (
-          <div key={pid} className={`relative flex min-w-0 flex-col items-center ${i === state.current ? "" : "opacity-80"}`}>
+          <div key={pid} className={`tv-chead relative flex min-w-0 flex-col items-center ${i === state.current ? "" : "opacity-80"}`}>
             <NameCell pid={pid} players={players} ranks={ranks} active={i === state.current} />
             <span className="text-[12px] font-semibold text-plate-mut">Legs {state.legsTotal[i]}</span>
             <span key={s.score[i]} className="tv-points pop text-[30px] font-bold leading-tight text-cy">{s.score[i]}</span>
@@ -391,12 +387,14 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
           {next.label}
         </Button>
       )}
-      <Button kind="plain" onClick={onBack} className="order-4">
-        Zur Übersicht
-      </Button>
-      <button onClick={onUndo} className="order-4 min-h-[44px] text-[15px] font-semibold text-mut">
-        Letzten Dart zurücknehmen
-      </button>
+      <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
+        <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
+          Letzter Dart zurück
+        </Button>
+        <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
+          Zur Übersicht
+        </Button>
+      </div>
       </div>
     </div>
   );

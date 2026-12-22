@@ -127,7 +127,7 @@ export default function TrainingPage() {
                   <div className="order-2 flex flex-col gap-3 wide:order-none">
                     {a.bed.darts >= 10 && <Bed a={a} />}
                     {a.doubles.length > 0 && <Doubles a={a} />}
-                    <p className="px-1 text-[12px] text-mut">Ausgewertet: {a.games} {a.games === 1 ? "Spiel" : "Spiele"} (501 und Co.) mit {a.darts} einzeln eingetippten Darts. Summen-Eingaben zählen hier nicht.</p>
+                    <p className="px-1 text-[12px] text-mut">Ausgewertet: {a.games} {a.games === 1 ? "Spiel" : "Spiele"} (501 und Co.) mit {a.darts} Darts.</p>
                   </div>
                 )}
               </div>
