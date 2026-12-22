@@ -138,3 +138,22 @@ export function distanceToWire(p: Point): number {
   }
   return d;
 }
+
+/** A field close to a tip, with the point of that field nearest to it. */
+export type NearField = { score: Score; tip: Point; distance: number };
+
+/**
+ * The fields within `reachMm` of a tip, nearest first: the field it lies in
+ * and its neighbours. For asking the player when the tip is not certain.
+ */
+export function fieldsNear(p: Point, reachMm: number, max = 4): NearField[] {
+  const found = new Map<string, NearField>([[scoreAt(p).label, { score: scoreAt(p), tip: p, distance: 0 }]]);
+  for (let r = 0.25; r <= reachMm; r += 0.25)
+    for (let a = 0; a < 360; a += 5) {
+      const d = polar(r, a);
+      const tip = { x: p.x + d.x, y: p.y + d.y };
+      const score = scoreAt(tip);
+      if (!found.has(score.label)) found.set(score.label, { score, tip, distance: r });
+    }
+  return [...found.values()].slice(0, max);
+}

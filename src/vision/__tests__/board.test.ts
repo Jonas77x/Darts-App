@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrationBoardPoints, distanceToWire, fieldCentre, parseScore, polar, RADII, scoreAt, SEGMENTS } from "../board";
+import { calibrationBoardPoints, distanceToWire, fieldCentre, fieldsNear, parseScore, polar, RADII, scoreAt, SEGMENTS } from "../board";
 
 describe("scoreAt", () => {
   it("scores bulls", () => {
@@ -54,5 +54,18 @@ describe("parseScore", () => {
     expect(parseScore("25")!.points).toBe(25);
     expect(parseScore("0")!.points).toBe(0);
     expect(parseScore("T21")).toBeNull();
+  });
+});
+
+describe("fieldsNear", () => {
+  const labels = (p: { x: number; y: number }, reach: number) => fieldsNear(p, reach).map((f) => f.score.label);
+  it("offers the field of the tip first, then its neighbours", () => {
+    expect(labels({ x: 0, y: 98 }, 3)).toEqual(["20", "T20"]);
+    expect(labels(polar(130, 81.5), 3.5)).toEqual(["20", "1"]);
+    expect(labels({ x: 0, y: 169 }, 3)).toEqual(["D20", "0"]);
+    expect(labels({ x: 0, y: 130 }, 3)).toEqual(["20"]);
+  });
+  it("gives a point that really lies in the offered field", () => {
+    for (const f of fieldsNear(polar(100, 80), 10)) expect(scoreAt(f.tip).label).toBe(f.score.label);
   });
 });

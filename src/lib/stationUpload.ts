@@ -111,6 +111,7 @@ export function sendDart(visit: number, dart: TrackedDart, crop: DartCrop, view:
       score: dart.score.label,
       source: dart.source,
       corrected: dart.corrected,
+      picked: dart.picked ?? false,
     },
     both,
     2 * w,

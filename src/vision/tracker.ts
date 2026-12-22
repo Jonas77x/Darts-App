@@ -1,4 +1,4 @@
-import { distanceToWire, MISS, scoreAt, type Point, type Score } from "./board";
+import { distanceToWire, fieldsNear, MISS, scoreAt, type NearField, type Point, type Score } from "./board";
 import { canonicalToBoard, boardToCanonical, pxPerMm, type CanonicalView } from "./calibration";
 import { boardColours, fieldClasses, revealsBoard, type BoardColours } from "./boardModel";
 import { components, coverage, diffImages, dilate, type Component, type DiffResult } from "./diff";
@@ -27,8 +27,12 @@ export type TrackedDart = {
   source: DartSource;
   /** True once the user changed the dart. */
   corrected: boolean;
-  /** True when the tip lies within ~1.5 mm of a wire: worth a second look. */
+  /** True when the tip lies within ~1.5 mm of a wire or the tip model was not certain: worth a second look. */
   uncertain: boolean;
+  /** True when the tip model was not certain: the tip may be several mm off. */
+  vague?: boolean;
+  /** True once the player picked the field out of the ones offered (the tip itself is then only roughly right). */
+  picked?: boolean;
   removed: boolean;
   /** Pixels of the dart in the canonical view (for removal checks). */
   pixels: Int32Array;
@@ -42,6 +46,17 @@ export type TrackedDart = {
   axis?: Point;
   length?: number;
 };
+
+/** How far around the tip other fields are offered: at a wire, and when the model was not certain. */
+const WIRE_REACH_MM = 3.5;
+const VAGUE_REACH_MM = 10;
+
+/** The fields to offer for a dart that needs a second look (empty if it needs none). */
+export function fieldChoices(d: TrackedDart): NearField[] {
+  if (!d.tip || !d.uncertain || d.corrected) return [];
+  const near = fieldsNear(d.tip, d.vague ? VAGUE_REACH_MM : WIRE_REACH_MM);
+  return near.length > 1 ? near : [];
+}
 
 export type VisitPhase = "throwing" | "complete" | "pulling";
 
@@ -466,11 +481,24 @@ export class DartTracker {
         d.score = score ?? (tip ? scoreAt(tip) : MISS);
         d.corrected = true;
         d.uncertain = false;
+        d.picked = false;
         if (d.source === "missing" && tip) d.source = "manual";
         return d;
       }
     }
     return null;
+  }
+
+  /** The player picked one of the fields offered for an unsure dart. */
+  pickField(dartId: number, field: NearField): TrackedDart | null {
+    const d = [this.visit, ...this.history].flatMap((v) => v.darts).find((x) => x.id === dartId);
+    if (!d) return null;
+    if (field.score.label !== d.score.label) this.correctDart(dartId, field.tip, field.score);
+    // if the station was right, that is no correction, but nothing may change the dart any more
+    d.uncertain = false;
+    d.measured = true;
+    d.picked = true;
+    return d;
   }
 
   /** Replace an automatic tip with a better automatic estimate (e.g. from the tip model). */
@@ -479,6 +507,7 @@ export class DartTracker {
       const d = v.darts.find((x) => x.id === dartId);
       if (!d || d.corrected) continue;
       d.measured = true;
+      d.vague = unsure;
       d.tip = tip;
       d.score = scoreAt(tip);
       d.uncertain = unsure || distanceToWire(tip) < 1.5;
