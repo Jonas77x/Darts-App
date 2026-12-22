@@ -3,11 +3,10 @@ Synthetic darts on real photos of an empty board.
 
 From a photo and its calibration (the four points the station finds), the
 camera's position is recovered, so 3D darts, their shadows and a hand can be
-drawn into the real picture with the right perspective. Used for training
-data and test sequences that look like the player's own board and light.
+drawn into the real picture with the right perspective. Used for
+test sequences that look like the player's own board and light.
 
     python real_scene.py sequences OUT_DIR --photos calib.json --count 10
-    python real_scene.py tips OUT.npz --photos calib.json --count 6000
 
 calib.json: {"photo.jpg": {"width": W, "height": H, "calibration": [[x,y]*4], "focal": f}, ...}
 (written by the station's automatic calibration, see scripts/real-calib.ts).
@@ -102,22 +101,9 @@ def jitter_photo(img: np.ndarray, rng: random.Random) -> np.ndarray:
     return np.clip(f, 0, 255).astype(np.uint8)
 
 
-_PHOTOS: list = []
-_ARGS = None
-
-
-def _tip_scene(s: int):
-    from make_tip_dataset import samples_from_scene
-
-    rng = random.Random(_ARGS.seed * 104729 + s)
-    name, img, cal, f = _PHOTOS[s % len(_PHOTOS)]
-    scene = RealScene(jitter_photo(img, rng), cal, f, rng, shadows=not _ARGS.no_shadows)
-    return samples_from_scene(scene, rng, 8)
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["sequences", "tips"])
+    ap.add_argument("mode", choices=["sequences"])
     ap.add_argument("out")
     ap.add_argument("--photos", required=True)
     ap.add_argument("--count", type=int, default=10)
@@ -126,41 +112,24 @@ def main():
     args = ap.parse_args()
     photos = load_photos(args.photos)
 
-    if args.mode == "sequences":
-        from make_sequences import write_sequence
+    from make_sequences import write_sequence
 
-        os.makedirs(args.out, exist_ok=True)
-        index = []
-        for s in range(args.count):
-            rng = random.Random(args.seed * 7919 + s)
-            name, img, cal, f = photos[s % len(photos)]
-            scene = RealScene(jitter_photo(img, rng), cal, f, rng, shadows=not args.no_shadows)
-            folder = os.path.join(args.out, f"real{s:03d}")
-            os.makedirs(folder, exist_ok=True)
-            meta = write_sequence(scene, rng, folder, 4, 0.25, 90)
-            meta["photo"] = name
-            with open(os.path.join(folder, "sequence.json"), "w") as fh:
-                json.dump(meta, fh, indent=1)
-            index.append(f"real{s:03d}")
-            print(index[-1], name, len(meta["frames"]), "frames", flush=True)
-        with open(os.path.join(args.out, "index.json"), "w") as fh:
-            json.dump(index, fh)
-    else:
-        from multiprocessing import Pool
-
-        global _PHOTOS, _ARGS
-        _PHOTOS, _ARGS = photos, args
-        per = 8
-        n_scenes = (args.count + per - 1) // per
-        res = []
-        with Pool(4) as pool:
-            for i, chunk in enumerate(pool.imap_unordered(_tip_scene, range(n_scenes), chunksize=2)):
-                res.extend(chunk)
-                if i % 100 == 0:
-                    print(len(res), "samples", flush=True)
-        res = res[: args.count]
-        np.savez_compressed(args.out, before=np.stack([r[0] for r in res]), after=np.stack([r[1] for r in res]), tips=np.stack([r[2] for r in res]))
-        print("saved", args.out, len(res))
+    os.makedirs(args.out, exist_ok=True)
+    index = []
+    for s in range(args.count):
+        rng = random.Random(args.seed * 7919 + s)
+        name, img, cal, f = photos[s % len(photos)]
+        scene = RealScene(jitter_photo(img, rng), cal, f, rng, shadows=not args.no_shadows)
+        folder = os.path.join(args.out, f"real{s:03d}")
+        os.makedirs(folder, exist_ok=True)
+        meta = write_sequence(scene, rng, folder, 4, 0.25, 90)
+        meta["photo"] = name
+        with open(os.path.join(folder, "sequence.json"), "w") as fh:
+            json.dump(meta, fh, indent=1)
+        index.append(f"real{s:03d}")
+        print(index[-1], name, len(meta["frames"]), "frames", flush=True)
+    with open(os.path.join(args.out, "index.json"), "w") as fh:
+        json.dump(index, fh)
 
 
 if __name__ == "__main__":

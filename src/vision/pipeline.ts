@@ -5,8 +5,8 @@ import { autoCalibrate, GOOD_QUALITY, rotatePoints } from "./autocalib";
 import { applyH, computeHomography, mul3, scaleImageSide, type Mat3 } from "./homography";
 import { warpPerspective, type RGBAImage } from "./image";
 import { MotionGate, type MotionState } from "./motion";
-import { DartTracker, type TrackerEvent } from "./tracker";
-import { predictTip, type RunModel } from "./tipModel";
+import { DartTracker, type TrackedDart, type TrackerEvent } from "./tracker";
+import { predictTip, TIP_CROP, tipWindow, type RunModel, type TipPrediction } from "./tipModel";
 
 /**
  * Glue between camera frames and the tracker. The caller supplies frames in
@@ -18,10 +18,18 @@ export const CHECK_EVERY_MS = 4000;
 
 export const MOTION_VIEW: CanonicalView = { size: 128, radiusMm: DEFAULT_VIEW.radiusMm };
 
-/** Size of the stored training windows (larger than the model input, so corrections still fit). */
-export const DART_CROP = 192;
-
-export type DartCrop = { left: number; top: number; before: RGBAImage; after: RGBAImage };
+/** What the station saw of one new dart: the model's window before and after, and both measurements. */
+export type DartCrop = {
+  /** Corner of the window in the top-down view (canonical px). */
+  left: number;
+  top: number;
+  before: RGBAImage;
+  after: RGBAImage;
+  /** Tip from the difference picture alone (canonical px). */
+  classic: Point;
+  /** The tip model's answer (canonical px), used only if it was sure enough. */
+  model: TipPrediction | null;
+};
 
 export function cropImage(img: RGBAImage, left: number, top: number, size: number): RGBAImage {
   const out = { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) };
@@ -79,6 +87,8 @@ export class StationPipeline {
   tipModel: RunModel | null = null;
   /** Before/after windows (canonical px) around each new dart, by dart id. */
   readonly dartCrops = new Map<number, DartCrop>();
+  /** The last still picture in which a new dart appeared (kept in `recent`). */
+  private dartFrame = -1;
   /** Settled frames kept for corrections and training data, by index. */
   readonly recent = new Map<number, SettledFrame>();
 
@@ -165,15 +175,17 @@ export class StationPipeline {
     const res = this.settle(full, timeMs);
     const before = this.tracker.lastBefore;
     if (!before) return res;
-    for (const e of res.events) {
-      if (e.type !== "dart" || !e.dart.tip) continue;
+    const after = res.frame.canonical;
+    const fresh = res.events.flatMap((e) => (e.type === "dart" && e.dart.tip ? [{ dart: e.dart, classic: boardToCanonical(this.view, e.dart.tip) }] : []));
+    if (!fresh.length) return res;
+    const model = this.tipModel ? await refineNewDarts(this.tipModel, this.tracker, this.view, before, after, res.events) : null;
+    if (model) res.events = model.events;
+    for (const { dart, classic } of fresh) {
+      if (!res.events.some((e) => e.type === "dart" && e.dart === dart)) continue;
       // keep before/after windows: training data for the tip model
-      const c = boardToCanonical(this.view, e.dart.tip);
-      const left = Math.round(c.x - DART_CROP / 2);
-      const top = Math.round(c.y - DART_CROP / 2);
-      this.dartCrops.set(e.dart.id, { left, top, before: cropImage(before, left, top, DART_CROP), after: cropImage(res.frame.canonical, left, top, DART_CROP) });
-      if (this.dartCrops.size > 30) this.dartCrops.delete(this.dartCrops.keys().next().value!);
-      if (this.tipModel) await refineWithModel(this.tipModel, this.tracker, this.view, before, res.frame.canonical, e.dart.id, e.dart.tip);
+      const { left, top } = tipWindow(classic, { pixels: dart.pixels, width: before.width });
+      this.dartCrops.set(dart.id, { left, top, before: cropImage(before, left, top, TIP_CROP), after: cropImage(after, left, top, TIP_CROP), classic, model: model?.answers.get(dart.id) ?? null });
+      if (this.dartCrops.size > 12) this.dartCrops.delete(this.dartCrops.keys().next().value!);
     }
     return res;
   }
@@ -208,9 +220,11 @@ export class StationPipeline {
     if (realigned) events.unshift({ type: "camera-realigned" });
     this.lastSettled = frame;
     this.recent.set(frame.index, frame);
-    // keep memory bounded: about two visits worth of frames
-    const keep = 14;
-    for (const k of [...this.recent.keys()]) if (k <= this.frameCount - keep) this.recent.delete(k);
+    // keep memory bounded, but never lose the picture with the visit's darts:
+    // a shaky phone gives a dozen still pictures before the darts are pulled
+    if (events.some((e) => e.type === "dart" && e.dart.source === "auto")) this.dartFrame = frame.index;
+    const keep = 10;
+    for (const k of [...this.recent.keys()]) if (k <= this.frameCount - keep && k !== this.dartFrame) this.recent.delete(k);
     return { events, frame };
   }
 
@@ -248,27 +262,68 @@ export function boardBox(cal: Calibration, marginMm = 15): { x: number; y: numbe
 export const MODEL_TIMEOUT_MS = 3000;
 
 /** Minimum model confidence to override the classical tip. */
-export const MODEL_MIN_CONFIDENCE = 0.25;
-/** The model may move the tip at most this far (mm). */
-export const MODEL_MAX_SHIFT_MM = 40;
+export const MODEL_MIN_CONFIDENCE = 0.15;
 
-export async function refineWithModel(
+/** Below this the model is sure that no dart landed there. */
+export const MODEL_NO_DART = 0.03;
+/** Outside this radius (mm) there is only the number ring. */
+const RING_FROM_MM = 190;
+
+/** Two new darts closer than this (mm) in one picture are one dart that came apart in the difference picture. */
+const SAME_DART_MM = 4;
+
+/**
+ * Let the tip model measure every new dart in `events` and drop what is no
+ * dart: the shadow or flight of a dart that came apart into two changes, and
+ * movements of the shiny number ring (when darts are pulled or the phone
+ * shakes). Those must not take the place of a real dart.
+ */
+export async function refineNewDarts(
   run: RunModel,
   tracker: DartTracker,
   view: CanonicalView,
   before: RGBAImage,
   after: RGBAImage,
-  dartId: number,
-  tip: { x: number; y: number },
-): Promise<boolean> {
-  const c = boardToCanonical(view, tip);
+  events: TrackerEvent[],
+): Promise<{ events: TrackerEvent[]; answers: Map<number, TipPrediction | null> }> {
+  const darts = events.flatMap((e) => (e.type === "dart" && e.dart.tip ? [e.dart] : []));
+  const answers = new Map<number, TipPrediction | null>();
+  for (const d of darts) answers.set(d.id, await askModel(run, view, before, after, d));
+  const sure = (d: TrackedDart) => answers.get(d.id)?.confidence ?? null;
+  // the surest first: it keeps its place when two changes belong to one dart
+  const kept: TrackedDart[] = [];
+  const drop = new Set<TrackedDart>();
+  for (const d of [...darts].sort((a, b) => (sure(b) ?? 0) - (sure(a) ?? 0))) {
+    const p = answers.get(d.id);
+    if (p && p.confidence >= MODEL_MIN_CONFIDENCE) {
+      const tip = canonicalToBoard(view, p.tip.x, p.tip.y);
+      if (kept.some((k) => k.tip && Math.hypot(k.tip.x - tip.x, k.tip.y - tip.y) < SAME_DART_MM)) {
+        drop.add(d);
+        continue;
+      }
+      tracker.refineDart(d.id, tip);
+      kept.push(d);
+    } else if (p && ((p.confidence < MODEL_MIN_CONFIDENCE && kept.length > 0) || (p.confidence < MODEL_NO_DART && onlyOnRing(view, d)))) drop.add(d);
+  }
+  if (!drop.size) return { events, answers };
+  for (const d of drop) tracker.removeDart(d.id);
+  const complete = tracker.visit.phase === "complete";
+  return { events: events.filter((e) => !(e.type === "dart" && drop.has(e.dart)) && (complete || e.type !== "visit-complete")), answers };
+}
+
+/** Does the change lie completely outside, on the number ring? */
+function onlyOnRing(view: CanonicalView, d: TrackedDart): boolean {
+  return d.pixels.every((i) => {
+    const p = canonicalToBoard(view, (i % view.size) + 0.5, ((i / view.size) | 0) + 0.5);
+    return Math.hypot(p.x, p.y) > RING_FROM_MM;
+  });
+}
+
+/** The tip model's answer for one dart (canonical px), or null if there was none in time. */
+async function askModel(run: RunModel, view: CanonicalView, before: RGBAImage, after: RGBAImage, dart: TrackedDart): Promise<TipPrediction | null> {
+  const around = boardToCanonical(view, dart.tip!);
   // never let a stuck model stop the station: give up after a few seconds
-  const pred = await Promise.race([predictTip(run, before, after, c), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
-  if (!pred) return false;
-  if (pred.confidence < MODEL_MIN_CONFIDENCE) return false;
-  const b = canonicalToBoard(view, pred.tip.x, pred.tip.y);
-  if (Math.hypot(b.x - tip.x, b.y - tip.y) > MODEL_MAX_SHIFT_MM) return false;
-  return tracker.refineDart(dartId, b) !== null;
+  return Promise.race([predictTip(run, before, after, around, { pixels: dart.pixels, width: after.width }), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
 }
 
 /**

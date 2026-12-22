@@ -26,7 +26,7 @@ import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { nextZoom, zoomToFit } from "@/vision/zoom";
 import { log } from "@/lib/stationLog";
-import { configureUpload, sendLog, sendReport, sendTrainingSamples } from "@/lib/stationUpload";
+import { configureUpload, sendDart, sendLog, sendReport } from "@/lib/stationUpload";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -114,6 +114,7 @@ export default function Station() {
   const wake = useRef<{ release: () => void } | null>(null);
   const sessionId = useRef("");
   /** Visit id -> frame index whose image holds all its darts (for training data). */
+  const lastRealignPicture = useRef(-1e9);
   const visitFrame = useRef(new Map<number, number>());
   const savedVisits = useRef(new Map<number, string>());
 
@@ -159,8 +160,6 @@ export default function Station() {
   useEffect(() => {
     sessionId.current = `s${Date.now().toString(36)}`;
     configureUpload(loadOptions().shareWithClaude, sessionId.current);
-    // the pictures saved before "Claude schaut mit" existed go online once, in the background
-    window.setTimeout(() => void sendTrainingSamples(), 5000);
     // Settings live in localStorage, which only exists in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStats(loadStats());
@@ -522,7 +521,11 @@ export default function Station() {
         case "camera-realigned": {
           const full = p.lastSettled?.full;
           if (full) saveCalibration({ points: p.currentPoints(), width: full.width, height: full.height });
-          sendReport("camera", { why: "neu ausgerichtet", recovery: p.lastRecovery, points: p.currentPoints() }, full, 1280);
+          // touching the phone gives a dozen of these in a row: one picture every 10 s is enough
+          if (clockMs() - lastRealignPicture.current > 10000) {
+            lastRealignPicture.current = clockMs();
+            sendReport("camera", { why: "neu ausgerichtet", recovery: p.lastRecovery, points: p.currentPoints() }, full, 1280);
+          }
           flash("Handy hat sich bewegt – Bild automatisch neu ausgerichtet.");
           break;
         }
@@ -580,6 +583,10 @@ export default function Station() {
       { id: v.id, darts: v.darts.map((d) => ({ score: d.score.label, tip: d.tip, source: d.source, corrected: d.corrected, uncertain: d.uncertain ?? false })), frame: frame?.index ?? null },
       frame?.canonical,
     );
+    for (const d of v.darts) {
+      const crop = p?.dartCrops.get(d.id);
+      if (p && crop) sendDart(v.id, d, crop, p.view);
+    }
   };
 
   /** Save the image with all of the visit's darts plus the final positions. */
@@ -1139,7 +1146,6 @@ export default function Station() {
                   onChange={(e) => {
                     updateOptions({ ...options, shareWithClaude: e.target.checked });
                     configureUpload(e.target.checked, sessionId.current);
-                    if (e.target.checked) void sendTrainingSamples();
                   }}
                 />
               </label>
