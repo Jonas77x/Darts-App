@@ -52,6 +52,7 @@ export function LiveGame({ game, players, board, href }: { game: Game; players: 
     const l = mm!.leg;
     if (l.kind === "atc") return `Ziel ${atcTarget(l.progress[i]) === 25 ? "Bull" : (atcTarget(l.progress[i]) ?? "–")}`;
     if (l.kind === "score" || l.kind === "shanghai" || l.kind === "cricket") return `${l.score[i]} Pkt`;
+    if (l.kind === "nine") return `Rest ${l.left} von ${l.target}`;
     return "";
   };
   return (

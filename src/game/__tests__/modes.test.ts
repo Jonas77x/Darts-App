@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeScore } from "@/vision/board";
 import type { Turn } from "../x01";
-import { modeAim, playMode } from "../modes";
+import { aimPlan, modeAim, playMode } from "../modes";
 
 const T = (...labels: string[]): Turn => ({
   kind: "darts",
@@ -98,5 +98,56 @@ describe("training drills", () => {
   it("doubles round only counts doubles", () => {
     const m = playMode("atc", { atcDoubles: true }, 1, 1, [T("1", "D1", "T2")]);
     expect(m.leg.kind === "atc" && m.leg.progress[0]).toBe(1);
+  });
+});
+
+describe("aimPlan", () => {
+  it("offers the fields for the darts that are left", () => {
+    expect(aimPlan(playMode("atc", {}, 1, 1, [T("1", "2", "0")]), {})).toEqual(["3", "4", "5"]);
+    expect(aimPlan(playMode("atc", { atcDoubles: true }, 1, 1, [T("D1")]), { atcDoubles: true })).toEqual(["D2", "D3"]);
+    expect(aimPlan(playMode("bobs27", {}, 1, 1, [T("D1", "0", "0"), T("D2")]), {})).toEqual(["D2", "D2"]);
+    expect(aimPlan(playMode("shanghai", {}, 1, 1, [T("1", "1", "0")]), {})).toEqual(["2", "2", "2"]);
+    expect(aimPlan(playMode("cricket", {}, 1, 1, []), {})).toBeNull();
+  });
+});
+
+describe("9 Darts Double Out", () => {
+  const nine = (...turns: Turn[]) => playMode("nine", {}, 1, 1, turns);
+  const state = (m: ReturnType<typeof nine>) => (m.leg.kind === "nine" ? m.leg : null)!;
+
+  it("goes one up after a checkout, and only one with three darts lifts the base", () => {
+    const three = nine(T("T20", "T11", "D14"));
+    expect(state(three)).toMatchObject({ target: 122, base: 122, left: 122, hits: 1, attempts: 1, best: 121 });
+    const later = nine(T("20", "20", "20"), T("T15", "D8"));
+    expect(state(later)).toMatchObject({ target: 122, base: 121, left: 122, hits: 1, attempts: 1 });
+    expect(later.currentDarts).toEqual([]);
+    expect(later.legs[0].turns[1].nine).toMatchObject({ target: 121, before: 61, left: 0, out: true, over: true });
+  });
+
+  it("falls back to the base after nine darts", () => {
+    const m = nine(T("20", "20", "20"), T("T15", "D8"), T("1", "1", "1"), T("1", "1", "1"), T("1", "1", "1"));
+    expect(state(m)).toMatchObject({ target: 121, left: 121, turnsDone: 0, attempts: 2, hits: 1, best: 121 });
+  });
+
+  it("a bust ends the turn and gives the points back; a single does not finish", () => {
+    const m = nine(T("T20", "20", "1"), T("20", "20"));
+    expect(state(m)).toMatchObject({ left: 40, turnsDone: 2, attempts: 0 });
+    expect(m.currentDarts).toEqual([]);
+  });
+
+  it("ends after ten attempts", () => {
+    const miss = T("0", "0", "0");
+    const m = nine(...Array.from({ length: 30 }, () => miss));
+    expect(m.winner).toBe(0);
+    expect(state(m).attempts).toBe(10);
+    expect(nine(...Array.from({ length: 29 }, () => miss)).winner).toBeNull();
+  });
+
+  it("suggests the way out, also with fewer darts than it needs", () => {
+    expect(aimPlan(nine(), {})).toHaveLength(3);
+    expect(aimPlan(nine(T("1")), {})?.[0]).toBe("T20");
+    expect(aimPlan(nine(T("1")), {})).toHaveLength(2);
+    const last = nine(T("0", "0", "0"), T("0", "0", "0"), T("1"));
+    expect(aimPlan(last, {})).toBeNull();
   });
 });

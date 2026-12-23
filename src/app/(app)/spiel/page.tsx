@@ -11,6 +11,7 @@ import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import GameScreen from "@/ui/GameScreen";
+import { CountChoice } from "@/ui/ViewSettings";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
 
@@ -47,7 +48,7 @@ function PlayGame({ id }: { id: string }) {
         </div>
       </Shell>
     );
-  const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || !!game.modeOpts?.atcDoubles);
+  const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || game.mode === "nine" || !!game.modeOpts?.atcDoubles);
   const title = game.board ? `Scheibe ${game.board}` : training ? "Training" : "Freies Spiel";
   const name = (pid: string) => players.get(pid)?.name ?? "?";
   return (
@@ -137,6 +138,9 @@ function NewGame() {
           )}
         </div>
         <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-5">
+          <Field label="Zählen mit">
+            <CountChoice />
+          </Field>
           <GameForm value={setup} onChange={setSetup} />
           <Button
             disabled={bot ? people.length < 1 : people.length < 2}

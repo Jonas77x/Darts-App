@@ -9,6 +9,7 @@ import { useEvening, usePlayers, useSaveGame, useWatching } from "@/logic/useEve
 import { Button } from "@/ui/bits";
 import GameScreen from "@/ui/GameScreen";
 import { Shell } from "@/ui/Shell";
+import { CountChoice } from "@/ui/ViewSettings";
 
 export default function ScheibePage() {
   return (
@@ -96,6 +97,11 @@ function Scheibe() {
               <div className="text-[22px] font-semibold">{view.placements ? "Turnier beendet" : "Warte auf das nächste Match …"}</div>
               {view.placements && <Button href={`/turnier/?id=${t.id}`}>Ergebnis ansehen</Button>}
             </>
+          )}
+          {!view.placements && (
+            <div className="w-full max-w-[360px]">
+              <CountChoice />
+            </div>
           )}
           <Button kind="plain" onClick={() => router.push("/")}>
             Zur Übersicht

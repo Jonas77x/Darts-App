@@ -9,7 +9,7 @@ import { CallerSettings } from "@/ui/CallerSettings";
 import { setHaptics, useHaptics } from "@/lib/haptics";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { openTour } from "@/ui/Tour";
-import { ThemeChoice, Toggle } from "@/ui/ViewSettings";
+import { CountChoice, ThemeChoice, Toggle } from "@/ui/ViewSettings";
 import { setCheckoutHints, useCheckoutHints } from "@/lib/viewPrefs";
 
 export default function Einstellungen() {
@@ -91,7 +91,10 @@ function Counting() {
   const checkout = useCheckoutHints();
   return (
     <Card className="flex flex-col gap-1 p-4">
-      <Toggle label="Checkout-Weg anzeigen" sub="Vorschlag zum Ausmachen über der Tastatur" on={checkout} onChange={setCheckoutHints} />
+      <div className="pb-2">
+        <CountChoice />
+      </div>
+      <Toggle label="Checkout-Weg anzeigen" sub="Vorschlag steht direkt in den drei Dart-Feldern" on={checkout} onChange={setCheckoutHints} />
       <Toggle label="Vibration beim Tippen" sub="Kurzes Ticken bei jeder Zahl auf der Tastatur" on={on} onChange={setHaptics} />
       <p className="pt-1 text-[12px] leading-snug text-mut">Auf dem iPhone braucht es iOS 17.4 oder neuer und eingeschaltete „Systemhaptik“ (Einstellungen → Töne &amp; Haptik).</p>
     </Card>

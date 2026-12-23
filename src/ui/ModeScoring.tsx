@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, correctDart, undo, type Dart, type Turn } from "@/game/x01";
-import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, SCORE99_TURNS, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions } from "@/game/modes";
+import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, NINE_ATTEMPTS, SCORE99_TURNS, aimPlan, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions, type ModeTurn } from "@/game/modes";
 import { spreadForAverage, throwAt } from "@/game/bot";
 import { botLevel, isBot } from "@/logic/bots";
 import { withResult } from "@/logic/evening";
@@ -16,8 +16,13 @@ import { Keypad, MatchBadges } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
 import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
-import { callPhrase } from "@/game/caller";
+import { suggestCheckout } from "@/game/checkout";
+import { callPhrase, requirePhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
+import { useCameraCounts } from "@/lib/viewPrefs";
+import { CameraScreen } from "./camera/CameraScreen";
+import { NextVisit } from "./camera/NextVisit";
+import { reportTyped, useCameraVisits } from "./camera/useCameraVisits";
 
 type Props = {
   game: Game;
@@ -50,28 +55,61 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     return () => lock?.release();
   }, []);
 
-  const save = (turns: Turn[]) => {
+  const show = (text: string, sub: string) => setFlash((f) => ({ key: (f?.key ?? 0) + 1, text, sub }));
+  /** A finished turn was not announced yet, because the station could not see one of its darts. */
+  const owed = useRef(false);
+
+  const save = (turns: Turn[], hidden = false) => {
     const g = withResult({ ...game, turns });
     const after = playMode(mode, opts, g.settings.legsToWin, g.players.length, g.turns, g.starter);
     const lastTurn = after.legs.flatMap((l) => l.turns).at(-1);
+    const before = state.legs.flatMap((l) => l.turns).find((t) => t.index === lastTurn?.index);
     const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-    if (turns.length >= game.turns.length && lastTurn && !lastTurn.open) {
+    const nine = lastTurn?.nine;
+    const late = owed.current && !hidden;
+    owed.current = hidden;
+    if (nine && hidden) {
+      // the score comes once every dart was seen
+    } else if (turns.length >= game.turns.length && lastTurn && !lastTurn.open && nine) {
+      if (nine.over !== before?.nine?.over || nine.out !== before?.nine?.out || before?.open !== false || late) announceNine(after, lastTurn);
+    } else if (turns.length >= game.turns.length && lastTurn && !lastTurn.open) {
       const lang = callerLang();
-      if (lastTurn.shanghai) {
-        setFlash({ key: Date.now(), text: "SHANGHAI", sub: name(lastTurn.player) });
+      if (lastTurn.shanghai && before?.shanghai) {
+        // announced before: the camera only looked again
+      } else if (lastTurn.shanghai) {
+        show("SHANGHAI", name(lastTurn.player));
         say([callPhrase({ kind: "shanghai", name: name(lastTurn.player) }, lang)]);
       } else if (sum(after.legsTotal) > sum(state.legsTotal)) {
-        if (after.winner === null) setFlash({ key: Date.now(), text: "LEG WIN", sub: name(lastTurn.player) });
+        if (after.winner === null) show("LEG WIN", name(lastTurn.player));
         if (game.players.length > 1) say([callPhrase({ kind: "leg", name: name(lastTurn.player), leg: sum(state.legsTotal), set: false, match: after.winner !== null }, lang)]);
       }
     }
-    onSave(g);
+    if (turns !== game.turns) onSave(g);
   };
+
+  /** 9 Darts Double Out: the score of the turn, and how the attempt went. */
+  const announceNine = (after: ModeMatch, t: ModeTurn) => {
+    const s = after.leg;
+    if (!t.nine || s.kind !== "nine") return;
+    const { out, bust, over, target } = t.nine;
+    const lang = callerLang();
+    const phrases = [out ? { text: lang === "de" ? `${target} gecheckt!` : `Game shot! ${target}.`, slow: true } : callPhrase(bust ? { kind: "bust" } : { kind: "score", points: t.darts.reduce((x, d) => x + d.points, 0) }, lang)];
+    if (after.winner === null) {
+      if (suggestCheckout(s.left, 3)) phrases.push(requirePhrase(name(t.player), s.left, lang));
+      if (over) show(out ? "CHECK!" : `ZURÜCK AUF ${s.target}`, out ? `${target} geschafft, weiter mit ${s.target}` : `${target} nicht geschafft`);
+      else if (bust) show("BUST", "Überworfen");
+    }
+    say(phrases);
+  };
+
+  const camera = useCameraCounts() && !watch;
+  const count = useCameraVisits(game, camera, (turns, hidden) => save(turns, hidden));
 
   const throwDart = (segment: number, m: Multiplier) => {
     const d: Dart = segment === 0 ? makeScore(0, 0) : makeScore(segment, segment === 25 && m === 3 ? 2 : m);
     setMult(1);
     if (edit !== null) {
+      reportTyped(game.id, game.turns.length - 1, edit, d);
       save(correctDart(game.turns, game.turns.length - 1, edit, d));
       setEdit(null);
       return;
@@ -91,7 +129,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     save(turns);
   };
 
-  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null && !watch ? game.players[state.current] : null;
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null && !watch && !count.visit ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(asX01(state), game.turns, throwAt(modeAim(state, opts), spreadForAverage(botLevel(id))))));
   const firstOfTurn = state.currentDarts.length === 0;
   useEffect(() => {
@@ -103,15 +141,51 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const finished = state.winner !== null;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
   const hint = hintFor(state, opts);
+  const plan = aimPlan(state, opts);
+
+  const live = camera && !finished && edit === null;
+  const cameraScreen = () => {
+    const turn = count.turn === null ? null : (state.legs.flatMap((l) => l.turns).find((t) => t.index === count.turn) ?? null);
+    const at = turn?.player ?? state.current ?? 0;
+    const closed = !!turn && !turn.open;
+    const nine = turn?.nine;
+    const s = state.leg;
+    const won = closed && state.legs.some((l) => l.winner !== null && l.turns.at(-1)?.index === turn.index);
+    return (
+      <CameraScreen
+        count={count}
+        at={at}
+        seats={game.players.map((pid, i) => ({ id: pid, player: players.get(pid), rank: ranks.get(pid), value: closed && nine ? String(nine.left) : valueOf(state, opts, i), won: [state.legsTotal[i]] }))}
+        board={state.leg.kind === "cricket" ? <CricketBoard state={{ ...state, current: at }} game={game} players={players} ranks={ranks} /> : undefined}
+        label={s.kind === "nine" ? `Von ${closed && nine ? nine.target : s.target}` : s.kind === "atc" ? "Nächstes Ziel" : "Punkte"}
+        before={nine && nine.left !== nine.before ? String(nine.before) : null}
+        figure={s.kind === "nine" ? { label: "Basis", value: String(s.base) } : null}
+        plan={closed || count.held ? null : plan}
+        note={s.kind === "nine" ? `Versuch ${Math.min(NINE_ATTEMPTS, s.attempts + (closed && nine?.over ? 0 : 1))} von ${NINE_ATTEMPTS}` : s.kind === "atc" ? null : hint}
+        onStarter={game.turns.length === 0 && game.players.length > 1 && !game.players.some(isBot) ? (i) => onSave({ ...game, starter: i }) : null}
+        typed={turn ? count.typed : state.currentDarts}
+        sum={s.kind === "nine"}
+        nextName={closed && state.current !== null && game.players.length > 1 ? name(state.current) : null}
+        over={won || nine?.out ? "won" : nine?.bust ? "bust" : null}
+        bot={botToThrow ? name(game.players.indexOf(botToThrow)) : null}
+      />
+    );
+  };
 
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} onLeave={onBack} />
-        <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
-        <span className="text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]">{modeName}</span>
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} camera={watch ? null : camera} onLeave={onBack} />
+        <span className="min-w-0 truncate text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]">
+          <span className="hidden side:inline">{title} · </span>
+          {modeName}
+        </span>
+        {live ? <NextVisit count={count} /> : <span className="hidden side:block" />}
       </div>
 
+      {live ? (
+        cameraScreen()
+      ) : (
       <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""} ${state.leg.kind === "cricket" ? "is-cricket" : ""}`}>
         <div className="flex flex-col gap-2.5">
           <div className="title-plate plate grit flex items-stretch">
@@ -150,10 +224,11 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
               <div className="sc-darts grid grid-cols-3 gap-1.5">
                 {[0, 1, 2].map((k) => {
                   const d = state.currentDarts[k];
+                  const way = plan?.[k - state.currentDarts.length];
                   if (!d)
                     return (
-                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}>
-                        Dart {k + 1}
+                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] ${way ? `num is-plan text-[21px] font-extrabold ${k === state.currentDarts.length ? "is-next" : ""}` : `border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}`} aria-label={way ? `Dart ${k + 1}, Vorschlag ${way}` : undefined}>
+                        {way ?? `Dart ${k + 1}`}
                       </div>
                     );
                   return (
@@ -187,6 +262,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
           <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
         )}
       </div>
+      )}
 
       {flash && (
         <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-6" onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>
@@ -206,6 +282,15 @@ function asX01(m: ModeMatch) {
   return { winner: m.winner, currentDarts: m.currentDarts } as Parameters<typeof addDart>[0];
 }
 
+/** The big number of a player: the next target, or the points. */
+function valueOf(m: ModeMatch, opts: ModeOptions, i: number): string {
+  const s = m.leg;
+  if (s.kind === "nine") return String(s.left);
+  if (s.kind !== "atc") return String(s.score[i]);
+  const t = atcTarget(s.progress[i]);
+  return t === null ? "✓" : t === 25 ? "Bull" : `${opts.atcDoubles ? "D" : ""}${t}`;
+}
+
 function fieldName(t: number, double = false): string {
   if (t === 25) return double ? "Bull" : "25 oder Bull";
   return double ? `D${t}` : String(t);
@@ -218,6 +303,7 @@ function hintFor(m: ModeMatch, opts: ModeOptions): string | null {
     const t = atcTarget(s.progress[m.current]);
     return t === null ? null : `Ziel: ${fieldName(t, opts.atcDoubles)}`;
   }
+  if (s.kind === "nine") return `Versuch ${s.attempts + 1}/${NINE_ATTEMPTS} · Aufnahme ${s.turnsDone + 1}/3 · Basis ${s.base}`;
   if (s.kind === "score") {
     const n = s.turnsDone[m.current];
     if (s.variant === "bobs27") return `Runde ${n + 1} von 21 · Ziel: ${fieldName(bobsTarget(n), true)}`;
@@ -293,7 +379,6 @@ function CricketBoard({ state, game, players, ranks }: BoardProps) {
 
 function TargetBoard({ state, game, players, ranks }: BoardProps) {
   const s = state.leg;
-  const doubles = !!game.modeOpts?.atcDoubles;
   const solo = game.players.length === 1;
   if (s.kind === "cricket") return null;
   const cols = "var(--tv-legs) var(--tv-rest)";
@@ -301,13 +386,12 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
     <div className="tv-board tv-target plate grit num">
       <TvHeader label={solo ? "Training" : `First to ${state.legsToWin}`} cols={cols}>
         <span className="text-center">{solo ? "" : "Legs"}</span>
-        <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : "Punkte"}</span>
+        <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : s.kind === "nine" ? `Von ${s.target}` : "Punkte"}</span>
       </TvHeader>
       {game.players.map((pid, i) => {
         const active = i === state.current;
-        const at = s.kind === "atc" ? atcTarget(s.progress[i]) : null;
-        const big = s.kind === "atc" ? (at === null ? "✓" : at === 25 ? "Bull" : `${doubles ? "D" : ""}${at}`) : s.score[i];
-        const bar = s.kind === "score" ? { steps: s.variant === "bobs27" ? 21 : SCORE99_TURNS, done: s.turnsDone[i] } : s.kind === "atc" ? { steps: ATC_TARGETS.length, done: s.progress[i] } : null;
+        const big = valueOf(state, game.modeOpts ?? {}, i);
+        const bar = s.kind === "score" ? { steps: s.variant === "bobs27" ? 21 : SCORE99_TURNS, done: s.turnsDone[i] } : s.kind === "atc" ? { steps: ATC_TARGETS.length, done: s.progress[i] } : s.kind === "nine" ? { steps: NINE_ATTEMPTS, done: s.attempts } : null;
         return (
           <TvRow
             key={pid}
@@ -327,7 +411,7 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
             }
           >
             <span className="tv-small text-center text-[20px] font-medium">{solo ? "" : state.legsTotal[i]}</span>
-            <span key={String(big)} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+            <span key={big} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
               {big}
             </span>
           </TvRow>
@@ -425,6 +509,12 @@ export function summary(m: ModeMatch): [string, string[]][] {
       ["Marks pro Runde", marks.map((x, i) => (darts[i] ? fmt((x / darts[i]) * 3) : "–"))],
       ["Darts", darts.map(String)],
     ];
+  if (s.kind === "nine")
+    return [
+      ["Höchste Zahl", [s.best ? String(s.best) : "–"]],
+      ["Geschafft", [`${s.hits} von ${s.attempts}`]],
+      ["Darts", darts.map(String)],
+    ];
   if (s.kind === "score") {
     if (s.variant === "bobs27") {
       const doubles = new Array(n).fill(0);
@@ -465,6 +555,7 @@ export function summary(m: ModeMatch): [string, string[]][] {
 /** The big result of a one-player game. */
 function soloResult(m: ModeMatch): string {
   const s = m.leg;
+  if (s.kind === "nine") return s.best ? String(s.best) : "–";
   if (s.kind === "score" || s.kind === "shanghai" || s.kind === "cricket") return String(s.score[0]);
   const darts = m.legs.flatMap((l) => l.turns).reduce((x, t) => x + t.darts.length, 0);
   return `${darts}`;
@@ -473,6 +564,7 @@ function soloResult(m: ModeMatch): string {
 function soloSub(m: ModeMatch): string {
   const s = m.leg;
   if (s.kind === "atc") return "Darts gebraucht";
+  if (s.kind === "nine") return s.best ? `Höchste gecheckte Zahl, ${s.hits} von ${s.attempts} Versuchen geschafft` : `Keiner von ${s.attempts} Versuchen geschafft`;
   if (s.kind === "score" && s.variant === "bobs27") return s.score[0] < 0 ? `Unter 0 in Runde ${s.turnsDone[0]}` : "Punkte, alle 21 Runden geschafft";
   return "Punkte";
 }

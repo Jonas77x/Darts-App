@@ -6,7 +6,7 @@ import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { Game } from "@/data/types";
 import { DEFAULT_SETTINGS } from "@/game/x01";
-import { MODE_INFO, playMode, type GameMode, type ModeOptions } from "@/game/modes";
+import { MODE_INFO, MODE_LABEL, playMode, type GameMode, type ModeOptions } from "@/game/modes";
 import { analyse, average, checkoutRate, first9, tips, type Analysis, type Tip } from "@/game/training";
 import { fmtAvg, fmtPct } from "@/game/stats";
 import { newFreeGame } from "@/logic/evening";
@@ -15,17 +15,19 @@ import { Heatmap } from "@/ui/Heatmap";
 import { Medal } from "@/ui/Medal";
 import { BADGES, factsFor } from "@/game/badges";
 import { PageHeader, Shell } from "@/ui/Shell";
+import { CountChoice } from "@/ui/ViewSettings";
 
-type DrillId = "bobs27" | "score99" | "doubles";
+type DrillId = "bobs27" | "score99" | "doubles" | "nine";
 
 const DRILLS: { id: DrillId; title: string; text: string; mode: GameMode; opts: ModeOptions; better: "high" | "low"; unit: string }[] = [
   { id: "bobs27", title: "Bob's 27", text: MODE_INFO.bobs27, mode: "bobs27", opts: {}, better: "high", unit: "Punkte" },
   { id: "score99", title: "99 Darts auf die 20", text: MODE_INFO.score99, mode: "score99", opts: {}, better: "high", unit: "Punkte" },
+  { id: "nine", title: MODE_LABEL.nine, text: MODE_INFO.nine, mode: "nine", opts: {}, better: "high", unit: "ausgecheckt" },
   { id: "doubles", title: "Doppel-Runde", text: "D1 bis D20 und Bull der Reihe nach, nur Doppel zählen. Je weniger Darts, desto besser.", mode: "atc", opts: { atcDoubles: true }, better: "low", unit: "Darts" },
 ];
 
 function drillOf(g: Game): DrillId | null {
-  if (g.mode === "bobs27" || g.mode === "score99") return g.mode;
+  if (g.mode === "bobs27" || g.mode === "score99" || g.mode === "nine") return g.mode;
   if (g.mode === "atc" && g.modeOpts?.atcDoubles) return "doubles";
   return null;
 }
@@ -36,6 +38,7 @@ function drillValue(g: Game): number | null {
   const m = playMode(g.mode, g.modeOpts ?? {}, g.settings.legsToWin, g.players.length, g.turns, g.starter);
   const s = m.leg;
   if (s.kind === "score") return s.score[0];
+  if (s.kind === "nine") return s.best;
   if (s.kind === "atc") return m.legs.flatMap((l) => l.turns).reduce((x, t) => x + t.darts.length, 0);
   return null;
 }
@@ -87,7 +90,10 @@ export default function TrainingPage() {
             {facts && <Badges facts={facts} />}
 
             <Section title="Übungen">
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="mb-2.5">
+                <CountChoice />
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
                 {DRILLS.map((d) => {
                   const r = results.get(d.id);
                   return (
