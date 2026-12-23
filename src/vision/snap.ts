@@ -1,5 +1,5 @@
-import { RADII } from "./board";
-import { canonicalToBoard, pxPerMm, type CanonicalView } from "./calibration";
+import { calibrationBoardPoints, RADII, type Point } from "./board";
+import { boardToCanonical, calibrate, canonicalToBoard, canonicalToImageH, DEFAULT_VIEW, pxPerMm, type CanonicalView } from "./calibration";
 import { applyH, mul3, solveLinear, type Mat3 } from "./homography";
 import type { RGBAImage } from "./image";
 
@@ -73,6 +73,24 @@ export function snapToBoard(img: RGBAImage, view: CanonicalView, toImage: Mat3 =
   }
   const ok = used >= MIN_USED && rest < MAX_REST_MM && shift < MAX_SHIFT_MM;
   return ok ? { H, ok, shift, rest, used } : { ...fail, shift, rest, used };
+}
+
+/**
+ * Check a board position (the four calibration points in a camera picture)
+ * and make it exact. `ok` is the best sign that the board really is there:
+ * its rings and segment borders were found where they belong. It cannot tell
+ * which number is on top: the pattern repeats every 36 degrees.
+ */
+export function refineBoard(frame: RGBAImage, points: Point[]): { points: Point[]; ok: boolean; shift: number; rest: number } {
+  const toImage = canonicalToImageH(calibrate(points, frame.width, frame.height), DEFAULT_VIEW);
+  const s = snapToBoard(frame, DEFAULT_VIEW, toImage);
+  const exact = mul3(toImage, s.H);
+  return {
+    points: s.ok ? calibrationBoardPoints().map((p) => applyH(exact, boardToCanonical(DEFAULT_VIEW, p))) : points,
+    ok: s.ok,
+    shift: s.shift,
+    rest: s.rest,
+  };
 }
 
 /** Colour at a board point (mm), or false outside the picture. */

@@ -6,7 +6,7 @@ import { calibrate, canonicalToImageH, DEFAULT_VIEW, pxPerMm } from "../calibrat
 import { applyH, mul3, type Mat3 } from "../homography";
 import { warpPerspective, type RGBAImage } from "../image";
 import { StationPipeline } from "../pipeline";
-import { snapToBoard } from "../snap";
+import { refineBoard, snapToBoard } from "../snap";
 
 const dir = path.join(import.meta.dirname, "fixtures", "seq000");
 const seq = JSON.parse(readFileSync(path.join(dir, "sequence.json"), "utf8"));
@@ -59,6 +59,15 @@ describe("pulling the view exactly onto the board", () => {
     const data = new Uint8ClampedArray(720 * 720 * 4);
     for (let i = 0; i < data.length; i++) data[i] = i % 4 === 3 ? 255 : (i * 7919) % 97;
     expect(snapToBoard({ width: 720, height: 720, data }, DEFAULT_VIEW).ok).toBe(false);
+  });
+
+  it("makes a roughly found position exact, and rejects a wrong one", () => {
+    const moved = (d: number) => points.map((p: { x: number; y: number }, i: number) => ({ x: p.x + [d, -d, d, -d][i], y: p.y + [-d, d, d, -d][i] }));
+    const near = refineBoard(frame(0), moved(4));
+    expect(near.ok).toBe(true);
+    near.points.forEach((p, i) => expect(Math.hypot(p.x - points[i].x, p.y - points[i].y)).toBeLessThan(1.5));
+    const wrong = refineBoard(frame(0), points.map((p: { x: number; y: number }) => ({ x: p.x + 90, y: p.y })));
+    expect(wrong.ok).toBe(false);
   });
 
   it("the station starts with the lines on the wires although the board was found only roughly", () => {
