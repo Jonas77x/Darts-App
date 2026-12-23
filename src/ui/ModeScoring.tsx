@@ -12,7 +12,7 @@ import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
-import { Keypad, MatchBadges } from "./Scoring";
+import { Keypad, MatchBadges, UndoResult } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
 import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
@@ -34,17 +34,21 @@ type Props = {
   next?: { label: string; onClick: () => void } | null;
   /** Another phone counts this game: show it read-only, with this to take over. */
   watch?: (() => void) | null;
+  /** The result can no longer be changed: a match that depends on it is already being played. */
+  locked?: boolean;
 };
 
 type Flash = { key: number; text: string; sub?: string } | null;
 
 /** Scoring screen for Cricket, Around the Clock and Shanghai. */
-export default function ModeScoring({ game, players, title, onSave, onBack, next, watch }: Props) {
+export default function ModeScoring({ game, players, title, onSave, onBack, next, watch, locked }: Props) {
   const mode = game.mode as Exclude<GameMode, "x01">;
   const modeName = game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[mode];
   const opts = useMemo(() => game.modeOpts ?? {}, [game.modeOpts]);
   const [mult, setMult] = useState<Multiplier>(1);
   const [edit, setEdit] = useState<{ turn: number; dart: number } | null>(null);
+  // Who only watches cannot correct anything, also not once the match is over.
+  if (watch && edit) setEdit(null);
   const [flash, setFlash] = useState<Flash>(null);
   const state = useMemo(() => playMode(mode, opts, game.settings.legsToWin, game.players.length, game.turns, game.starter), [mode, opts, game]);
   const ranks = useRanks();
@@ -103,7 +107,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     say(phrases);
   };
 
-  const camera = useCameraCounts() && !watch;
+  const camera = useCameraCounts() && !watch && !locked;
   const count = useCameraVisits(game, camera, (turns, hidden) => save(turns, hidden));
 
   const throwDart = (segment: number, m: Multiplier) => {
@@ -259,7 +263,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
                       </div>
                     );
                   return (
-                    <button key={k} onClick={() => setEdit(editing === k ? null : { turn: game.turns.length - 1, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold ${editing === k ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
+                    <button key={k} disabled={!!watch} onClick={() => setEdit(editing === k ? null : { turn: game.turns.length - 1, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold ${editing === k ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}${watch ? "" : ", antippen zum Korrigieren"}`}>
                       {d.label}
                     </button>
                   );
@@ -286,7 +290,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
             )}
           </div>
         ) : (
-          <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} fixing={fixLast !== null} onUndo={fixLast ?? undoMine} />
+          <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} fixing={fixLast !== null} onUndo={locked ? null : (fixLast ?? undoMine)} />
         )}
       </div>
       )}
@@ -448,7 +452,7 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
   );
 }
 
-function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; /** `onUndo` asks for the right value of the last dart instead of taking it back. */ fixing: boolean; onUndo: () => void }) {
+function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; fixing: boolean; onUndo: (() => void) | null }) {
   const w = state.winner!;
   const rows = summary(state);
   const solo = game.players.length === 1;
@@ -499,9 +503,7 @@ function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state
         </Button>
       )}
       <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
-          {fixing ? "Letzten Dart ändern" : "Letzter Dart zurück"}
-        </Button>
+        <UndoResult fixing={fixing} onUndo={onUndo} />
         <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
           Zur Übersicht
         </Button>
