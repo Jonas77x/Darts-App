@@ -4,7 +4,7 @@ import { boardToCanonical, calibrate, DEFAULT_VIEW, pxPerMm } from "../calibrati
 import { createImage, type RGBAImage } from "../image";
 import { StationPipeline } from "../pipeline";
 import { TIP_CROP } from "../tipModel";
-import { fieldChoices, waitsForPull, type TrackerEvent } from "../tracker";
+import { fieldChoices, waitsForPull, type TrackedDart, type TrackerEvent } from "../tracker";
 
 const SIZE = DEFAULT_VIEW.size;
 const K = pxPerMm(DEFAULT_VIEW);
@@ -47,14 +47,18 @@ function fakeModel() {
   return model;
 }
 
+/** The pixels of a dart that ends at the bull and looks this long (mm). */
+const lengthOf = (mm: number) => Int32Array.from({ length: Math.round(mm * K) }, (_, i) => (SIZE / 2 - 1 - i) * SIZE + SIZE / 2);
+
 /** Two darts thrown, the point of the second one behind the flight of the first. */
-async function twoDarts() {
+async function twoDarts(lengths: number[] = []) {
   const model = fakeModel();
   const cal = calibrate(calibrationBoardPoints().map((p) => boardToCanonical(DEFAULT_VIEW, p)), SIZE, SIZE);
   const p = new StationPipeline({ ...cal, cameraFoot: { x: 0, y: -400 } });
   p.stabilize = false;
   p.tipModel = model.run;
   p.resetEmpty(picture(false, false));
+  for (const l of lengths) p.tracker.learnLength({ tip: { x: 0, y: 0 }, pixels: lengthOf(l) } as TrackedDart);
   await p.settleRefined(picture(true, false), 5000);
   model.logit = -0.2;
   await p.settleRefined(picture(true, true), 10000);
@@ -103,7 +107,7 @@ describe("a point hidden behind another dart", () => {
     expect(p.waiting).toBe(true);
   });
 
-  it("asks the player if all darts were pulled at once", async () => {
+  it("knows the fields it can be in if all darts were pulled at once", async () => {
     const { p } = await twoDarts();
     const { events } = await p.settleRefined(picture(false, false), 15000);
     expect(events.some((e) => e.type === "visit-done")).toBe(true);
@@ -111,5 +115,24 @@ describe("a point hidden behind another dart", () => {
     expect(waitsForPull(behind)).toBe(false);
     // the point can only be behind the other dart: these are the fields there
     expect(fieldChoices(behind).map((c) => c.score.label)).toEqual(["20", "T20"]);
+  });
+
+  it("guesses the point from the usual length of a dart if it is never seen", async () => {
+    const { p } = await twoDarts([100, 97, 103]);
+    // seen from 200 down to 130 mm, the rest is behind the other flight: the point is at about 105
+    const behind = p.tracker.visit.darts[1];
+    expect(behind.score.label).toBe("T20");
+    expect(behind.tip!.y).toBeGreaterThan(100);
+    expect(behind.tip!.y).toBeLessThan(107);
+    await p.settleRefined(picture(false, false), 15000);
+    expect(p.tracker.history[0].darts.map((d) => d.score.label)).toEqual(["20", "T20", "0"]);
+  });
+
+  it("still believes its eyes when the dart in front is pulled first", async () => {
+    // much longer darts than this one: the guess is far off, the look corrects it
+    const { p, labels } = await twoDarts([150, 150, 150]);
+    expect(labels()).not.toEqual(["20", "T20"]);
+    await p.settleRefined(picture(false, true), 15000);
+    expect(labels()).toEqual(["20", "T20"]);
   });
 });

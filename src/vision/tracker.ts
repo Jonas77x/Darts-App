@@ -62,6 +62,11 @@ type Look = { pixels: Int32Array; rgb: Uint8Array; tolerance: Uint8Array };
 const WIRE_REACH_MM = 3.5;
 const VAGUE_REACH_MM = 10;
 
+/** A dart hidden behind another one is guessed to go on if it looks shorter than this share of the usual length ... */
+const SHORT = 0.8;
+/** ... and to end at this share of it. */
+const REACHES = 0.95;
+
 /** Is the point hidden behind another dart, so that the station waits until that one is pulled? */
 export function waitsForPull(d: TrackedDart): boolean {
   return !!d.hiddenBy?.length && !d.removed && !d.corrected && !d.picked;
@@ -516,6 +521,52 @@ export class DartTracker {
     return this.others(d).filter((o) => o.pixels.some((i) => around[i]));
   }
 
+  /** Where a dart begins (its flight) and which way it points, in board mm, from what is seen of it. */
+  private flightOf(d: TrackedDart): { end: Point; dir: Point } | null {
+    const w = this.view.size;
+    if (d.pixels.length < 20) return null;
+    const pts = Array.from(d.pixels, (i) => canonicalToBoard(this.view, (i % w) + 0.5, ((i / w) | 0) + 0.5));
+    const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length, my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    let xx = 0, xy = 0, yy = 0;
+    for (const p of pts) {
+      xx += (p.x - mx) ** 2;
+      xy += (p.x - mx) * (p.y - my);
+      yy += (p.y - my) ** 2;
+    }
+    const a = 0.5 * Math.atan2(2 * xy, xx - yy);
+    // a dart points towards the camera
+    const foot = canonicalToBoard(this.view, this.foot.x, this.foot.y);
+    const s = Math.cos(a) * (foot.x - mx) + Math.sin(a) * (foot.y - my) < 0 ? -1 : 1;
+    const dir = { x: s * Math.cos(a), y: s * Math.sin(a) };
+    const along = pts.map((p) => (p.x - mx) * dir.x + (p.y - my) * dir.y).sort((p, q) => p - q);
+    const from = along[Math.floor(along.length * 0.01)];
+    return { end: { x: mx + dir.x * from, y: my + dir.y * from }, dir };
+  }
+
+  /** How long darts look from here (mm, flight to point), learned from the ones that were seen well. */
+  private readonly lengths: number[] = [];
+
+  /** The point of this dart was seen well: remember how long it looks. */
+  learnLength(d: TrackedDart): void {
+    const f = d.tip && this.flightOf(d);
+    if (!f) return;
+    this.lengths.push((d.tip!.x - f.end.x) * f.dir.x + (d.tip!.y - f.end.y) * f.dir.y);
+    if (this.lengths.length > 30) this.lengths.shift();
+  }
+
+  /**
+   * Much less of a dart is seen than of the others: its point lies further on,
+   * where a dart of the usual length would end. Null if nothing is missing.
+   */
+  private pointBehind(d: TrackedDart): Point | null {
+    const f = d.tip && this.flightOf(d);
+    if (!f || this.lengths.length < 3) return null;
+    const usual = [...this.lengths].sort((a, b) => a - b)[this.lengths.length >> 1];
+    const seen = (d.tip!.x - f.end.x) * f.dir.x + (d.tip!.y - f.end.y) * f.dir.y;
+    if (seen > SHORT * usual) return null;
+    return { x: f.end.x + f.dir.x * REACHES * usual, y: f.end.y + f.dir.y * REACHES * usual };
+  }
+
   /** The point of `d` is behind these darts: wait until they are pulled. */
   hide(d: TrackedDart, inFront: TrackedDart[]): void {
     if (!d.tip || !inFront.length) return;
@@ -536,6 +587,12 @@ export class DartTracker {
       if (!fields.has(score.label)) fields.set(score.label, { score, tip, distance: mm });
     }
     d.behind = [...fields.values()].sort((a, b) => a.distance - b.distance).slice(0, 4);
+    // the best guess, in case all darts are pulled at once and the point is never seen
+    const tip = this.pointBehind(d);
+    if (tip) {
+      d.tip = tip;
+      d.score = scoreAt(tip);
+    }
   }
 
   private others(d: TrackedDart): TrackedDart[] {

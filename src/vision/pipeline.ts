@@ -434,7 +434,8 @@ export async function refineNewDarts(
       const inFront = p.confidence < NO_TIP_SEEN ? tracker.dartsTouching(d) : [];
       if (p.confidence < HIDDEN_BELOW) inFront.push(...tracker.dartsAt(p.tip, HIDDEN_REACH_MM, d).filter((o) => !inFront.includes(o)));
       tracker.refineDart(d.id, tip, p.confidence < MODEL_SURE || inFront.length > 0);
-      tracker.hide(d, inFront);
+      if (inFront.length) tracker.hide(d, inFront);
+      else if (p.confidence >= HIDDEN_BELOW) tracker.learnLength(d);
       kept.push(d);
     } else if (p && ((p.confidence < MODEL_MIN_CONFIDENCE && kept.length > 0) || (p.confidence < MODEL_NO_DART && onlyOnRing(view, d)))) drop.add(d);
   }
