@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useDoc } from "@/data/hooks";
-import { startMatch } from "@/logic/evening";
+import { resultLocked, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
 import { Button } from "@/ui/bits";
 import GameScreen from "@/ui/GameScreen";
@@ -31,7 +31,7 @@ function Scheibe() {
   const { store } = useApp();
   const t = useDoc("tournaments", tid);
   const players = usePlayers();
-  const { view, settled } = useEvening(t);
+  const { games, view, settled } = useEvening(t);
   const save = useSaveGame();
   const slot = view?.boardPlan.get(board);
   const match = slot ? view?.matches.find((m) => m.id === slot) : undefined;
@@ -111,6 +111,7 @@ function Scheibe() {
     );
   }
 
+  const locked = resultLocked(t, games ?? [], game);
   return (
     <Shell bare>
       <GameScreen
@@ -118,9 +119,11 @@ function Scheibe() {
         game={game}
         players={players}
         watch={watch}
+        locked={locked}
         title={[`Scheibe ${board}`, view.matches.find((m) => m.id === game.slotId)?.label].filter(Boolean).join(" · ")}
         onBack={() => router.push("/")}
         onSave={(g) => {
+          if (locked) return;
           if (g.result) setHeld(g.slotId);
           const loser = g.result ? g.players.find((p) => p !== g.result!.winner)! : "";
           void save(g, game, g.result ? { title: `Match vorbei · Scheibe ${board}`, body: `${name(g.result.winner)} schlägt ${name(loser)} ${g.result.legsA}:${g.result.legsB}. Die Scheibe ist frei.` } : undefined);
