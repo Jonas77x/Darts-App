@@ -4,7 +4,7 @@ import { buildStructure, seasonPoints } from "@/tournament/tournament";
 import { inSeason, seasonTable } from "@/tournament/season";
 import { LocalStore } from "@/data/localStore";
 import { gameId, type Game, type Tournament } from "@/data/types";
-import { createTournament, eveningView, resultLocked, settingsFor, stagesOf, startMatch } from "../evening";
+import { createTournament, eveningView, pairingChanged, resultLocked, settingsFor, stagesOf, startMatch } from "../evening";
 
 const players = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -84,7 +84,11 @@ describe("correcting an earlier result", () => {
     await win("ko-0-1", "b");
     expect((await start("ko-1-0")).players).toEqual(["a", "b"]);
 
+    const open = (await store.get("games", gameId(t.id, "ko-1-0")))!;
+    expect(pairingChanged(t, await store.all("games"), open)).toBe(false);
     await win("ko-0-0", "d"); // it was the other way round
+    // A phone that still shows the final with the old names must not count it.
+    expect(pairingChanged(t, await store.all("games"), open)).toBe(true);
     expect((await view()).games.has("ko-1-0")).toBe(false);
     expect((await start("ko-1-0")).players).toEqual(["d", "b"]);
   });

@@ -174,7 +174,7 @@ function Running({ t }: { t: Tournament }) {
             ))}
           </Card>
           <p className="px-1 text-[13px] text-mut wide:pt-2">
-            Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, startet dort automatisch das nächste. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
+            Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, tippt ihr dort auf „Nächstes Match“. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
           </p>
           <CancelTournament t={t} />
         </div>

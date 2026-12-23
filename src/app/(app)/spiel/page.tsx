@@ -5,7 +5,7 @@ import { Suspense, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl, useDoc } from "@/data/hooks";
 import { DEFAULT_SETTINGS } from "@/game/x01";
-import { newFreeGame, resultLocked } from "@/logic/evening";
+import { newFreeGame, pairingChanged, resultLocked } from "@/logic/evening";
 import { usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
 import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
@@ -46,6 +46,17 @@ function PlayGame({ id }: { id: string }) {
         <div className="safe-x safe-top flex flex-col items-start gap-4">
           <p>Dieses Spiel gibt es nicht mehr.</p>
           <Button href="/">Zur Übersicht</Button>
+        </div>
+      </Shell>
+    );
+  // An earlier result was corrected while this match stood open, still without a dart.
+  if (t && t.status !== "cancelled" && games && pairingChanged(t, games, game))
+    return (
+      <Shell bare>
+        <div className="safe-x safe-top flex min-h-[100dvh] flex-col items-center justify-center gap-4 text-center">
+          <div className="text-[22px] font-semibold">Hier spielt jetzt jemand anderes</div>
+          <p className="max-w-[360px] text-[15px] text-mut">Ein früheres Ergebnis wurde geändert. Startet das Match auf der Übersicht neu, dann stimmen die Namen.</p>
+          <Button onClick={() => router.push("/")}>Zur Übersicht</Button>
         </div>
       </Shell>
     );

@@ -8,7 +8,7 @@ import { useDoc, useColl } from "@/data/hooks";
 import type { Game, Player, Tournament } from "@/data/types";
 import { describeGame, eveningView, stagesOf, type EveningView } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
-import { DEFAULT_POINTS, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
+import { DEFAULT_POINTS, drawnOrder, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { CancelTournament, useMayManage } from "@/ui/CancelTournament";
 import { FORMAT } from "@/ui/labels";
@@ -167,6 +167,7 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
       {Object.keys(t.structure.groups).map((g) => {
         const rows = groupTable(t.structure, view.results, g);
         const matches = view.matches.filter((m) => m.stage === "group" && m.group === g);
+        const drawn = drawnOrder(t.structure, view.results, g);
         return (
           <div key={g} className="flex flex-col">
             {t.format === "groups_ko" && <SectionTitle>Gruppe {g}</SectionTitle>}
@@ -195,6 +196,11 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
                   ))}
                 </tbody>
               </table>
+              {drawn.map((ids) => (
+                <p key={ids[0]} className="border-t border-line px-4 py-2 text-[13px] leading-snug text-mut">
+                  {new Intl.ListFormat("de-DE").format(ids.map((id) => players.get(id)?.name ?? "?"))} sind völlig gleich: Punkte, Legs und direkte Duelle. Hier zählt die Reihenfolge der Auslosung beim Start.
+                </p>
+              ))}
             </Card>
             <Card className="mt-2">
               {matches.map((m, i) => (

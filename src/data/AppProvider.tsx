@@ -9,7 +9,7 @@ import { ONLINE, SUPABASE_ANON_KEY, SUPABASE_URL } from "./config";
 import type { Player } from "./types";
 import { newId } from "./types";
 import { IdbCache } from "./docCache";
-import { canEditPlayer, germanAuthError } from "./accounts";
+import { canEditPlayer, freeName, germanAuthError } from "./accounts";
 import { PLAYER_COLORS } from "@/ui/colors";
 
 /** "offline": signed in, but it was never possible to ask whether this account is a member. */
@@ -69,6 +69,31 @@ function remember(m: Remembered | null) {
   }
 }
 
+const RENAMED_KEY = "darts.renamed.v1";
+
+/** Remembers until it was read that this account got another name than it asked for. */
+function renamed(from: string, to: string) {
+  try {
+    localStorage.setItem(RENAMED_KEY, JSON.stringify({ from, to }));
+    window.dispatchEvent(new Event(RENAMED_KEY));
+  } catch {
+    // Storage full or blocked: only the note is lost.
+  }
+}
+
+/** For the note about it: the stored text (JSON) or null, how to follow it, and how to put it away. */
+export const renamedNote = {
+  get: () => localStorage.getItem(RENAMED_KEY),
+  watch: (cb: () => void) => {
+    window.addEventListener(RENAMED_KEY, cb);
+    return () => window.removeEventListener(RENAMED_KEY, cb);
+  },
+  clear: () => {
+    localStorage.removeItem(RENAMED_KEY);
+    window.dispatchEvent(new Event(RENAMED_KEY));
+  },
+};
+
 let client: Promise<SupabaseClient> | null = null;
 function getClient(): Promise<SupabaseClient> {
   client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } }));
@@ -93,7 +118,13 @@ async function ensurePlayer(sb: SupabaseClient, st: SupabaseStore, uid: string):
     const { error } = await sb.rpc("claim_player", { player_id: guest.id });
     if (!error) return guest.id;
   }
-  const p: Player = { id: newId(), name: name.trim(), color: PLAYER_COLORS[players.length % PLAYER_COLORS.length], userId: uid, flag: "DE", updatedAt: Date.now() };
+  // Somebody else already has this name: "Ben 2" keeps the two apart until it is changed in the profile.
+  const free = freeName(name, players);
+  if (free !== name.trim()) {
+    await sb.from("members").update({ name: free }).eq("user_id", uid);
+    renamed(name.trim(), free);
+  }
+  const p: Player = { id: newId(), name: free, color: PLAYER_COLORS[players.length % PLAYER_COLORS.length], userId: uid, flag: "DE", updatedAt: Date.now() };
   await st.put("players", p);
   return p.id;
 }

@@ -70,6 +70,16 @@ export function resultLocked(t: Tournament, games: Game[], game: Game): boolean 
   );
 }
 
+/**
+ * A match nobody has thrown in yet, whose players are no longer right because
+ * an earlier result was corrected. A phone that still shows it must not count it.
+ */
+export function pairingChanged(t: Tournament, games: Game[], game: Game): boolean {
+  if (!game.slotId || game.turns.length > 0) return false;
+  const m = eveningView(t, games).matches.find((x) => x.id === game.slotId);
+  return !!m && !fits(game, m);
+}
+
 /** Stage key of a match: "group", or "ko1" (final), "ko2" (semi-final), ... */
 export function stageKey(m: { stage: "group" | "ko"; round: number }, koRounds: number): string {
   return m.stage === "group" ? "group" : `ko${koRounds - m.round}`;

@@ -81,8 +81,10 @@ export default function NeuesTurnier() {
         boards,
         createdBy: meId,
       });
+      // A quick double tap must not land on whatever the next page shows under the finger.
+      await new Promise((r) => setTimeout(r, 450));
       router.push("/");
-    } finally {
+    } catch {
       setBusy(false);
     }
   };
@@ -201,7 +203,7 @@ export default function NeuesTurnier() {
 
           <div className="mt-5 flex flex-col gap-1">
             <Button onClick={create} disabled={!!problem || busy}>
-              Turnier starten
+              {busy ? "Einen Moment …" : "Turnier starten"}
             </Button>
             {problem && <p className="text-center text-[13px] text-mut">{problem}</p>}
           </div>
