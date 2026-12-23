@@ -1,7 +1,7 @@
 name: Station-Speicher einrichten
 
 # Started by Claude (Actions → "Station-Speicher einrichten" → Run workflow).
-# Applies supabase/migrations/0002_station_reports.sql to the online database
+# Applies supabase/migrations/0002_station_reports.sql and 0003_station_space.sql to the online database
 # and stores the hash of a reader key, so Claude can read what the camera
 # station reports. Uses the repository secret SUPABASE_ACCESS_TOKEN.
 
@@ -31,13 +31,20 @@ jobs:
             echo "::error::Das Geheimnis SUPABASE_ACCESS_TOKEN fehlt."
             exit 1
           fi
-      - name: Tabelle für Station-Berichte anlegen
+      - name: Tabelle für Station-Berichte und Platzgrenze anlegen
         run: |
-          jq -Rs '{query: .}' supabase/migrations/0002_station_reports.sql > /tmp/q.json
-          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json)
-          echo "HTTP $code"; cat /tmp/out.json; echo
-          test "$code" -lt 300
+          for f in supabase/migrations/0002_station_reports.sql supabase/migrations/0003_station_space.sql; do
+            jq -Rs '{query: .}' "$f" > /tmp/q.json
+            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json)
+            echo "$f: HTTP $code"; cat /tmp/out.json; echo
+            test "$code" -lt 300
+          done
+      - name: Belegten Platz anzeigen
+        run: |
+          jq -n '{query: "select pg_size_pretty(pg_database_size(current_database())) as datenbank, pg_size_pretty(pg_total_relation_size($$public.station_reports$$)) as berichte, (select count(*) from public.station_reports) as anzahl"}' > /tmp/q.json
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json
       - name: Leseschlüssel eintragen
         if: ${{ inputs.reader_hash != '' }}
         env:

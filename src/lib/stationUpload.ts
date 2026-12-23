@@ -3,8 +3,9 @@
  * database (table station_reports), so Claude can follow a session without
  * the player sending files. Anyone may add reports, only Claude's reader key
  * can read them (supabase/migrations/0002_station_reports.sql).
- * Sending never blocks the station: a small queue, one request at a time,
- * failed reports are tried again a few times and then dropped.
+ * Sending never blocks the station: a small queue, one request at a time.
+ * Without internet the darts wait, everything else is dropped after a few tries.
+ * Every dart is sent, big pictures only when something was unclear (reportSpace.ts).
  */
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/data/config";
 import type { Point } from "@/vision/board";
@@ -13,18 +14,20 @@ import type { RGBAImage } from "@/vision/image";
 import type { DartCrop } from "@/vision/pipeline";
 import type { TrackedDart } from "@/vision/tracker";
 import { toJpeg } from "./camera";
+import { leastNeeded, ReportSpace } from "./reportSpace";
 import { logSince } from "./stationLog";
 
 type Item = { kind: string; data: unknown; image: Promise<string | null>; tries: number };
 
 const DEVICE_KEY = "darts.station.device";
-const MAX_QUEUE = 40;
+const MAX_QUEUE = 120; // about 8 MB of darts
 
 let enabled = true;
 let session = "";
 let sentLog = 0;
 const queue: Item[] = [];
 let busy = false;
+const space = new ReportSpace();
 
 function device(): string {
   let d = localStorage.getItem(DEVICE_KEY);
@@ -48,9 +51,12 @@ async function jpegBase64(img: RGBAImage, maxSide: number, quality: number): Pro
 /** Queue a report; the picture (if any) is shrunk to maxSide and sent as JPEG. */
 export function sendReport(kind: string, data: unknown, image?: RGBAImage | null, maxSide = 720, quality = 0.8) {
   if (!enabled) return;
-  if (queue.length >= MAX_QUEUE) queue.shift();
+  if (queue.length >= MAX_QUEUE) {
+    // never the first one: it may be on its way
+    queue.splice(1 + leastNeeded(queue.slice(1).map((i) => i.kind)), 1);
+  }
   // copy the pixels now: the frame buffers are reused
-  const img = image ? { width: image.width, height: image.height, data: new Uint8ClampedArray(image.data) } : null;
+  const img = image && space.wantsPicture(kind, data, performance.now()) ? { width: image.width, height: image.height, data: new Uint8ClampedArray(image.data) } : null;
   queue.push({ kind, data, image: img ? jpegBase64(img, maxSide, quality).catch(() => null) : Promise.resolve(null), tries: 0 });
   void pump();
 }
@@ -71,16 +77,19 @@ async function blobBase64(b: Blob): Promise<string> {
   return btoa(s);
 }
 
-async function post(kind: string, data: unknown, image: string | null): Promise<boolean> {
+type Outcome = "sent" | "refused" | "offline";
+
+async function post(kind: string, data: unknown, image: string | null): Promise<Outcome> {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/station_reports`, {
       method: "POST",
       headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({ device: device(), session, kind, data: data ?? {}, image }),
     });
-    return res.ok;
+    if (res.ok) return "sent";
+    return res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 ? "refused" : "offline";
   } catch {
-    return false;
+    return "offline";
   }
 }
 
@@ -125,9 +134,9 @@ async function pump() {
   try {
     while (queue.length) {
       const item = queue[0];
-      const ok = await post(item.kind, item.data, await item.image);
-      if (ok || ++item.tries >= 3) queue.shift();
-      else await new Promise((r) => setTimeout(r, 5000));
+      const outcome = await post(item.kind, item.data, await item.image);
+      if (outcome !== "offline" || (++item.tries >= 3 && item.kind !== "dart")) queue.shift();
+      else await new Promise((r) => setTimeout(r, Math.min(60_000, 5000 * item.tries)));
     }
   } finally {
     busy = false;
