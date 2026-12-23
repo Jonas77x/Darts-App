@@ -109,5 +109,18 @@ select pg_temp.ok(pg_temp.fails($q$ delete from station_reports $q$), 'station r
 select pg_temp.ok(pg_temp.fails($q$ select * from station_reports_since('falsch') $q$), 'wrong reader key is refused');
 select pg_temp.ok((select count(*) from station_reports_since('geheim-lesen')) = 1, 'reader key reads the reports');
 select pg_temp.ok(pg_temp.fails($q$ select count(*) from station_readers $q$), 'reader keys can''t be read');
+select pg_temp.ok(pg_temp.fails($q$ select station_reports_tidy(0) $q$), 'only the database itself clears reports');
 reset role;
+-- The reports never fill the database: old ones go, then big pictures before darts, oldest first.
+truncate station_reports restart identity;
+insert into station_reports (device, session, kind, created_at) values ('d1', 's1', 'log', now() - interval '15 days');
+insert into station_reports (device, session, kind, image)
+  select 'd1', 's1', case when i % 2 = 0 then 'dart' else 'camera' end,
+    (select string_agg(md5(random()::text || i || j), '') from generate_series(1, 320) j)
+  from generate_series(1, 40) i;
+select pg_temp.ok((select count(*) from station_reports where kind = 'log') = 0, 'reports older than 14 days are removed while new ones arrive');
+select station_reports_tidy((select sum(pg_column_size(image)) * 3 / 4 from station_reports)::bigint);
+select pg_temp.ok((select count(*) between 20 and 30 from station_reports), 'reports stay within the limit');
+select pg_temp.ok((select count(*) filter (where kind = 'dart') = 20 and count(*) filter (where kind = 'camera') between 1 and 19 from station_reports), 'pictures go before darts');
+select pg_temp.ok((select min(id) from station_reports where kind = 'camera') > (select min(id) from station_reports where kind = 'dart'), 'oldest pictures go first');
 select 'ALL DATABASE RULE CHECKS PASSED';
