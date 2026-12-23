@@ -158,6 +158,12 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
 
   /** The camera's "Zurück": the last turn of a person, which can be put right or struck off (with what a bot threw after it). */
   const lastTurn = state.legs.flatMap((l) => l.turns).findLast((t) => !isBot(game.players[t.player]));
+  /**
+   * The match is over, but the last dart was read wrong: with the camera its
+   * right value is typed in. Taken back, the camera would write it down again.
+   */
+  const lastDarts = camera && lastTurn?.index === game.turns.length - 1 && lastTurn.turn.kind === "darts" ? lastTurn.turn.darts.length : 0;
+  const fixLast = lastDarts > 0 ? () => setEdit({ turn: game.turns.length - 1, dart: lastDarts - 1 }) : null;
   const dropTurn = (turn: number) => {
     forgetTurns(game.id, turn);
     called.current = Math.min(called.current, turn);
@@ -375,7 +381,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             )}
           </div>
         ) : (
-          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
+          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} fixing={fixLast !== null} onUndo={fixLast ?? undoMine} />
         )}
       </div>
       )}
@@ -433,7 +439,7 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   );
 }
 
-function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
+function Result({ state, stats, game, name, next, onBack, fixing, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; /** `onUndo` asks for the right value of the last dart instead of taking it back. */ fixing: boolean; onUndo: () => void }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
   const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
@@ -509,7 +515,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
       )}
       <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
         <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
-          Letzter Dart zurück
+          {fixing ? "Letzten Dart ändern" : "Letzter Dart zurück"}
         </Button>
         <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
           Zur Übersicht
