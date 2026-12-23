@@ -30,13 +30,15 @@ def main():
     for f in sorted(glob.glob(os.path.join(src, "*-dart.json"))):
         with open(f) as fh:
             r = json.load(fh)
-        last[(r["device"], r["session"], r["data"]["visit"], r["data"]["dart"])] = (f, r)
+        d = r["data"]
+        # the numbers start again when the board is set up anew, so the window belongs to the name too
+        last[(r["device"], r["session"], d["visit"], d["dart"], d["left"], d["top"])] = (f, r)
     for f, r in last.values():
         d, img = r["data"], cv2.imread(f[:-5] + ".jpg")
         if img is None or not d["tip"]:
             continue
         w = img.shape[1] // 2
-        k = f"{d['visit']}.{r['session']}-{d['dart']}"
+        k = f"{d['visit']}.{r['session']}-{r['id']}"
         cv2.imwrite(os.path.join(out, f"{k}-b.png"), img[:, :w])
         cv2.imwrite(os.path.join(out, f"{k}-a.png"), img[:, w:])
         tip = [d["tip"]["x"], d["tip"]["y"]]

@@ -7,7 +7,7 @@ import { boardToCanonical, calibrate, validateCalibration, type Calibration, typ
 import { applyH, mul3, type Mat3 } from "@/vision/homography";
 import type { RGBAImage } from "@/vision/image";
 import { closestTurn, StationPipeline } from "@/vision/pipeline";
-import { fieldChoices, visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
+import { fieldChoices, visitTotal, waitsForPull, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
 import { CameraWatch, clockMs, FrameGrabber, keepAwake, largestPicture, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "@/lib/camera";
 import { drawBoardWires, drawMarker } from "@/lib/overlay";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveOptions, saveStats, type Options, type Stats } from "@/lib/settings";
@@ -39,6 +39,8 @@ type Correcting = { visitId: number; dart: TrackedDart | null; image: RGBAImage 
 type VisitView = { id: number; darts: TrackedDart[]; phase: Visit["phase"]; total: number; done: boolean; corrected: boolean };
 
 const TICK_MS = 80;
+/** While a hidden point is waited for, look this often (ms) between two still pictures. */
+const PEEK_MS = 400;
 const SMALL_WIDTH = 320;
 /** How often the camera is checked for a frozen picture. */
 const WATCH_MS = 500;
@@ -62,6 +64,20 @@ function visitState(p: StationPipeline, v: Visit, carried: Dart[][], from: numbe
   const k = p.tracker.history.indexOf(v);
   const before = k >= 0 ? all.slice(0, carried.length + k) : all;
   return practice501(before.slice(from), openDarts(v));
+}
+
+/** What to do about a point hidden behind another dart, or null if there is none. */
+function pullHint(v: Visit): { shown: string; spoken: string } | null {
+  if (v.phase === "throwing") return null;
+  const hidden = v.darts.findIndex(waitsForPull);
+  if (hidden < 0) return null;
+  const front = v.darts.filter((d) => v.darts[hidden].hiddenBy!.includes(d.id) && !d.removed);
+  if (!front.length) return null;
+  const nr = front.map((d) => v.darts.indexOf(d) + 1);
+  return {
+    shown: `Spitze von Dart ${hidden + 1} verdeckt – zieh zuerst nur ${front.map((d, i) => `Dart ${nr[i]} (${d.score.label})`).join(" und ")}`,
+    spoken: callerLang() === "de" ? `Dart ${hidden + 1} verdeckt. Zuerst Dart ${nr.join(" und ")} ziehen.` : `Dart ${hidden + 1} is hidden. Pull dart ${nr.join(" and ")} first.`,
+  };
 }
 
 function snapshotVisit(v: Visit, done: boolean): VisitView {
@@ -116,6 +132,8 @@ export default function Station() {
   const sessionId = useRef("");
   /** Visit id -> frame index whose image holds all its darts (for training data). */
   const lastRealignPicture = useRef(-1e9);
+  /** When the station last looked for a hidden point while something moved. */
+  const lastPeek = useRef(-1e9);
   const visitFrame = useRef(new Map<number, number>());
   const savedVisits = useRef(new Map<number, string>());
 
@@ -157,6 +175,8 @@ export default function Station() {
   const practiceFrom = useRef(0);
   /** Visits whose score the caller has already announced. */
   const called = useRef(new Set<number>());
+  /** Visits for which the station has said which dart to pull first. */
+  const hinted = useRef(new Set<number>());
 
   useEffect(() => {
     sessionId.current = `s${Date.now().toString(36)}`;
@@ -479,6 +499,7 @@ export default function Station() {
         log("still", {
           i: frame.index,
           align: a && { ok: a.ok, shift: +a.shift.toFixed(2), inliers: +a.inliers.toFixed(3) },
+          snap: p.lastSnap && { ok: p.lastSnap.ok, shift: +p.lastSnap.shift.toFixed(2), rest: +p.lastSnap.rest.toFixed(2) },
           recovery: p.lastRecovery,
           realigns: p.realignCount,
           phase: p.tracker.visit.phase,
@@ -487,6 +508,14 @@ export default function Station() {
         handleEvents(events, frame.index);
         if (events.some((e) => e.type === "camera-moved") && relocate(full)) return;
         if (debugRef.current && loadOptions().showDebug) drawDebug(debugRef.current, p);
+      } else if (st.moving && p.waiting && now - lastPeek.current > PEEK_MS) {
+        // darts are being pulled: the point behind may be visible only for a moment
+        lastPeek.current = now;
+        const events = await p.peek(fullGrab.current!.grab(video));
+        if (events.length) {
+          log("peek", { events: events.map((e) => (e.type === "dart-updated" ? `${e.before.label} → ${e.dart.score.label}` : e.type)) });
+          handleEvents(events, -1);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -513,7 +542,8 @@ export default function Station() {
           setStatus(e.missing > 0 ? `${e.missing === 1 ? "1 Dart fehlt" : `${e.missing} Darts fehlen`} – Darts einzeln ziehen` : "Darts werden gezogen …");
           break;
         case "dart-updated":
-          flash(`Dart nachgebessert: ${e.before.label} → ${e.dart.score.label}`);
+          flash(e.uncovered ? `Dart ${e.visit.darts.indexOf(e.dart) + 1} jetzt gesehen: ${e.dart.score.label}` : `Dart nachgebessert: ${e.before.label} → ${e.dart.score.label}`);
+          if (e.uncovered) setStatus("Danke, alle Darts ziehen");
           break;
         case "visit-done":
           onVisitDone(e.visit);
@@ -542,8 +572,15 @@ export default function Station() {
           break;
       }
     }
+    const hint = pullHint(p.tracker.visit);
+    if (hint) {
+      setStatus(hint.shown);
+      if (!hinted.current.has(p.tracker.visit.id)) {
+        hinted.current.add(p.tracker.visit.id);
+        say([{ text: hint.spoken }]);
+      }
+    }
     if (events.length) refresh();
-    void p;
   };
 
   /** Caller: the score after the third dart (a bust or a checkout right away), like on TV. */
@@ -553,6 +590,8 @@ export default function Station() {
     if (called.current.has(v.id) || v.darts.length === 0) return;
     const st = visitState(p, v, carried.current, practiceFrom.current);
     const real = v.darts.filter((d) => d.source !== "missing").length;
+    // a point is hidden: the score comes once it was seen
+    if (!doneEv && v.darts.some(waitsForPull)) return;
     if (!doneEv && !st.won && !st.bust && real < 3) return;
     const de = callerLang() === "de";
     const phrases: Phrase[] = [];
@@ -1019,7 +1058,7 @@ export default function Station() {
 
           <section className="rounded-xl bg-panel p-3">
             <div className="mb-2 flex items-center justify-between">
-              <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
+              <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("verdeckt") || status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
               <div className="text-3xl font-black tabular-nums">{current.total}</div>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -1035,7 +1074,7 @@ export default function Station() {
                   >
                     {d ? d.score.label : "–"}
                     <span className={`text-[11px] ${d?.uncertain && !d.corrected ? "font-semibold text-warn" : "font-normal text-foreground/50"}`}>
-                      {d ? (d.source === "late" ? "nachgetragen" : d.corrected ? "korrigiert" : d.uncertain ? "unsicher – prüfen" : "antippen = ändern") : "hinzufügen"}
+                      {d ? (d.source === "late" ? "nachgetragen" : d.corrected ? "korrigiert" : waitsForPull(d) ? "verdeckt – wartet" : d.uncertain ? "unsicher – prüfen" : "antippen = ändern") : "hinzufügen"}
                     </span>
                   </button>
                 );

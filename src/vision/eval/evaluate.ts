@@ -5,12 +5,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import jpeg from "jpeg-js";
-import { calibrate, canonicalToImageH, DEFAULT_VIEW, type CanonicalView } from "../calibration";
-import { warpPerspective, type RGBAImage } from "../image";
-import { DartTracker, type Visit } from "../tracker";
-import { alignToReference } from "../align";
-import { mul3 } from "../homography";
-import { refineNewDarts } from "../pipeline";
+import { calibrate, type CanonicalView } from "../calibration";
+import type { RGBAImage } from "../image";
+import type { Visit } from "../tracker";
+import { StationPipeline } from "../pipeline";
 import type { RunModel } from "../tipModel";
 
 type SequenceMeta = {
@@ -58,24 +56,17 @@ export async function evaluateSequence(folder: string, opts: EvalOptions = {}): 
   const noise = opts.calibrationNoisePx ?? 0;
   const pts = meta.calibration.map(([x, y]) => ({ x: x + r() * noise, y: y + r() * noise }));
   const cal = calibrate(pts, meta.width, meta.height);
-  const view = opts.view ?? DEFAULT_VIEW;
-  let H = canonicalToImageH(cal, view);
-  const tracker = new DartTracker({ view, cameraFoot: cal.cameraFoot, ignoreShadows: opts.ignoreShadows });
+  const station = new StationPipeline(cal, { view: opts.view, ignoreShadows: opts.ignoreShadows });
+  station.stabilize = opts.stabilize !== false;
+  station.tipModel = opts.model ?? null;
   const done: Visit[] = [];
-  for (const f of meta.frames) {
+  for (const [i, f] of meta.frames.entries()) {
     const img = loadImage(path.join(folder, f.file));
-    let canon = warpPerspective(img, H, view.size, view.size);
-    // like the station: follow camera drift by aligning with the empty board
-    const ref = tracker.reference;
-    if (opts.stabilize !== false && ref) {
-      const a = alignToReference(ref, canon);
-      if (a.ok && a.shift > 0.3) {
-        H = mul3(H, a.H);
-        canon = warpPerspective(img, H, view.size, view.size);
-      }
+    if (i === 0) {
+      station.resetEmpty(img);
+      continue;
     }
-    let events = tracker.process(canon);
-    if (opts.model && tracker.lastBefore) events = (await refineNewDarts(opts.model, tracker, view, tracker.lastBefore, canon, events)).events;
+    const { events } = await station.settleRefined(img);
     for (const e of events) {
       if (e.type === "visit-done") done.push(e.visit);
       if (opts.verbose && e.type !== "occluded") {

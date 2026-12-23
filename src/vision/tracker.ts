@@ -36,25 +36,41 @@ export type TrackedDart = {
   removed: boolean;
   /** Pixels of the dart in the canonical view (for removal checks). */
   pixels: Int32Array;
+  /** How it looked when it was found. */
+  look?: Look;
   /** Index of the settled frame in which the dart was found. */
   frame: number;
   /** Time (ms) of the still picture it appeared in, if the caller gave one. */
   seenAt?: number;
   /** True once the tip model measured the tip: more exact than the difference picture. */
   measured?: boolean;
+  /** Ids of darts that stand right in front of the point: it is measured again once they are pulled. */
+  hiddenBy?: number[];
+  /** The fields such a point may lie in, behind the other dart, nearest first. */
+  behind?: NearField[];
+  /** True once such a point was measured after all. */
+  uncovered?: boolean;
   /** Debug info: dart axis in canonical px. */
   axis?: Point;
   length?: number;
 };
 
+/** Colours of a dart (RGB per pixel, and how much each pixel may change and still count as the dart). */
+type Look = { pixels: Int32Array; rgb: Uint8Array; tolerance: Uint8Array };
+
 /** How far around the tip other fields are offered: at a wire, and when the model was not certain. */
 const WIRE_REACH_MM = 3.5;
 const VAGUE_REACH_MM = 10;
 
-/** The fields to offer for a dart that needs a second look (empty if it needs none). */
+/** Is the point hidden behind another dart, so that the station waits until that one is pulled? */
+export function waitsForPull(d: TrackedDart): boolean {
+  return !!d.hiddenBy?.length && !d.removed && !d.corrected && !d.picked;
+}
+
+/** The fields to offer for a dart that needs a second look (empty if it needs none, or if the station will soon see for itself). */
 export function fieldChoices(d: TrackedDart): NearField[] {
-  if (!d.tip || !d.uncertain || d.corrected) return [];
-  const near = fieldsNear(d.tip, d.vague ? VAGUE_REACH_MM : WIRE_REACH_MM);
+  if (!d.tip || !d.uncertain || d.corrected || waitsForPull(d)) return [];
+  const near = d.behind ?? fieldsNear(d.tip, d.vague ? VAGUE_REACH_MM : WIRE_REACH_MM);
   return near.length > 1 ? near : [];
 }
 
@@ -73,7 +89,8 @@ export type TrackerEvent =
   | { type: "dart-removed"; visit: Visit; dart: TrackedDart }
   /** A "dart" that vanished right after it appeared, without any pulling: it was not a dart. */
   | { type: "dart-retracted"; visit: Visit; dart: TrackedDart }
-  | { type: "dart-updated"; visit: Visit; dart: TrackedDart; before: Score }
+  /** A better look changed a dart; `uncovered`: its point was hidden until the dart in front was pulled. */
+  | { type: "dart-updated"; visit: Visit; dart: TrackedDart; before: Score; uncovered?: boolean }
   | { type: "visit-done"; visit: Visit }
   | { type: "occluded" }
   | { type: "camera-moved" }
@@ -93,6 +110,15 @@ export type TrackerOptions = {
 
 /** A "dart" that is gone again within this time was a flicker. */
 const FLICKER_MS = 1500;
+
+/** So much of a dart (mm) can be behind another one, and so far from the visible part that one may begin. */
+const MAX_HIDDEN_MM = 60;
+const HIDDEN_GAP_MM = 8;
+/** Darts lean to the side: the line to the camera may pass this far (mm) beside the covering dart. */
+const BESIDE_MM = 5;
+
+/** No dart, not even with its shadow, covers more of the picture than this. */
+const MAX_DART_MM2 = 6000;
 
 const MM2 = (view: CanonicalView) => pxPerMm(view) ** 2;
 
@@ -153,6 +179,12 @@ export class DartTracker {
     this.quietPulled = 0;
   }
 
+  /** The same empty board in a better lined up picture: compare new pictures with this one. The visit goes on. */
+  rebase(frame: RGBAImage): void {
+    this.empty = frame;
+    this.previous = frame;
+  }
+
   /** Feed a settled canonical frame. Returns what happened. */
   process(frame: RGBAImage, timeMs?: number): TrackerEvent[] {
     const events: TrackerEvent[] = [];
@@ -192,9 +224,10 @@ export class DartTracker {
 
     // 1. Known darts that are gone now.
     let removedNow = 0;
+    const pulled = this.pulledFromFront(frame, dE.mask);
     for (const d of [...this.visit.darts]) {
       if (d.removed || !d.pixels.length) continue;
-      if (coverage(d.pixels, dE.mask) < 0.25) {
+      if (coverage(d.pixels, dE.mask) < 0.25 || pulled.has(d)) {
         // Gone again about a second after it appeared, while nobody was
         // pulling: a flicker (light, camera wobble), not a dart. Nobody can
         // walk to the board and pull a dart that fast. Forget it.
@@ -212,7 +245,12 @@ export class DartTracker {
       }
     }
     // A pulled dart may have hidden the tip of another one: look again.
-    if (removedNow > 0) this.refineRevealedTips(dE, events);
+    const uncovered = this.uncovered();
+    if (removedNow > 0) {
+      // what shows up where it was belongs to the dart behind it, not to a new one
+      for (const d of uncovered) d.pixels = this.areaOf(d, dE.mask) ?? d.pixels;
+      this.refineRevealedTips(dE, events);
+    }
 
     // 2. New darts: changed since the previous still image AND different from the empty board.
     const added = new Uint8Array(dP.mask.length);
@@ -241,6 +279,12 @@ export class DartTracker {
         owner.pixels = mergePixels(owner.pixels, comp.pixels);
         continue;
       }
+      // The rest of a dart whose front part was hidden until now.
+      const behind = this.visit.darts.find((d) => (d.uncovered || uncovered.includes(d)) && !d.removed && this.sameRay(d.pixels, comp));
+      if (behind) {
+        behind.pixels = mergePixels(behind.pixels, comp.pixels);
+        continue;
+      }
       const realDarts = this.visit.darts.filter((d) => d.source !== "missing").length;
       if (realDarts >= this.dartsPerVisit) continue;
       const est = this.locateTip(comp, dP, rawNoShadow);
@@ -259,6 +303,7 @@ export class DartTracker {
         uncertain: distanceToWire(tip) < 1.5,
         removed: false,
         pixels: comp.pixels,
+        look: lookOf(frame, this.previous, comp.pixels),
         frame: this.frameIndex,
         seenAt: timeMs,
         axis: est.axis,
@@ -425,6 +470,138 @@ export class DartTracker {
     this.empty = patched;
   }
 
+  /** Do these pixels and the change lie on one line from the camera, like the parts of one dart? */
+  private sameRay(pixels: Int32Array, comp: Component): boolean {
+    const w = this.view.size;
+    let cx = 0, cy = 0;
+    for (const i of pixels) {
+      cx += (i % w) / pixels.length;
+      cy += ((i / w) | 0) / pixels.length;
+    }
+    return groupAlongRays([{ ...comp, pixels, area: pixels.length, cx, cy }, comp], w, this.foot, 0, 40 * pxPerMm(this.view)).length === 1;
+  }
+
+  /**
+   * Darts that stood in front of a hidden point and were pulled. The dart
+   * behind may fill most of their place, so "is it like the empty board" does
+   * not tell; but they do not look like themselves any more, and the dart
+   * behind does.
+   */
+  private pulledFromFront(frame: RGBAImage, mask: Uint8Array): Set<TrackedDart> {
+    const res = new Set<TrackedDart>();
+    for (const d of this.visit.darts.filter(waitsForPull)) {
+      const front = this.visit.darts.filter((o) => d.hiddenBy!.includes(o.id) && !o.removed && !looksTheSame(o, frame, 0.3));
+      if (front.length && looksTheSame(d, frame, 0.6) && this.areaOf(d, mask, front)) front.forEach((o) => res.add(o));
+    }
+    return res;
+  }
+
+  /** Darts whose point was hidden and whose covering darts are all pulled. */
+  uncovered(): TrackedDart[] {
+    return this.visit.darts.filter((d) => waitsForPull(d) && d.hiddenBy!.every((id) => !this.visit.darts.some((o) => o.id === id && !o.removed)));
+  }
+
+  /** The other darts in the board that have a pixel within `reachMm` of the given point (canonical px). */
+  dartsAt(p: Point, reachMm: number, except: TrackedDart): TrackedDart[] {
+    const w = this.view.size, r = reachMm * pxPerMm(this.view);
+    return this.others(except).filter((o) => o.pixels.some((i) => Math.hypot((i % w) + 0.5 - p.x, ((i / w) | 0) + 0.5 - p.y) < r));
+  }
+
+  /** The other darts in the board that touch the visible part of this one. */
+  dartsTouching(d: TrackedDart): TrackedDart[] {
+    const w = this.view.size;
+    const m = new Uint8Array(w * w);
+    for (const i of d.pixels) m[i] = 1;
+    const around = dilate(m, w, w, 3);
+    return this.others(d).filter((o) => o.pixels.some((i) => around[i]));
+  }
+
+  /** The point of `d` is behind these darts: wait until they are pulled. */
+  hide(d: TrackedDart, inFront: TrackedDart[]): void {
+    if (!d.tip || !inFront.length) return;
+    d.hiddenBy = inFront.map((o) => o.id);
+    // seen from the camera the dart goes on towards it, as far as the other darts cover it
+    const w = this.view.size, ppm = pxPerMm(this.view);
+    const cover = new Uint8Array(w * w);
+    for (const o of inFront) for (const i of o.pixels) cover[i] = 1;
+    const free = dilate(cover, w, w, Math.round(BESIDE_MM * ppm));
+    const p = boardToCanonical(this.view, d.tip);
+    const far = Math.hypot(this.foot.x - p.x, this.foot.y - p.y) || 1;
+    const fields = new Map(fieldsNear(d.tip, WIRE_REACH_MM).map((f) => [f.score.label, f]));
+    for (let mm = 1; mm <= MAX_HIDDEN_MM; mm++) {
+      const x = p.x + ((this.foot.x - p.x) / far) * mm * ppm, y = p.y + ((this.foot.y - p.y) / far) * mm * ppm;
+      if (x < 0 || y < 0 || x >= w || y >= w || (mm > HIDDEN_GAP_MM && !free[(y | 0) * w + (x | 0)])) break;
+      const tip = canonicalToBoard(this.view, x, y);
+      const score = scoreAt(tip);
+      if (!fields.has(score.label)) fields.set(score.label, { score, tip, distance: mm });
+    }
+    d.behind = [...fields.values()].sort((a, b) => a.distance - b.distance).slice(0, 4);
+  }
+
+  private others(d: TrackedDart): TrackedDart[] {
+    return this.visit.darts.filter((o) => o !== d && !o.removed && o.pixels.length > 0);
+  }
+
+  /**
+   * Everything that belongs to this dart now: its known pixels and what is
+   * changed next to them, up to the other darts. Null if that is too large
+   * for a dart (a hand in the picture).
+   */
+  private areaOf(d: TrackedDart, mask: Uint8Array, gone: TrackedDart[] = []): Int32Array | null {
+    const w = this.view.size;
+    // 0 free to take, 1 taken
+    const state = new Uint8Array(mask.length);
+    for (const o of this.others(d)) if (!gone.includes(o)) for (const i of o.pixels) state[i] = 1;
+    const res: number[] = [];
+    const add = (i: number) => {
+      if (state[i]) return;
+      state[i] = 1;
+      res.push(i);
+    };
+    for (const i of d.pixels) {
+      state[i] = 0;
+      if (mask[i]) add(i);
+    }
+    // step over gaps of one pixel, so thin parts stay connected
+    for (let k = 0; k < res.length; k++) {
+      const x = res[k] % w, y = (res[k] / w) | 0;
+      for (let v = Math.max(0, y - 2); v <= Math.min(w - 1, y + 2); v++)
+        for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) if (mask[v * w + u]) add(v * w + u);
+    }
+    return res.length <= MAX_DART_MM2 * MM2(this.view) ? Int32Array.from(res) : null;
+  }
+
+  /** The current picture as it would look without this dart (what is behind it comes from the empty board). */
+  withoutDart(frame: RGBAImage, d: TrackedDart, pixels = d.pixels, gone: TrackedDart[] = []): RGBAImage {
+    if (!this.empty) return frame;
+    const w = frame.width, h = frame.height;
+    const m = new Uint8Array(w * h);
+    for (const i of pixels) m[i] = 1;
+    // the steel point may be too faint to count as changed, so clear a wide margin
+    const clear = dilate(m, w, h, 24);
+    for (const o of this.others(d)) if (!gone.includes(o)) for (const i of o.pixels) if (!m[i]) clear[i] = 0;
+    const data = new Uint8ClampedArray(frame.data);
+    for (let i = 0; i < clear.length; i++) if (clear[i]) data.set(this.empty.data.subarray(i * 4, i * 4 + 4), i * 4);
+    return { width: w, height: h, data };
+  }
+
+  /**
+   * Look at a picture taken while darts are being pulled: which hidden point
+   * is free now? The dart in front is gone, the dart itself is still there and
+   * no hand is near it. Changes nothing.
+   */
+  peek(frame: RGBAImage): { dart: TrackedDart; pixels: Int32Array; before: RGBAImage }[] {
+    const waiting = this.visit.darts.filter(waitsForPull);
+    if (!this.empty || !waiting.length) return [];
+    const dE = diffImages(this.empty, frame, this.diffOpts());
+    return waiting.flatMap((dart) => {
+      const front = this.visit.darts.filter((o) => dart.hiddenBy!.includes(o.id));
+      if (!looksTheSame(dart, frame, 0.6) || front.some((o) => !o.removed && looksTheSame(o, frame, 0.3))) return [];
+      const pixels = this.areaOf(dart, dE.mask, front);
+      return pixels ? [{ dart, pixels, before: this.withoutDart(frame, dart, pixels, front) }] : [];
+    });
+  }
+
   private startPulling(events: TrackerEvent[]): void {
     this.visit.phase = "pulling";
     const missing = Math.max(0, this.dartsPerVisit - this.visit.darts.length);
@@ -435,6 +612,8 @@ export class DartTracker {
     while (this.visit.darts.length < this.dartsPerVisit) {
       this.visit.darts.push(this.missingDart());
     }
+    // no more chance to see a hidden point: ask the player
+    for (const d of this.visit.darts) d.hiddenBy = undefined;
     events.push({ type: "visit-done", visit: this.visit });
     this.history.push(this.visit);
     this.visit = this.newVisit();
@@ -482,6 +661,7 @@ export class DartTracker {
         d.corrected = true;
         d.uncertain = false;
         d.picked = false;
+        d.hiddenBy = undefined;
         if (d.source === "missing" && tip) d.source = "manual";
         return d;
       }
@@ -508,6 +688,7 @@ export class DartTracker {
       if (!d || d.corrected) continue;
       d.measured = true;
       d.vague = unsure;
+      d.behind = undefined;
       d.tip = tip;
       d.score = scoreAt(tip);
       d.uncertain = unsure || distanceToWire(tip) < 1.5;
@@ -554,6 +735,32 @@ function nearLarge(comps: Component[], mm2: number, ppm: number): Component[] {
   // pieces of a barrel or shaft may lie further from the flight than slivers are allowed to
   const parts = comps.filter((c) => c.area >= 12 * mm2 && (!flights.length || near(c, flights, 60 * ppm)));
   return comps.filter((c) => parts.includes(c) || near(c, parts, 20 * ppm));
+}
+
+function lookOf(frame: RGBAImage, before: RGBAImage, pixels: Int32Array): Look {
+  const rgb = new Uint8Array(pixels.length * 3), tolerance = new Uint8Array(pixels.length);
+  pixels.forEach((i, k) => {
+    let d = 0;
+    for (let c = 0; c < 3; c++) {
+      rgb[3 * k + c] = frame.data[4 * i + c];
+      d += Math.abs(frame.data[4 * i + c] - before.data[4 * i + c]);
+    }
+    // closer to the dart than to what was there before, with room for noise and light
+    tolerance[k] = Math.max(12, Math.min(60, d / 2));
+  });
+  return { pixels, rgb, tolerance };
+}
+
+/** Does at least this share of the dart's pixels still look as when it was found? */
+function looksTheSame(d: TrackedDart, frame: RGBAImage, share: number): boolean {
+  if (!d.look) return false;
+  const { pixels, rgb, tolerance } = d.look;
+  let same = 0;
+  for (let k = 0; k < pixels.length; k++) {
+    const o = pixels[k] * 4;
+    if (Math.abs(frame.data[o] - rgb[3 * k]) + Math.abs(frame.data[o + 1] - rgb[3 * k + 1]) + Math.abs(frame.data[o + 2] - rgb[3 * k + 2]) <= tolerance[k]) same++;
+  }
+  return same >= share * pixels.length;
 }
 
 function overlapFraction(a: Int32Array, b: Int32Array): number {
