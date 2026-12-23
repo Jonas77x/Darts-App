@@ -33,6 +33,8 @@ const page = await browser.newPage({ viewport: { width: 430, height: 932 }, devi
 page.on("console", (m) => { if (m.type() === "error") console.log("console:", m.text()); });
 // tests must not send anything to the online database
 await page.addInitScript(() => localStorage.setItem("darts.options.v2", JSON.stringify({ shareWithClaude: false })));
+// the technical figures are only shown to admins
+await page.addInitScript(() => localStorage.setItem("darts.member.v1", JSON.stringify({ uid: "test", admin: true, meId: null })));
 await page.goto("http://localhost:4173/station/");
 // AUTO=1: no stored calibration, the station has to find the board itself.
 if (!process.env.AUTO) {

@@ -1,5 +1,5 @@
 /**
- * "Claude schaut mit": the station sends what it saw and did to the online
+ * "Bilder zum Lernen schicken": the station sends what it saw and did to the online
  * database (table station_reports), so Claude can follow a session without
  * the player sending files. Anyone may add reports, only Claude's reader key
  * can read them (supabase/migrations/0002_station_reports.sql).

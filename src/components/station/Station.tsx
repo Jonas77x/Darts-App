@@ -18,6 +18,7 @@ import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { detector, useDetector, type Correcting, type DetectorState, type VisitView } from "@/lib/detector";
 import { configureUpload } from "@/lib/stationUpload";
+import { adminHere } from "@/data/member";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -37,6 +38,8 @@ export default function Station() {
   const state = useDetector();
   const { phase, error, current, done, status, notice, diag, stats, samples, modelState, cameraInfo } = state;
   const debugRef = useRef<HTMLCanvasElement>(null);
+  /** Technical things are only shown to admins. */
+  const [admin, setAdmin] = useState(false);
   const [options, setOptions] = useState<Options>({ ignoreShadows: true, saveTraining: true, showDebug: false, shareWithClaude: true });
   const [showPreview, setShowPreview] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -54,6 +57,7 @@ export default function Station() {
     // Settings live in localStorage, which only exists in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOptions(loadOptions());
+    setAdmin(adminHere());
     setLegAfter(lastVisit(detector().snapshot()));
     return () => detector().stop();
   }, []);
@@ -337,31 +341,35 @@ export default function Station() {
               <span>100 %</span>
             </div>
             <div className="mt-1 flex justify-between text-foreground/60">
-              <span>Licht / Bildrauschen</span>
+              <span>Licht</span>
               <span className={diag.brightness < 50 ? "text-warn" : ""}>
-                {diag.brightness < 50 ? "zu dunkel" : diag.brightness > 220 ? "zu hell" : "ok"} ({diag.brightness}) / {diag.noise}
+                {diag.brightness < 50 ? "zu dunkel" : diag.brightness > 220 ? "zu hell" : "gut"}{admin && ` (${diag.brightness}, Rauschen ${diag.noise})`}
               </span>
             </div>
-            <div className="mt-1 flex justify-between text-foreground/60">
-              <span>Standbilder geprüft / Darts gefunden</span>
-              <span>
-                {diag.settles} / {diag.darts}
-              </span>
-            </div>
-            <div className="mt-1 flex justify-between text-foreground/60">
-              <span>Kamera neu gestartet</span>
-              <span>{cameraInfo ? `${cameraInfo.restarts}× (zuletzt: ${cameraInfo.reason})` : "nie"}</span>
-            </div>
-            <div className="mt-1 flex justify-between text-foreground/60">
-              <span>KI-Modell für die Spitze</span>
-              <span>{modelState === "ready" ? "aktiv" : modelState === "loading" ? "lädt …" : "nicht vorhanden"}</span>
-            </div>
-            <div className="mt-1 flex justify-between text-foreground/60">
-              <span>Gespeicherte Trainingsbilder</span>
-              <span>{samples}</span>
-            </div>
+            {admin && (
+              <>
+                <div className="mt-1 flex justify-between text-foreground/60">
+                  <span>Standbilder geprüft / Darts gefunden</span>
+                  <span>
+                    {diag.settles} / {diag.darts}
+                  </span>
+                </div>
+                <div className="mt-1 flex justify-between text-foreground/60">
+                  <span>Kamera neu gestartet</span>
+                  <span>{cameraInfo ? `${cameraInfo.restarts}× (zuletzt: ${cameraInfo.reason})` : "nie"}</span>
+                </div>
+                <div className="mt-1 flex justify-between text-foreground/60">
+                  <span>KI-Modell für die Spitze</span>
+                  <span>{modelState === "ready" ? "aktiv" : modelState === "loading" ? "lädt …" : "nicht vorhanden"}</span>
+                </div>
+                <div className="mt-1 flex justify-between text-foreground/60">
+                  <span>Bilder auf diesem Handy</span>
+                  <span>{samples}</span>
+                </div>
+              </>
+            )}
           </section>
-          {options.showDebug && <canvas ref={debugRef} className="w-full rounded-xl" />}
+          {admin && options.showDebug && <canvas ref={debugRef} className="w-full rounded-xl" />}
         </>
       )}
 
@@ -392,14 +400,9 @@ export default function Station() {
 
       {menu && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60" onClick={() => setMenu(false)}>
-          <div className="w-full max-w-[480px] rounded-t-2xl bg-background p-4 pb-10" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[90dvh] w-full max-w-[480px] overflow-y-auto rounded-t-2xl bg-background p-4 pb-10" onClick={(e) => e.stopPropagation()}>
             <h2 className="mb-3 text-lg font-bold">Menü</h2>
             <div className="flex flex-col gap-2">
-              {(phase === "live" || phase === "auto") && (
-                <button className="rounded-lg bg-accent px-4 py-3 text-left font-semibold text-black" onClick={() => void makeReport()}>
-                  Bericht für Claude erstellen
-                </button>
-              )}
               {phase === "live" && (
                 <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => { setMenu(false); detector().openAutoSetup(true); }}>
                   Scheibe neu suchen
@@ -421,12 +424,14 @@ export default function Station() {
                   Kamerabild {showPreview ? "ausblenden" : "einblenden"}
                 </button>
               )}
-              <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
-                <span>Schatten-Filter (empfohlen)</span>
-                <input type="checkbox" checked={options.ignoreShadows} onChange={(e) => updateOptions({ ...options, ignoreShadows: e.target.checked })} />
-              </label>
-              <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
-                <span>Claude schaut mit (Bilder und Protokoll online)</span>
+              <label className="flex items-center justify-between gap-4 rounded-lg bg-panel px-4 py-3">
+                <span>
+                  Bilder zum Lernen schicken
+                  <span className="block pt-1 text-sm text-foreground/70">
+                    Die Station schickt Kamerabilder von der Scheibe, damit die Erkennung besser wird. Sehen können sie nur der Admin und Claude, die KI, die diese App baut. Nach 14 Tagen
+                    werden sie gelöscht, kleine Ausschnitte von Darts bleiben zum Üben.
+                  </span>
+                </span>
                 <input
                   type="checkbox"
                   checked={options.shareWithClaude}
@@ -436,22 +441,6 @@ export default function Station() {
                   }}
                 />
               </label>
-              <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
-                <span>Trainingsbilder speichern</span>
-                <input type="checkbox" checked={options.saveTraining} onChange={(e) => updateOptions({ ...options, saveTraining: e.target.checked })} />
-              </label>
-              <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
-                <span>Technik-Ansicht</span>
-                <input type="checkbox" checked={options.showDebug} onChange={(e) => updateOptions({ ...options, showDebug: e.target.checked })} />
-              </label>
-              <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={download}>
-                Trainingsdaten herunterladen ({samples} Bilder)
-              </button>
-              {phase === "live" && (
-                <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={toggleRecording}>
-                  {recording ? "Testvideo beenden und speichern" : "Testvideo aufnehmen (für Claude)"}
-                </button>
-              )}
               <button
                 className="rounded-lg bg-panel px-4 py-3 text-left"
                 onClick={() => {
@@ -460,17 +449,47 @@ export default function Station() {
               >
                 Trefferquote zurücksetzen
               </button>
-              <button
-                className="rounded-lg bg-panel px-4 py-3 text-left text-bad"
-                onClick={async () => {
-                  if (window.confirm("Alle gespeicherten Trainingsbilder auf diesem Handy löschen?")) {
-                    await clearSamples();
-                    detector().recountSamples();
-                  }
-                }}
-              >
-                Trainingsbilder löschen
-              </button>
+              {admin && (
+                <>
+                  <h3 className="mt-2 text-sm font-semibold text-foreground/60">Technik (nur für Admins)</h3>
+                  {(phase === "live" || phase === "auto") && (
+                    <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={() => void makeReport()}>
+                      Bericht für Claude erstellen
+                    </button>
+                  )}
+                  {phase === "live" && (
+                    <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={toggleRecording}>
+                      {recording ? "Testvideo beenden und speichern" : "Testvideo aufnehmen (für Claude)"}
+                    </button>
+                  )}
+                  <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
+                    <span>Schatten-Filter (empfohlen)</span>
+                    <input type="checkbox" checked={options.ignoreShadows} onChange={(e) => updateOptions({ ...options, ignoreShadows: e.target.checked })} />
+                  </label>
+                  <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
+                    <span>Technik-Ansicht</span>
+                    <input type="checkbox" checked={options.showDebug} onChange={(e) => updateOptions({ ...options, showDebug: e.target.checked })} />
+                  </label>
+                  <label className="flex items-center justify-between rounded-lg bg-panel px-4 py-3">
+                    <span>Bilder auch auf diesem Handy speichern (die letzten 100 Aufnahmen)</span>
+                    <input type="checkbox" checked={options.saveTraining} onChange={(e) => updateOptions({ ...options, saveTraining: e.target.checked })} />
+                  </label>
+                  <button className="rounded-lg bg-panel px-4 py-3 text-left" onClick={download}>
+                    Gespeicherte Bilder herunterladen ({samples})
+                  </button>
+                  <button
+                    className="rounded-lg bg-panel px-4 py-3 text-left text-bad"
+                    onClick={async () => {
+                      if (window.confirm("Alle gespeicherten Bilder auf diesem Handy löschen?")) {
+                        await clearSamples();
+                        detector().recountSamples();
+                      }
+                    }}
+                  >
+                    Gespeicherte Bilder löschen
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
