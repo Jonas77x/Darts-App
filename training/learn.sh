@@ -62,12 +62,20 @@ case "${1:-}" in
     ;;
   drawn)
     "$PY" training/tip_model.py export --weights "$W/final/last.pt" --out "$W/new.onnx" > "$W/export.log" 2>&1
-    [ -d "$W/games" ] || "$PY" training/make_sequences.py "$W/games" --count 24 --seed 77 > "$W/games.log"
+    if [ ! -d "$W/games" ]; then
+      for i in 1 2 3 4; do
+        "$PY" training/make_sequences.py "$W/games/$i" --count 6 --seed "7$i" > /dev/null &
+      done
+      wait
+    fi
     for m in public/models/tip.onnx "$W/new.onnx"; do
-      npx tsx scripts/eval-sequences.ts "$W/games" --model "$m" --shadow-filter > "$W/drawn-$(basename "$m").txt" &
+      name=$(basename "$m" .onnx)
+      for i in 1 2 3 4; do
+        npx tsx scripts/eval-sequences.ts "$W/games/$i" --model "$m" --shadow-filter > "$W/drawn-$name-$i.json" &
+      done
+      wait
+      jq -rs --arg n "$name" '(map(.darts) | add) as $d | "\($n): \(map(.darts * .dartAccuracyPercent / 100) | add | round)/\($d) darts right"' "$W"/drawn-"$name"-?.json
     done
-    wait
-    grep dartAccuracy "$W/drawn-tip.onnx.txt" "$W/drawn-new.onnx.txt"
     ;;
   ship)
     version=$2

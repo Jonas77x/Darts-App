@@ -108,7 +108,7 @@ def collect(home: Home, reports: str):
             # changed in the game without touching the dart: the field is known, the place is not
             if d.get("by") == "keypad":
                 wrong[(r["device"], r["session"], d.get("visit"), d.get("dart"))] = d.get("to")
-        elif d.get("tip"):
+        elif d.get("tip") or d.get("model"):
             # sent again after a correction: the last one counts
             last[(r["device"], r["session"], d["visit"], d["dart"], d["left"], d["top"])] = (f, r)
     known = {d["id"] for d in home.darts}
@@ -126,7 +126,8 @@ def collect(home: Home, reports: str):
             "dart": dart,
             "at": r["created_at"][:16],
             "origin": [d["left"], d["top"]],
-            "tip": [d["tip"]["x"], d["tip"]["y"]],
+            # a field typed in has no tip: show where the model saw it
+            "tip": [(d["tip"] or m)["x"], (d["tip"] or m)["y"]],
             "said": [m["x"], m["y"]] if m else None,
             "sure": m["sure"] if m else 0,
             "station": wrong.get((dev, ses, visit, dart)) or d["score"],
