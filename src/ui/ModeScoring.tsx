@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, correctDart, undo, type Dart, type Turn } from "@/game/x01";
+import { addDart, correctDart, dartAt, undo, type Dart, type Turn } from "@/game/x01";
 import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, NINE_ATTEMPTS, SCORE99_TURNS, aimPlan, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions, type ModeTurn } from "@/game/modes";
 import { spreadForAverage, throwAt } from "@/game/bot";
 import { botLevel, isBot } from "@/logic/bots";
@@ -22,7 +22,8 @@ import { callerLang, say } from "@/lib/caller";
 import { useCameraCounts } from "@/lib/viewPrefs";
 import { CameraScreen } from "./camera/CameraScreen";
 import { NextVisit } from "./camera/NextVisit";
-import { reportTyped, useCameraVisits } from "./camera/useCameraVisits";
+import { TakeBack } from "./camera/TakeBack";
+import { forgetTurns, reportTyped, useCameraVisits } from "./camera/useCameraVisits";
 
 type Props = {
   game: Game;
@@ -43,7 +44,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const modeName = game.modeOpts?.atcDoubles ? "Doppel-Runde" : MODE_LABEL[mode];
   const opts = useMemo(() => game.modeOpts ?? {}, [game.modeOpts]);
   const [mult, setMult] = useState<Multiplier>(1);
-  const [edit, setEdit] = useState<number | null>(null);
+  const [edit, setEdit] = useState<{ turn: number; dart: number } | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const state = useMemo(() => playMode(mode, opts, game.settings.legsToWin, game.players.length, game.turns, game.starter), [mode, opts, game]);
   const ranks = useRanks();
@@ -109,8 +110,8 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     const d: Dart = segment === 0 ? makeScore(0, 0) : makeScore(segment, segment === 25 && m === 3 ? 2 : m);
     setMult(1);
     if (edit !== null) {
-      reportTyped(game.id, game.turns.length - 1, edit, d);
-      save(correctDart(game.turns, game.turns.length - 1, edit, d));
+      reportTyped(game.id, edit.turn, edit.dart, d);
+      save(correctDart(game.turns, edit.turn, edit.dart, d));
       setEdit(null);
       return;
     }
@@ -129,6 +130,13 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     save(turns);
   };
 
+  /** The camera's "Zurück": the last turn of a person, which can be put right or struck off (with what a bot threw after it). */
+  const lastTurn = state.legs.flatMap((l) => l.turns).findLast((t) => !isBot(game.players[t.player]));
+  const dropTurn = (turn: number) => {
+    forgetTurns(game.id, turn);
+    save(game.turns.slice(0, turn));
+  };
+
   const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && edit === null && !watch && !count.visit ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(asX01(state), game.turns, throwAt(modeAim(state, opts), spreadForAverage(botLevel(id))))));
   const firstOfTurn = state.currentDarts.length === 0;
@@ -144,6 +152,8 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const plan = aimPlan(state, opts);
 
   const live = camera && !finished && edit === null;
+  /** The dart of the open turn that is being corrected. */
+  const editing = edit && state.currentDarts.length > 0 && edit.turn === game.turns.length - 1 ? edit.dart : null;
   const cameraScreen = () => {
     const turn = count.turn === null ? null : (state.legs.flatMap((l) => l.turns).find((t) => t.index === count.turn) ?? null);
     const at = turn?.player ?? state.current ?? 0;
@@ -176,11 +186,18 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
         <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} camera={watch ? null : camera} onLeave={onBack} />
-        <span className="min-w-0 truncate text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]">
+        <span className={`min-w-0 truncate ${live ? "hidden side:inline" : ""} text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]`}>
           <span className="hidden side:inline">{title} · </span>
           {modeName}
         </span>
-        {live ? <NextVisit count={count} /> : <span className="hidden side:block" />}
+        {live ? (
+          <span className="flex shrink-0 gap-2">
+            <TakeBack last={lastTurn ? { index: lastTurn.index, name: name(lastTurn.player), darts: lastTurn.darts } : null} onFix={(turn, dart) => setEdit({ turn, dart })} onDrop={dropTurn} />
+            <NextVisit count={count} />
+          </span>
+        ) : (
+          <span className="hidden side:block" />
+        )}
       </div>
 
       {live ? (
@@ -218,7 +235,11 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
               {(hint || edit !== null) && (
                 <div className={`sc-slot contents ${hint ? "" : "no-hint"}`}>
                   {hint && <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${edit !== null ? "sc-off" : ""}`}>{hint}</div>}
-                  {edit !== null && <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>}
+                  {edit !== null && (
+                    <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">
+                      Statt {dartAt(game.turns, edit.turn, edit.dart)?.label}: Tippe den richtigen Wert ein. „Zurück“ bricht ab.
+                    </div>
+                  )}
                 </div>
               )}
               <div className="sc-darts grid grid-cols-3 gap-1.5">
@@ -232,7 +253,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
                       </div>
                     );
                   return (
-                    <button key={k} onClick={() => setEdit(edit === k ? null : k)} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold ${edit === k ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
+                    <button key={k} onClick={() => setEdit(editing === k ? null : { turn: game.turns.length - 1, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold ${editing === k ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
                       {d.label}
                     </button>
                   );

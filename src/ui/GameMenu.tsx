@@ -21,7 +21,7 @@ export function GameMenu({ running, resumable, x01, camera = null, onHistory, on
   const close = () => setOpen(null);
   return (
     <>
-      <button type="button" onClick={() => setOpen("menu")} className="flex min-h-[40px] shrink-0 items-center gap-2 pr-3 text-[16px] font-semibold text-link">
+      <button type="button" onClick={() => setOpen("menu")} className={camera ? "cam-key" : "flex min-h-[40px] shrink-0 items-center gap-2 pr-3 text-[16px] font-semibold text-link"}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>

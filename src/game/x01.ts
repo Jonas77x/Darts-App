@@ -248,6 +248,12 @@ export function undo(turns: Turn[]): Turn[] {
   return turns.slice(0, -1);
 }
 
+/** A dart of an earlier turn (null for a turn typed in as a sum). */
+export function dartAt(turns: Turn[], turnIndex: number, dartIndex: number): Dart | null {
+  const t = turns[turnIndex];
+  return t?.kind === "darts" ? (t.darts[dartIndex] ?? null) : null;
+}
+
 /** Replace one dart of an earlier turn (correction). */
 export function correctDart(turns: Turn[], turnIndex: number, dartIndex: number, dart: Dart): Turn[] {
   const t = turns[turnIndex];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TrackedDart } from "@/vision/tracker";
 import type { Dart } from "@/game/x01";
 import type { Player } from "@/data/types";
@@ -11,7 +11,7 @@ import { detector, type Correcting, type VisitView } from "@/lib/detector";
 import { Flag } from "../Flag";
 import { TvRow } from "../TvBoard";
 import { BoardPicture, type Ring } from "./BoardPicture";
-import { isUnsure, type CameraCount, type Question } from "./useCameraVisits";
+import type { CameraCount } from "./useCameraVisits";
 
 /** One player as the camera view shows them. `value`: points left, points or the next target. */
 export type Seat = { id: string; player?: Player; rank?: number; value: string; /** Sets and legs won, one cell each. */ won: number[] };
@@ -53,27 +53,27 @@ const FREE = "rgba(255,255,255,0.16)";
  * Scoring screen while the camera counts, built like a TV graphic: scoreboard
  * on top, the board from the front, a ribbon that says what is going on, and
  * below it what is left with the three darts beside it, large enough to read
- * from the oche. There is little to tap: a dart to correct it, or the field
- * when the station is not sure.
+ * from the oche. The camera decides by
+ * itself and asks nothing; a dart can be tapped to correct it.
  */
 export function CameraScreen(p: Props) {
   const { count, seats, at } = p;
   const { state, visit } = count;
   const [fixing, setFixing] = useState<Correcting | null>(null);
+  // coming from a page that was scrolled down, the menu has to be in view
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
   const open = (visitId: number | null, dart: TrackedDart | null) => visitId !== null && setFixing(detector().correcting(visitId, dart));
-  const question = count.questions[0];
   const asked = state.phase === "calibrate" || (state.phase === "auto" && state.search === null);
   const thrower = seats[at];
-  // a win in question stays on the screen until it is answered, also once the darts are out
-  const shown = visit ?? (count.held ? (state.done.at(-1) ?? null) : null);
-  const slots: Slot[] = [...p.typed.map((score) => ({ score })), ...(shown?.darts ?? []).map((seen) => ({ score: seen.score, seen }))].slice(0, 3);
-  const unsure = (s: Slot) => !!s.seen && (s.seen.id === question?.dart.id || (!p.over && isUnsure(s.seen)));
+  const slots: Slot[] = [...p.typed.map((score) => ({ score })), ...(visit?.darts ?? []).map((seen) => ({ score: seen.score, seen }))].slice(0, 3);
   const ring = [0, 1, 2].map((k) => {
     const s = slots[k];
     if (p.over && k < slots.length) return p.over === "won" ? "#34e07a" : "#ff5a5f";
-    return s ? (unsure(s) ? "#ffe000" : "#ffffff") : k === slots.length ? "#d63cf0" : FREE;
+    return s ? "#ffffff" : k === slots.length ? "#d63cf0" : FREE;
   }) as Ring;
-  const darts = <Darts slots={slots} unsure={unsure} plan={p.plan} onOpen={(d) => open(shown?.id ?? count.visitId, d)} />;
+  const darts = <Darts slots={slots} plan={p.plan} onOpen={(d) => open(count.visitId, d)} />;
   const cols = [...thrower.won.map(() => "var(--cam-won)"), "var(--cam-value)"].join(" ");
 
   return (
@@ -100,9 +100,7 @@ export function CameraScreen(p: Props) {
           {asked ? (
             <div className="cam-picture" />
           ) : (
-            <BoardPicture state={state} ring={ring}>
-              {question && <Ask q={question} onOther={() => open(question.visitId, question.dart)} />}
-            </BoardPicture>
+            <BoardPicture state={state} ring={ring} />
           )}
           {p.board && darts}
         </div>
@@ -124,7 +122,7 @@ export function CameraScreen(p: Props) {
               <span className="cam-figures">
                 {p.sum && (
                   <span>
-                    <span className="cam-label">Aufnahme</span> <b className="cam-sum">{total(p.typed, shown)}</b>
+                    <span className="cam-label">Aufnahme</span> <b className="cam-sum">{total(p.typed, visit)}</b>
                   </span>
                 )}
                 {p.figure && (
@@ -168,10 +166,10 @@ export function CameraScreen(p: Props) {
 
 const total = (typed: Dart[], visit: VisitView | null) => typed.reduce((s, d) => s + d.points, 0) + (visit?.total ?? 0);
 
-type Message = { text: string; sub?: string; tone?: "warn" | "good" | "plain" };
+type Message = { text: string; sub?: string; tone?: "warn" | "good" | "plain"; /** With a button for each player. */ starter?: boolean };
 
 /** What everybody has to know right now; null while a player simply throws. */
-function message({ count: { state, visit, held }, over, bot, nextName, onStarter }: Props): Message | null {
+function message({ count: { state, visit, held, leftovers }, over, bot, nextName, onStarter }: Props): Message | null {
   if (state.phase === "error") return { text: "Kein Kamerabild", sub: state.error ?? undefined, tone: "warn" };
   if (state.phase === "off" || state.phase === "starting") return { text: "Kamera startet …", tone: "plain" };
   if (state.phase === "auto") {
@@ -180,17 +178,14 @@ function message({ count: { state, visit, held }, over, bot, nextName, onStarter
     return { text: "Ich suche die Scheibe …", tone: "plain" };
   }
   if (state.ready) return { text: "Scheibe erkannt, los geht’s!", tone: "good" };
-  // has to be read before the darts are pulled
-  if (/verdeckt/.test(state.status)) return { text: state.status, tone: "warn" };
   if (state.notice) return { text: state.notice, tone: "plain" };
   if (bot) return { text: `${bot} wirft …` };
-  if (held) return { text: "Checkout? Dart bitte bestätigen", tone: "warn" };
   if (/Kamera|gedreht|fehl/.test(state.status)) return { text: state.status, tone: "warn" };
   const next = nextName ? `Dann ${nextName}` : undefined;
   if (over === "won") return { text: "Leg gewonnen!", sub: next ?? "Darts ziehen", tone: "good" };
   if (over === "bust") return { text: "Überworfen, Darts ziehen", sub: next, tone: "warn" };
-  if (visit && visit.phase !== "throwing") return { text: "Darts ziehen", sub: next };
-  if (onStarter) return { text: "Wer beginnt?", sub: "Oben den Namen antippen" };
+  if (held || leftovers || (visit && visit.phase !== "throwing")) return { text: "Darts ziehen", sub: next };
+  if (onStarter) return { text: "Wer beginnt?", starter: true };
   return null;
 }
 
@@ -208,6 +203,15 @@ function Ribbon(p: Props & { thrown: number }) {
             {m.sub && m.tone && m.tone !== "good" && <span className="block pt-0.5 text-[0.68em] font-semibold leading-tight opacity-80">{m.sub}</span>}
           </span>
           {m.sub && (!m.tone || m.tone === "good") && <small>{m.sub}</small>}
+          {m.starter && (
+            <span className="flex min-w-0 gap-2">
+              {p.seats.map((s, i) => (
+                <button key={s.id} onClick={() => p.onStarter?.(i)} aria-pressed={i === p.at} className={`min-h-[36px] min-w-0 truncate rounded-md px-3 text-[0.73em] font-bold ${i === p.at ? "bg-white text-[#1c1f26]" : "bg-black/25 text-white"}`}>
+                  {s.player?.name ?? "?"}
+                </button>
+              ))}
+            </span>
+          )}
           {retry && (
             <button onClick={() => void detector().start(true)} className="min-h-[40px] shrink-0 rounded-md bg-[#14171e] px-3 text-[15px] font-bold text-white">
               Nochmal
@@ -227,25 +231,6 @@ function Ribbon(p: Props & { thrown: number }) {
   );
 }
 
-/** The station is not sure: one tap answers. */
-function Ask({ q, onOther }: { q: Question; onOther: () => void }) {
-  return (
-    <div className="cam-ask" data-choice>
-      <div className="text-[17px] font-extrabold">{q.title}: Welches Feld?</div>
-      <div className="mt-2 grid grid-flow-col auto-cols-fr gap-2">
-        {q.choices.map((c) => (
-          <button key={c.score.label} onClick={() => detector().pickField(q.visitId, q.dart, c)} className="num min-h-[60px] rounded-lg bg-acc text-[28px] font-extrabold text-acc-ink">
-            {c.score.label}
-          </button>
-        ))}
-        <button onClick={onOther} className="min-h-[60px] rounded-lg bg-white/15 text-[15px] font-bold">
-          Anderes
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function DartIcon() {
   return (
     <svg viewBox="0 0 64 16" className="w-[52px] max-w-[60%]" fill="currentColor" aria-hidden="true">
@@ -260,24 +245,23 @@ function DartIcon() {
 type Slot = { score: Dart; seen?: TrackedDart };
 
 /** The three darts below each other: what to throw at, then what was thrown. */
-function Darts({ slots, unsure, plan, onOpen }: { slots: Slot[]; unsure: (s: Slot) => boolean; plan: string[] | null; onOpen: (dart: TrackedDart | null) => void }) {
+function Darts({ slots, plan, onOpen }: { slots: Slot[]; plan: string[] | null; onOpen: (dart: TrackedDart | null) => void }) {
   return (
     <div className="cam-darts">
       {[0, 1, 2].map((k) => {
         const s = slots[k];
         const way = plan?.[k - slots.length];
         const next = k === slots.length ? "is-next" : "";
-        const asks = !!s && unsure(s);
         return (
           <button
             key={`${k}${s ? s.score.label : ""}`}
             disabled={!!s && !s.seen}
             onClick={() => onOpen(s?.seen ?? null)}
-            aria-label={s ? `Dart ${k + 1}: ${s.score.label}${asks ? ", unsicher" : ""}${s.seen ? ", antippen zum Korrigieren" : ""}` : way ? `Dart ${k + 1}, Vorschlag ${way}` : `Dart ${k + 1} hinzufügen`}
-            className={`cam-dart ${s ? `is-hit up ${asks ? "is-unsure" : ""}` : `${way ? "is-plan" : ""} ${next}`}`}
+            aria-label={s ? `Dart ${k + 1}: ${s.score.label}${s.seen ? ", antippen zum Korrigieren" : ""}` : way ? `Dart ${k + 1}, Vorschlag ${way}` : `Dart ${k + 1} hinzufügen`}
+            className={`cam-dart ${s ? "is-hit up" : `${way ? "is-plan" : ""} ${next}`}`}
           >
             <i>{k + 1}</i>
-            <span>{s ? `${s.score.label}${asks ? "?" : ""}` : (way ?? <DartIcon />)}</span>
+            <span>{s ? s.score.label : (way ?? <DartIcon />)}</span>
           </button>
         );
       })}

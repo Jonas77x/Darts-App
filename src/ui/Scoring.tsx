@@ -3,7 +3,7 @@
 import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
+import { addDart, correctDart, dartAt, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { nextDarts, suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
@@ -23,7 +23,8 @@ import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
 import { useCameraCounts, useCheckoutHints } from "@/lib/viewPrefs";
 import { CameraScreen } from "./camera/CameraScreen";
-import { reportTyped, useCameraVisits } from "./camera/useCameraVisits";
+import { TakeBack } from "./camera/TakeBack";
+import { forgetTurns, reportTyped, useCameraVisits } from "./camera/useCameraVisits";
 import { NextVisit } from "./camera/NextVisit";
 
 type Props = {
@@ -155,6 +156,14 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     save(turns);
   };
 
+  /** The camera's "Zurück": the last turn of a person, which can be put right or struck off (with what a bot threw after it). */
+  const lastTurn = state.legs.flatMap((l) => l.turns).findLast((t) => !isBot(game.players[t.player]));
+  const dropTurn = (turn: number) => {
+    forgetTurns(game.id, turn);
+    called.current = Math.min(called.current, turn);
+    save(game.turns.slice(0, turn), true);
+  };
+
   const hasBot = game.players.some(isBot);
   const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch && !count.visit ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(state, game.turns, botDart(state, spreadForAverage(botLevel(id))))));
@@ -227,7 +236,10 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01 camera={watch ? null : camera} onHistory={live ? () => setHistory(true) : undefined} onLeave={onBack} />
         <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
         {live ? (
-          <NextVisit count={count} />
+          <span className="flex shrink-0 gap-2">
+            <TakeBack last={lastTurn ? { index: lastTurn.index, name: name(lastTurn.player), darts: lastTurn.turn.kind === "darts" ? lastTurn.turn.darts : null } : null} onFix={(turn, dart) => setEdit({ turn, dart })} onDrop={dropTurn} />
+            <NextVisit count={count} />
+          </span>
         ) : (
           <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
             Verlauf
@@ -302,7 +314,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                 </div>
               )}
               {edit ? (
-                <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Korrektur: tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>
+                <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Statt {dartAt(game.turns, edit.turn, edit.dart)?.label}: Tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>
               ) : null}
               {current !== null && !state.opened[current] ? (
                 <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${slotTaken}`}>Double zum Start nötig</div>
