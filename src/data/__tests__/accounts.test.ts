@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditPlayer, germanAuthError } from "../accounts";
+import { canEditPlayer, freeName, germanAuthError, nameTaken } from "../accounts";
 import type { Player } from "../types";
 
 const p = (x: Partial<Player>): Player => ({ id: "p", name: "X", color: "#000", updatedAt: 0, ...x });
@@ -27,5 +27,20 @@ describe("germanAuthError", () => {
     expect(germanAuthError("User already registered")).toMatch(/schon ein Konto/);
     expect(germanAuthError("Password should be at least 6 characters.")).toMatch(/zu kurz/);
     expect(germanAuthError("something else")).toBe("something else");
+  });
+});
+
+describe("names", () => {
+  const all = [p({ id: "1", name: "Ben" }), p({ id: "2", name: "ben 2 " })];
+  it("finds another player with the same name, not the own one", () => {
+    expect(nameTaken(" BEN", all)).toBe(true);
+    expect(nameTaken("Ben", all, "1")).toBe(false);
+    expect(nameTaken("Benno", all)).toBe(false);
+  });
+  it("adds the next free number, within 20 characters", () => {
+    expect(freeName(" Anna ", all)).toBe("Anna");
+    expect(freeName("Ben", all)).toBe("Ben 3");
+    const long = "Maximilian Alexander";
+    expect(freeName(long, [p({ name: long })])).toBe("Maximilian Alexand 2");
   });
 });

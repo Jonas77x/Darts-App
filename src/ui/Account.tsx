@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/data/AppProvider";
+import { useColl } from "@/data/hooks";
+import { nameTaken } from "@/data/accounts";
 import type { Player } from "@/data/types";
 import { Badge, Button, Card, Divider, Row, SectionTitle } from "./bits";
 import { PLAYER_COLORS } from "./colors";
@@ -30,6 +32,7 @@ async function squarePhoto(file: File, size = 160): Promise<string> {
 /** Change name, photo, colour and flag of a player. Saves everything at once with "Fertig". */
 export function PlayerEditor({ player, onDone }: { player: Player; onDone: () => void }) {
   const { store, sb, uid } = useApp();
+  const players = useColl("players");
   const [p, setP] = useState(player);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +41,7 @@ export function PlayerEditor({ player, onDone }: { player: Player; onDone: () =>
   const save = async () => {
     const name = p.name.trim();
     if (!name) return setError("Bitte einen Namen eingeben.");
+    if (name.toLowerCase() !== player.name.trim().toLowerCase() && nameTaken(name, players ?? [], player.id)) return setError(`„${name}“ gibt es schon. Bitte einen anderen Namen nehmen.`);
     setBusy(true);
     setError(null);
     try {

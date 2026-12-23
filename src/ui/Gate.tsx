@@ -77,6 +77,13 @@ function Login() {
     </Field>
   );
 
+  // Right above the button that was tapped, and scrolled into view: below the form nobody saw it.
+  const problem = error && (
+    <p key={error} ref={(el) => el?.scrollIntoView({ block: "center" })} role="alert" className="rounded-lg bg-card p-3 text-[15px] font-semibold text-live">
+      {error}
+    </p>
+  );
+
   const title = auth === "needs-invite" ? "Einladung einlösen" : mode === "in" ? "Anmelden" : "Konto erstellen";
 
   return (
@@ -91,6 +98,7 @@ function Login() {
           <p className="text-[15px] text-mut">Angemeldet als {session?.user.email}. Gib deinen Einladungscode und deinen Namen ein.</p>
           {codeField}
           {nameField}
+          {problem}
           <Button type="submit" disabled={busy}>
             Beitreten
           </Button>
@@ -119,6 +127,7 @@ function Login() {
           <Field label={mode === "up" ? "Passwort (mindestens 6 Zeichen)" : "Passwort"}>
             <input className={input} type="password" autoComplete={mode === "in" ? "current-password" : "new-password"} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </Field>
+          {problem}
           <Button type="submit" disabled={busy}>
             {busy ? "Einen Moment …" : mode === "in" ? "Anmelden" : "Konto erstellen"}
           </Button>
@@ -139,11 +148,6 @@ function Login() {
           )}
           {mode === "in" && forgot && <p className="rounded-lg bg-card p-3 text-[15px]">Frag einen Admin aus der Runde (zum Beispiel Jonas). Er kann dir im Profil unter „Mitglieder“ ein neues Passwort geben. Danach kannst du es im Profil selbst ändern.</p>}
         </form>
-      )}
-      {error && (
-        <p role="alert" className="rounded-lg bg-card p-3 text-[15px] text-live">
-          {error}
-        </p>
       )}
     </main>
   );

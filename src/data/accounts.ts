@@ -14,6 +14,23 @@ export function canEditPlayer(p: Player, uid: string | null, isAdmin: boolean, o
   return isAdmin || p.createdBy === uid;
 }
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Another player with this name (two of them could not be told apart in any list). */
+export function nameTaken(name: string, players: Player[], ownId?: string): boolean {
+  return players.some((p) => p.id !== ownId && sameName(p.name, name));
+}
+
+/** The name itself, or "Ben 2", "Ben 3" ... if there is a Ben already. At most 20 characters, like the input fields. */
+export function freeName(name: string, players: Player[]): string {
+  const wish = name.trim();
+  if (!nameTaken(wish, players)) return wish;
+  for (let n = 2; ; n++) {
+    const next = `${wish.slice(0, 19 - String(n).length).trim()} ${n}`;
+    if (!nameTaken(next, players)) return next;
+  }
+}
+
 const MESSAGES: [RegExp, string][] = [
   [/invalid login credentials/i, "E-Mail oder Passwort falsch."],
   [/user already registered|already been registered/i, "Mit dieser E-Mail gibt es schon ein Konto. Bitte anmelden."],

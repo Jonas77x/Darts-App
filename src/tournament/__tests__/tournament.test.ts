@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStructure, groupTable, placements, resolve, roundRobinRounds, seasonPoints, seedOrder, shuffle, type Result, type Structure } from "../tournament";
+import { buildStructure, drawnOrder, groupTable, placements, resolve, roundRobinRounds, seasonPoints, seedOrder, shuffle, type Result, type Structure } from "../tournament";
 import { fillBoards } from "../scheduler";
 import { playoffStructure, seasonTable } from "../season";
 
@@ -132,5 +132,40 @@ describe("groups + KO draw", () => {
         }
       }
     }
+  });
+});
+
+describe("level players in a group", () => {
+  const play = (s: Structure, rows: [string, string, number, number][]) => {
+    const r: Record<string, Result> = {};
+    for (const m of s.matches) {
+      const a = (m.a as { id: string }).id;
+      const b = (m.b as { id: string }).id;
+      const row = rows.find(([x, y]) => (x === a && y === b) || (x === b && y === a))!;
+      const [la, lb] = row[0] === a ? [row[2], row[3]] : [row[3], row[2]];
+      r[m.id] = { winner: la > lb ? a : b, legsA: la, legsB: lb };
+    }
+    return r;
+  };
+
+  it("three who beat each other in a circle: the draw decides, and the table says so", () => {
+    for (const players of [["a", "b", "c"], ["c", "a", "b"], ["b", "c", "a"], ["c", "b", "a"]]) {
+      const s = buildStructure({ format: "round_robin", players });
+      const r = play(s, [["a", "b", 1, 0], ["b", "c", 1, 0], ["c", "a", 1, 0]]);
+      expect(groupTable(s, r, "A").map((x) => x.player)).toEqual(players);
+      expect(drawnOrder(s, r, "A")).toEqual([players]);
+      const [first, ...rest] = Object.keys(r);
+      expect(rest).toHaveLength(2);
+      expect(drawnOrder(s, { [first]: r[first] }, "A")).toEqual([]); // not finished yet
+    }
+  });
+
+  it("two level players: the match between them decides, nothing is drawn", () => {
+    const s = buildStructure({ format: "round_robin", players: ["d", "c", "b", "a"] });
+    // a and b win two each with the same legs, a beat b
+    const r = play(s, [["a", "b", 3, 1], ["a", "c", 1, 3], ["a", "d", 3, 0], ["b", "c", 3, 0], ["b", "d", 3, 1], ["c", "d", 0, 3]]);
+    const t = groupTable(s, r, "A");
+    expect(t.slice(0, 2).map((x) => [x.player, x.points, x.legsFor - x.legsAgainst, x.legsFor])).toEqual([["b", 4, 3, 7], ["a", 4, 3, 7]].reverse());
+    expect(drawnOrder(s, r, "A")).toEqual([]);
   });
 });

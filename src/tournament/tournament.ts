@@ -224,7 +224,6 @@ function avoidGroupRematches(first: MatchSlot[]) {
 export function groupTable(structure: Structure, results: Record<string, Result>, group: string): GroupRow[] {
   const rows = new Map<string, GroupRow>();
   for (const p of structure.groups[group] ?? []) rows.set(p, { player: p, played: 0, won: 0, lost: 0, legsFor: 0, legsAgainst: 0, points: 0 });
-  const h2h = new Map<string, string>();
   for (const m of structure.matches) {
     if (m.stage !== "group" || m.group !== group) continue;
     const r = results[m.id];
@@ -241,18 +240,48 @@ export function groupTable(structure: Structure, results: Record<string, Result>
     w.won++;
     w.points += 2;
     l.lost++;
-    h2h.set(`${w.player}>${l.player}`, w.player);
   }
-  return [...rows.values()].sort((x, y) => {
-    if (y.points !== x.points) return y.points - x.points;
-    const dx = x.legsFor - x.legsAgainst;
-    const dy = y.legsFor - y.legsAgainst;
-    if (dy !== dx) return dy - dx;
-    if (y.legsFor !== x.legsFor) return y.legsFor - x.legsFor;
-    if (h2h.has(`${x.player}>${y.player}`)) return -1;
-    if (h2h.has(`${y.player}>${x.player}`)) return 1;
-    return structure.players.indexOf(x.player) - structure.players.indexOf(y.player);
-  });
+  const duel = duelWins(structure, results, group, [...rows.values()]);
+  return [...rows.values()].sort(
+    (x, y) =>
+      compareRows(x, y) ||
+      duel.get(y.player)! - duel.get(x.player)! ||
+      structure.players.indexOf(x.player) - structure.players.indexOf(y.player),
+  );
+}
+
+/** Points, then leg difference, then legs won. 0 = level on all of them. */
+function compareRows(x: GroupRow, y: GroupRow): number {
+  return y.points - x.points || y.legsFor - y.legsAgainst - (x.legsFor - x.legsAgainst) || y.legsFor - x.legsFor;
+}
+
+/** Wins of each player in the matches against those who are level with them (three can beat each other in a circle). */
+function duelWins(structure: Structure, results: Record<string, Result>, group: string, rows: GroupRow[]): Map<string, number> {
+  const byId = new Map(rows.map((r) => [r.player, r]));
+  const wins = new Map(rows.map((r) => [r.player, 0]));
+  for (const m of structure.matches) {
+    const r = results[m.id];
+    if (m.stage !== "group" || m.group !== group || !r || m.a.kind !== "player" || m.b.kind !== "player") continue;
+    if (compareRows(byId.get(m.a.id)!, byId.get(m.b.id)!) === 0) wins.set(r.winner, wins.get(r.winner)! + 1);
+  }
+  return wins;
+}
+
+/**
+ * Players of a finished group whose order only the draw decided, because they
+ * are level on points, legs and the matches against each other.
+ */
+export function drawnOrder(structure: Structure, results: Record<string, Result>, group: string): string[][] {
+  if (!groupStageDone(structure, results, group)) return [];
+  const rows = groupTable(structure, results, group);
+  const duel = duelWins(structure, results, group, rows);
+  const level: GroupRow[][] = [];
+  for (const r of rows) {
+    const last = level.at(-1);
+    if (last && compareRows(last[0], r) === 0 && duel.get(last[0].player) === duel.get(r.player)) last.push(r);
+    else level.push([r]);
+  }
+  return level.filter((l) => l.length > 1).map((l) => l.map((r) => r.player));
 }
 
 function groupStageDone(structure: Structure, results: Record<string, Result>, group: string): boolean {
