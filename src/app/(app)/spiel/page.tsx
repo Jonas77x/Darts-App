@@ -5,7 +5,7 @@ import { Suspense, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl, useDoc } from "@/data/hooks";
 import { DEFAULT_SETTINGS } from "@/game/x01";
-import { newFreeGame } from "@/logic/evening";
+import { newFreeGame, resultLocked } from "@/logic/evening";
 import { usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
 import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
@@ -35,6 +35,7 @@ function PlayGame({ id }: { id: string }) {
   const tid = id.includes("~") ? id.split("~")[0] : null;
   const game = useDoc("games", id, tid);
   const t = useDoc("tournaments", tid);
+  const games = useColl("games", tid ? { parent: tid } : null);
   const players = usePlayers();
   const save = useSaveGame();
   const watch = useWatching(game);
@@ -49,6 +50,7 @@ function PlayGame({ id }: { id: string }) {
       </Shell>
     );
   const training = game.players.length === 1 && (game.mode === "bobs27" || game.mode === "score99" || game.mode === "nine" || !!game.modeOpts?.atcDoubles);
+  const locked = !!t && resultLocked(t, games ?? [], game);
   const title = game.board ? `Scheibe ${game.board}` : training ? "Training" : "Freies Spiel";
   const name = (pid: string) => players.get(pid)?.name ?? "?";
   return (
@@ -57,9 +59,11 @@ function PlayGame({ id }: { id: string }) {
         game={game}
         players={players}
         watch={watch}
+        locked={locked}
         title={t ? `${title} · ${t.name}${t.status === "cancelled" ? " (abgebrochen)" : ""}` : title}
         onBack={() => router.push("/")}
         onSave={(g) => {
+          if (locked) return;
           const score = g.result ? `${g.result.legsA}:${g.result.legsB}` : "";
           const loser = g.result ? g.players.find((p) => p !== g.result!.winner)! : "";
           void save(g, game, g.result ? { title: `Match vorbei · Scheibe ${g.board ?? "–"}`, body: `${name(g.result.winner)} schlägt ${name(loser)} ${score}. Die Scheibe ist frei.` } : undefined);

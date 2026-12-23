@@ -38,14 +38,18 @@ type Props = {
   next?: { label: string; onClick: () => void } | null;
   /** Another phone counts this game: show it read-only, with this to take over. */
   watch?: (() => void) | null;
+  /** The result can no longer be changed: a match that depends on it is already being played. */
+  locked?: boolean;
 };
 
 type Edit = { turn: number; dart: number } | null;
 type Flash = { key: number; text: string; sub?: string; kind: "180" | "leg" | "set" | "bust" } | null;
 
-export default function Scoring({ game, players, title, onSave, onBack, next, watch }: Props) {
+export default function Scoring({ game, players, title, onSave, onBack, next, watch, locked }: Props) {
   const [mult, setMult] = useState<Multiplier>(1);
   const [edit, setEdit] = useState<Edit>(null);
+  // Who only watches cannot correct anything, also not once the match is over.
+  if (watch && edit) setEdit(null);
   const [history, setHistory] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
   const flashKey = useRef(0);
@@ -347,7 +351,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
                       </div>
                     );
                   return (
-                    <button key={k} onClick={() => setEdit(isEdit ? null : { turn: currentTurnIndex, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold shadow-[0_1px_0_rgba(0,0,0,0.12)] ${isEdit ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}, antippen zum Korrigieren`}>
+                    <button key={k} disabled={!!watch} onClick={() => setEdit(isEdit ? null : { turn: currentTurnIndex, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold shadow-[0_1px_0_rgba(0,0,0,0.12)] ${isEdit ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}${watch ? "" : ", antippen zum Korrigieren"}`}>
                       {d.label}
                     </button>
                   );
@@ -375,7 +379,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             )}
           </div>
         ) : (
-          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
+          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={locked ? null : undoMine} />
         )}
       </div>
       )}
@@ -391,7 +395,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         </div>
       )}
 
-      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={watch ? null : (turn, dart) => (setEdit({ turn, dart }), setHistory(false))} />}
+      {history && <History game={game} state={state} name={name} onClose={() => setHistory(false)} onPick={watch || locked ? null : (turn, dart) => (setEdit({ turn, dart }), setHistory(false))} />}
     </div>
   );
 }
@@ -433,7 +437,17 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   );
 }
 
-function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: () => void }) {
+/** Takes back the last dart of a finished match, or says why that is not possible any more. */
+export function UndoResult({ onUndo }: { onUndo: (() => void) | null }) {
+  if (!onUndo) return <p className="self-center px-1 text-[13px] leading-snug text-mut">Steht fest, weil das nächste Match schon läuft. Zum Ändern dort erst alle Darts zurücknehmen.</p>;
+  return (
+    <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
+      Letzter Dart zurück
+    </Button>
+  );
+}
+
+function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: (() => void) | null }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
   const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
@@ -508,9 +522,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
         </Button>
       )}
       <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
-          Letzter Dart zurück
-        </Button>
+        <UndoResult onUndo={onUndo} />
         <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
           Zur Übersicht
         </Button>
