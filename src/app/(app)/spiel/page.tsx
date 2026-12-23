@@ -11,6 +11,7 @@ import { Button, Segmented } from "@/ui/bits";
 import { BOT_MAX, BOT_MIN, botClass, botId } from "@/logic/bots";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import GameScreen from "@/ui/GameScreen";
+import { chooseEvening } from "@/lib/viewPrefs";
 import { CountChoice } from "@/ui/ViewSettings";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { PageHeader, Shell } from "@/ui/Shell";
@@ -32,6 +33,7 @@ function Spiel() {
 
 function PlayGame({ id }: { id: string }) {
   const router = useRouter();
+  const { store } = useApp();
   const tid = id.includes("~") ? id.split("~")[0] : null;
   const game = useDoc("games", id, tid);
   const t = useDoc("tournaments", tid);
@@ -49,6 +51,26 @@ function PlayGame({ id }: { id: string }) {
         </div>
       </Shell>
     );
+  if (t?.status === "cancelled" && !game.result)
+    return (
+      <Shell bare>
+        <div className="safe-x safe-top flex min-h-[100dvh] flex-col items-center justify-center gap-4 text-center">
+          <div className="text-[15px] text-mut">{t.name}{game.board ? ` · Scheibe ${game.board}` : ""}</div>
+          <div className="text-[22px] font-semibold">Turnier abgebrochen</div>
+          <p className="max-w-[360px] text-[15px] text-mut">Hier wird nicht mehr gezählt. Der Spielstand bleibt gespeichert, falls ihr das Turnier fortsetzt.</p>
+          <div className="flex w-full max-w-[320px] flex-col gap-2">
+            <Button href={`/turnier/?id=${t.id}`}>Zum Turnier</Button>
+            <Button kind="plain" href="/">
+              Zur Übersicht
+            </Button>
+          </div>
+        </div>
+      </Shell>
+    );
+  const home = () => {
+    if (tid) chooseEvening(tid);
+    router.push("/");
+  };
   // An earlier result was corrected while this match stood open, still without a dart.
   if (t && t.status !== "cancelled" && games && pairingChanged(t, games, game))
     return (
@@ -56,7 +78,7 @@ function PlayGame({ id }: { id: string }) {
         <div className="safe-x safe-top flex min-h-[100dvh] flex-col items-center justify-center gap-4 text-center">
           <div className="text-[22px] font-semibold">Hier spielt jetzt jemand anderes</div>
           <p className="max-w-[360px] text-[15px] text-mut">Ein früheres Ergebnis wurde geändert. Startet das Match auf der Übersicht neu, dann stimmen die Namen.</p>
-          <Button onClick={() => router.push("/")}>Zur Übersicht</Button>
+          <Button onClick={home}>Zur Übersicht</Button>
         </div>
       </Shell>
     );
@@ -72,7 +94,11 @@ function PlayGame({ id }: { id: string }) {
         watch={watch}
         locked={locked}
         title={t ? `${title} · ${t.name}${t.status === "cancelled" ? " (abgebrochen)" : ""}` : title}
-        onBack={() => router.push("/")}
+        onBack={() => {
+          // "Spiel abbrechen" is final: the game is not offered to play on.
+          if (!tid && !game.result && !watch && game.turns.length > 0) void store.put("games", { ...game, abandoned: true }).catch(() => {});
+          home();
+        }}
         onSave={(g) => {
           if (locked) return;
           const score = g.result ? `${g.result.legsA}:${g.result.legsB}` : "";

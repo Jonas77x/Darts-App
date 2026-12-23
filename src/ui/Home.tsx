@@ -13,6 +13,7 @@ import { inSeason, seasonTable } from "@/tournament/season";
 import type { Result } from "@/tournament/tournament";
 import { Flag } from "./Flag";
 import { BoardRow } from "./LiveGame";
+import { OpenGames } from "./OpenGames";
 
 type Players = { get(id: string): Player | undefined };
 
@@ -32,30 +33,15 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
   const name = (id: string) => players.get(id)?.name ?? "?";
   const hasTable = !!season && !!table && table.rows.length > 0;
 
-  // Bigger tiles while there is nothing below them yet.
-  const tile = hasTable || recent.length > 0 ? "wide:min-h-[clamp(112px,19dvh,190px)]" : "wide:min-h-[clamp(130px,38dvh,360px)]";
-
   return (
     <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:gap-4">
       {/* Big actions: a match against a friend or the bot, and training */}
       <div className="grid grid-cols-[1.35fr_1fr] gap-2.5 wide:contents">
-        <Link href="/spiel/?neu=1" className={`plate grit up relative flex min-h-[132px] flex-col justify-between overflow-hidden ${tile} p-4 transition active:scale-[0.98]`}>
-          <span className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">FREUND ODER BOT</span>
-          <span className="relative">
-            <span className="chalk chalkw block text-[48px] font-extrabold leading-none wide:text-[clamp(44px,9dvh,76px)]">1v1</span>
-            <span className="mt-1 block text-[13px] font-semibold text-plate-mut">Ungewertet, zählt nicht für die Rangliste</span>
-          </span>
-        </Link>
-        <Link href="/training/" className={`up flex min-h-[132px] flex-col justify-between ${tile} rounded-[10px] bg-acc p-4 text-acc-ink transition active:scale-[0.98]`}>
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            {ICON.chart}
-          </svg>
-          <span>
-            <span className="block text-[24px] font-black uppercase leading-none wide:text-[clamp(26px,5dvh,42px)]">Training</span>
-            <span className="mt-1 block text-[13px] font-semibold">Heatmap, Tipps, Übungen</span>
-          </span>
-        </Link>
+        {/* Bigger in landscape while there is nothing below them yet. */}
+        <PlayTiles tall={hasTable || recent.length > 0 ? "wide:min-h-[clamp(112px,19dvh,190px)]" : "wide:min-h-[clamp(130px,38dvh,360px)]"} />
       </div>
+
+      <OpenGames className="wide:col-span-2" />
 
       {/* Season leaders as a results board */}
       {season && table && table.rows.length > 0 && (
@@ -109,6 +95,30 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
 
       {last && <LastTournament t={last} players={players} />}
     </div>
+  );
+}
+
+/** The two big buttons: a match against a friend or the bot, and training. Small while a tournament is on. */
+export function PlayTiles({ small = false, tall = "" }: { small?: boolean; tall?: string }) {
+  return (
+    <>
+      <Link href="/spiel/?neu=1" className={`plate grit up relative flex ${small ? "min-h-[76px] justify-center" : "min-h-[132px] justify-between"} flex-col overflow-hidden ${tall} ${small ? "p-3" : "p-4"} transition active:scale-[0.98]`}>
+        {!small && <span className="relative text-[11px] font-extrabold tracking-[.1em] text-cy">FREUND ODER BOT</span>}
+        <span className="relative">
+          <span className={`chalk chalkw block font-extrabold leading-none ${small ? "text-[32px]" : "text-[48px] wide:text-[clamp(44px,9dvh,76px)]"}`}>1v1</span>
+          <span className="mt-1 block text-[13px] font-semibold text-plate-mut">{small ? "Ungewertet" : "Ungewertet, zählt nicht für die Rangliste"}</span>
+        </span>
+      </Link>
+      <Link href="/training/" className={`up flex ${small ? "min-h-[76px] justify-center" : "min-h-[132px] justify-between"} flex-col ${tall} ${small ? "p-3" : "p-4"} rounded-[10px] bg-acc text-acc-ink transition active:scale-[0.98]`}>
+        {!small && <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {ICON.chart}
+        </svg>}
+        <span>
+          <span className={`block font-black uppercase leading-none ${small ? "text-[20px]" : "text-[24px] wide:text-[clamp(26px,5dvh,42px)]"}`}>Training</span>
+          <span className="mt-1 block text-[13px] font-semibold">{small ? "Tipps, Übungen" : "Heatmap, Tipps, Übungen"}</span>
+        </span>
+      </Link>
+    </>
   );
 }
 

@@ -72,6 +72,8 @@ export type Game = Doc & {
   result: Result | null;
   /** Online: the phone that counts this game (others watch). Set with the first input. */
   scorer?: string | null;
+  /** Free game that was given up ("Spiel abbrechen"): not offered to play on any more. */
+  abandoned?: boolean;
 };
 
 export type DocOf<C extends Coll> = C extends "players" ? Player : C extends "seasons" ? Season : C extends "tournaments" ? Tournament : Game;

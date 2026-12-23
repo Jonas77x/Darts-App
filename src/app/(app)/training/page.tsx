@@ -14,6 +14,7 @@ import { Button, Card } from "@/ui/bits";
 import { Heatmap } from "@/ui/Heatmap";
 import { Medal } from "@/ui/Medal";
 import { BADGES, factsFor } from "@/game/badges";
+import { OpenGames } from "@/ui/OpenGames";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { CountChoice } from "@/ui/ViewSettings";
 
@@ -87,6 +88,7 @@ export default function TrainingPage() {
           </Card>
         ) : (
           <>
+            <OpenGames drills />
             {facts && <Badges facts={facts} />}
 
             <Section title="Übungen">

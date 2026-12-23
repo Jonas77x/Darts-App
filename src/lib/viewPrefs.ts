@@ -44,3 +44,23 @@ export function useCameraCounts(): boolean {
     () => false,
   );
 }
+
+const EVENING_KEY = "darts.evening.v1";
+
+/** Several tournaments can run at once: which one the start page of this phone shows. */
+export function chooseEvening(tournamentId: string) {
+  localStorage.setItem(EVENING_KEY, tournamentId);
+  window.dispatchEvent(new Event(EVENT));
+}
+
+/** The tournament chosen last on this phone (it may be over by now), or null. */
+export function useChosenEvening(): string | null {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(EVENT, cb);
+      return () => window.removeEventListener(EVENT, cb);
+    },
+    () => localStorage.getItem(EVENING_KEY),
+    () => null,
+  );
+}
