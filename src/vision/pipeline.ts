@@ -5,7 +5,8 @@ import { autoCalibrate, GOOD_QUALITY, rotatePoints } from "./autocalib";
 import { applyH, computeHomography, mul3, scaleImageSide, type Mat3 } from "./homography";
 import { warpPerspective, type RGBAImage } from "./image";
 import { MotionGate, type MotionState } from "./motion";
-import { DartTracker, type TrackedDart, type TrackerEvent } from "./tracker";
+import { snapToBoard, type SnapResult } from "./snap";
+import { DartTracker, waitsForPull, type TrackedDart, type TrackerEvent } from "./tracker";
 import { predictTip, TIP_CROP, tipWindow, type RunModel, type TipPrediction } from "./tipModel";
 
 /**
@@ -15,6 +16,13 @@ import { predictTip, TIP_CROP, tipWindow, type RunModel, type TipPrediction } fr
  */
 /** Without any movement, check the board position at least this often. */
 export const CHECK_EVERY_MS = 4000;
+
+/** The view follows the empty board this closely (mm); below it the measurement itself is no better. */
+const SNAP_FROM_MM = 0.3;
+/** With darts in the board the view is only pulled back if it slipped this far (mm). */
+const SLIPPED_MM = 1;
+/** Fraction of the picture that may differ from the previous one while the board counts as untouched. */
+const QUIET = 0.002;
 
 export const MOTION_VIEW: CanonicalView = { size: 128, radiusMm: DEFAULT_VIEW.radiusMm };
 
@@ -70,14 +78,16 @@ export class StationPipeline {
   stabilize = true;
   /** Result of the last alignment (diagnostics). */
   lastAlign: AlignResult | null = null;
+  /** Where the real rings and wires were in the last still picture, compared with the view (diagnostics). */
+  lastSnap: SnapResult | null = null;
   /** Time of the last still picture (for the regular position check). */
   private lastSettleMs: number | null = null;
   /** Still picture at which the board was last searched for after a knock (searching is slow). */
   private lastSearch = -100;
   /** How many times the station found the board again by itself after the phone was knocked. */
   realignCount = 0;
-  /** How the last knock was handled (diagnostics): "wide" alignment or a new "search" for the board. */
-  lastRecovery: "wide" | "search" | null = null;
+  /** How the last knock was handled (diagnostics): by its rings and wires ("snap"), a "wide" alignment or a new "search" for the board. */
+  lastRecovery: "snap" | "wide" | "search" | null = null;
   /** Number of still pictures analysed so far (diagnostics). */
   get settleCount(): number {
     return this.frameCount;
@@ -87,6 +97,8 @@ export class StationPipeline {
   tipModel: RunModel | null = null;
   /** Before/after windows (canonical px) around each new dart, by dart id. */
   readonly dartCrops = new Map<number, DartCrop>();
+  /** Tips seen in the last look between two still pictures (canonical px), by dart id. */
+  private glimpses = new Map<number, Point>();
   /** The last still picture in which a new dart appeared (kept in `recent`). */
   private dartFrame = -1;
   /** Settled frames kept for corrections and training data, by index. */
@@ -129,6 +141,16 @@ export class StationPipeline {
    * darts stay as they are. Returns the new warp or null.
    */
   private recover(full: RGBAImage, ref: RGBAImage, canonical: RGBAImage): Mat3 | null {
+    // the rings and wires themselves say best where the board is, if it moved only a little
+    const s = snapToBoard(full, this.view, this.hFull);
+    if (s.ok) {
+      const H = mul3(this.hFull, s.H);
+      const fine = alignToReference(ref, warpPerspective(full, H, this.view.size, this.view.size));
+      if (fine.ok) {
+        this.lastRecovery = "snap";
+        return mul3(H, fine.H);
+      }
+    }
     const wide = alignToReference(ref, canonical, 40);
     if (wide.ok) {
       this.lastRecovery = "wide";
@@ -176,18 +198,74 @@ export class StationPipeline {
     const before = this.tracker.lastBefore;
     if (!before) return res;
     const after = res.frame.canonical;
+    for (const dart of this.tracker.uncovered()) {
+      const free = this.tracker.withoutDart(after, dart);
+      res.events.push(...(await this.measureAgain(dart, dart.pixels, free, after)));
+    }
     const fresh = res.events.flatMap((e) => (e.type === "dart" && e.dart.tip ? [{ dart: e.dart, classic: boardToCanonical(this.view, e.dart.tip) }] : []));
     if (!fresh.length) return res;
     const model = this.tipModel ? await refineNewDarts(this.tipModel, this.tracker, this.view, before, after, res.events) : null;
     if (model) res.events = model.events;
     for (const { dart, classic } of fresh) {
       if (!res.events.some((e) => e.type === "dart" && e.dart === dart)) continue;
-      // keep before/after windows: training data for the tip model
-      const { left, top } = tipWindow(classic, { pixels: dart.pixels, width: before.width });
-      this.dartCrops.set(dart.id, { left, top, before: cropImage(before, left, top, TIP_CROP), after: cropImage(after, left, top, TIP_CROP), classic, model: model?.answers.get(dart.id) ?? null });
-      if (this.dartCrops.size > 12) this.dartCrops.delete(this.dartCrops.keys().next().value!);
+      this.keepCrop(dart, dart.pixels, dart.source === "late" ? this.tracker.withoutDart(after, dart) : before, after, classic, model?.answers.get(dart.id) ?? null);
     }
     return res;
+  }
+
+  /** Keep the windows before and after: training data for the tip model. */
+  private keepCrop(dart: TrackedDart, pixels: Int32Array, before: RGBAImage, after: RGBAImage, classic: Point, model: TipPrediction | null): void {
+    const { left, top } = tipWindow(classic, { pixels, width: before.width });
+    this.dartCrops.set(dart.id, { left, top, before: cropImage(before, left, top, TIP_CROP), after: cropImage(after, left, top, TIP_CROP), classic, model });
+    if (this.dartCrops.size > 12) this.dartCrops.delete(this.dartCrops.keys().next().value!);
+  }
+
+  /** Is the station waiting for a dart to be pulled to see the point of another one? */
+  get waiting(): boolean {
+    return this.tracker.visit.darts.some(waitsForPull);
+  }
+
+  /**
+   * The dart in front of a hidden point is gone: measure that dart again.
+   * With `twice` the answer only counts if the last look said the same (a
+   * picture taken while a hand is still moving).
+   */
+  private async measureAgain(dart: TrackedDart, pixels: Int32Array, before: RGBAImage, after: RGBAImage, twice = false): Promise<TrackerEvent[]> {
+    if (!this.tipModel || !dart.tip) return [];
+    const old = boardToCanonical(this.view, dart.tip);
+    const p = await askModel(this.tipModel, this.view, before, after, dart, pixels);
+    if (!p || p.confidence < (twice ? MODEL_SURE : MODEL_MIN_CONFIDENCE)) return [];
+    if (twice) {
+      const last = this.glimpses.get(dart.id);
+      this.glimpses.set(dart.id, p.tip);
+      if (!last || Math.hypot(last.x - p.tip.x, last.y - p.tip.y) > SAME_LOOK_MM * pxPerMm(this.view)) return [];
+    }
+    // the player may have answered in the meantime
+    if (!waitsForPull(dart)) return [];
+    this.glimpses.delete(dart.id);
+    const score = dart.score;
+    dart.hiddenBy = undefined;
+    dart.uncovered = true;
+    dart.pixels = pixels;
+    this.tracker.refineDart(dart.id, canonicalToBoard(this.view, p.tip.x, p.tip.y), p.confidence < MODEL_SURE);
+    this.keepCrop(dart, pixels, before, after, old, p);
+    return [{ type: "dart-updated", visit: this.tracker.visit, dart, before: score, uncovered: true }];
+  }
+
+  /**
+   * Look between two still pictures, while darts are being pulled, whether a
+   * hidden point is visible now: nobody holds still after every single dart.
+   */
+  async peek(full: RGBAImage): Promise<TrackerEvent[]> {
+    const ref = this.tracker.reference;
+    if (!this.waiting || !this.tipModel || !ref || full.width !== this.cal.imageWidth || full.height !== this.cal.imageHeight) return [];
+    let canonical = this.warp(full);
+    // pulling a dart shakes the board a little
+    const a = alignToReference(ref, canonical);
+    if (a.ok && a.shift > 0.3) canonical = warpPerspective(full, mul3(this.hFull, a.H), this.view.size, this.view.size);
+    const events: TrackerEvent[] = [];
+    for (const { dart, pixels, before } of this.tracker.peek(canonical)) events.push(...(await this.measureAgain(dart, pixels, before, canonical, true)));
+    return events;
   }
 
   /** Feed the full-resolution frame taken when the picture settled. */
@@ -215,8 +293,28 @@ export class StationPipeline {
         }
       }
     }
+    if (this.stabilize && ref) {
+      const s = (this.lastSnap = snapToBoard(full, this.view, this.hFull));
+      // the picture was lined up with the wrong thing: go by the board itself
+      if (s.ok && s.shift > SLIPPED_MM) {
+        const H = mul3(this.hFull, s.H);
+        const c2 = warpPerspective(full, H, this.view.size, this.view.size);
+        const fine = alignToReference(ref, c2);
+        if (fine.ok && fine.shift < pxPerMm(this.view)) {
+          this.hFull = mul3(H, fine.H);
+          canonical = this.warp(full);
+        }
+      }
+    }
     const frame: SettledFrame = { canonical, full, index: ++this.frameCount };
     const events = this.tracker.process(canonical, timeMs);
+    if (this.stabilize && this.boardIsBare(events)) {
+      // nothing in the board: the moment to pull the view exactly onto it
+      if (this.snap(full)) {
+        frame.canonical = this.warp(full);
+        this.tracker.rebase(frame.canonical);
+      }
+    }
     if (realigned) events.unshift({ type: "camera-realigned" });
     this.lastSettled = frame;
     this.recent.set(frame.index, frame);
@@ -232,7 +330,26 @@ export class StationPipeline {
     return warpPerspective(full, this.hFull, this.view.size, this.view.size);
   }
 
+  /**
+   * Pull the view exactly onto the rings and wires in this picture. True if
+   * that changed it.
+   */
+  private snap(full: RGBAImage): boolean {
+    const s = (this.lastSnap = snapToBoard(full, this.view, this.hFull));
+    if (!s.ok || s.shift <= SNAP_FROM_MM) return false;
+    this.hFull = mul3(this.hFull, s.H);
+    return true;
+  }
+
+  /** The visit has just ended, or it has no darts yet and nothing changed. */
+  private boardIsBare(events: TrackerEvent[]): boolean {
+    if (events.some((e) => e.type === "visit-done")) return true;
+    const { visit, lastDiff } = this.tracker;
+    return visit.phase === "throwing" && visit.darts.length === 0 && events.length === 0 && lastDiff !== null && lastDiff.changedFraction < QUIET;
+  }
+
   resetEmpty(full: RGBAImage): void {
+    if (this.stabilize) this.snap(full);
     const canonical = this.warp(full);
     this.tracker.reset(canonical);
     this.motion.markDirty();
@@ -272,6 +389,15 @@ export const MODEL_NO_DART = 0.03;
 /** Outside this radius (mm) there is only the number ring. */
 const RING_FROM_MM = 190;
 
+/** Below this, a tip right beside another dart counts as hidden behind it. */
+export const HIDDEN_BELOW = 0.75;
+/** A hidden point shows up as a tip this close (mm) to the dart in front of it. */
+const HIDDEN_REACH_MM = 6;
+/** So unsure means: no tip to be seen. If the dart touches another one, that one hides it. */
+const NO_TIP_SEEN = 0.4;
+/** Two looks at a dart while others are pulled must agree this well (mm). */
+const SAME_LOOK_MM = 1.5;
+
 /** Two new darts closer than this (mm) in one picture are one dart that came apart in the difference picture. */
 const SAME_DART_MM = 4;
 
@@ -291,7 +417,8 @@ export async function refineNewDarts(
 ): Promise<{ events: TrackerEvent[]; answers: Map<number, TipPrediction | null> }> {
   const darts = events.flatMap((e) => (e.type === "dart" && e.dart.tip ? [e.dart] : []));
   const answers = new Map<number, TipPrediction | null>();
-  for (const d of darts) answers.set(d.id, await askModel(run, view, before, after, d));
+  // while pulling, the picture before still shows the dart that was just taken out
+  for (const d of darts) answers.set(d.id, await askModel(run, view, d.source === "late" ? tracker.withoutDart(after, d) : before, after, d));
   const sure = (d: TrackedDart) => answers.get(d.id)?.confidence ?? null;
   // the surest first: it keeps its place when two changes belong to one dart
   const kept: TrackedDart[] = [];
@@ -304,7 +431,10 @@ export async function refineNewDarts(
         drop.add(d);
         continue;
       }
-      tracker.refineDart(d.id, tip, p.confidence < MODEL_SURE);
+      const inFront = p.confidence < NO_TIP_SEEN ? tracker.dartsTouching(d) : [];
+      if (p.confidence < HIDDEN_BELOW) inFront.push(...tracker.dartsAt(p.tip, HIDDEN_REACH_MM, d).filter((o) => !inFront.includes(o)));
+      tracker.refineDart(d.id, tip, p.confidence < MODEL_SURE || inFront.length > 0);
+      tracker.hide(d, inFront);
       kept.push(d);
     } else if (p && ((p.confidence < MODEL_MIN_CONFIDENCE && kept.length > 0) || (p.confidence < MODEL_NO_DART && onlyOnRing(view, d)))) drop.add(d);
   }
@@ -323,10 +453,10 @@ function onlyOnRing(view: CanonicalView, d: TrackedDart): boolean {
 }
 
 /** The tip model's answer for one dart (canonical px), or null if there was none in time. */
-async function askModel(run: RunModel, view: CanonicalView, before: RGBAImage, after: RGBAImage, dart: TrackedDart): Promise<TipPrediction | null> {
+async function askModel(run: RunModel, view: CanonicalView, before: RGBAImage, after: RGBAImage, dart: TrackedDart, pixels = dart.pixels): Promise<TipPrediction | null> {
   const around = boardToCanonical(view, dart.tip!);
   // never let a stuck model stop the station: give up after a few seconds
-  return Promise.race([predictTip(run, before, after, around, { pixels: dart.pixels, width: after.width }), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
+  return Promise.race([predictTip(run, before, after, around, { pixels, width: after.width }), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
 }
 
 /**
