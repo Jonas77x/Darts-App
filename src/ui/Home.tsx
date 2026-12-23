@@ -79,6 +79,7 @@ export function HomeIdle({ last, players }: { last: Tournament | null; players: 
               </div>
             ))}
           </div>
+          <p className="px-1 pt-1.5 text-[12px] leading-snug text-mut">Aus allen fertigen X01-Spielen, auch 1v1 und gegen den Bot. Der Average zählt ab 9 Darts, das kürzeste Leg nur bei 501.</p>
         </section>
       )}
 

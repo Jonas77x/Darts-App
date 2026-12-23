@@ -323,26 +323,36 @@ export function MembersAdmin() {
           <div key={m.user_id}>
             {i > 0 && <Divider />}
             {open === m.user_id ? (
-              <form className="flex flex-col gap-2 p-3" onSubmit={(e) => (e.preventDefault(), void call("admin_set_password", { member_id: m.user_id, new_password: pw }, `Neues Passwort für ${m.name} gesetzt. Sag es ${m.name}, ändern geht danach im Profil.`))}>
-                <div className="text-[15px] font-semibold">Neues Passwort für {m.name}</div>
-                <input type="text" autoComplete="off" minLength={6} required value={pw} onChange={(e) => setPw(e.target.value)} placeholder="mind. 6 Zeichen" aria-label="Neues Passwort" className={field} autoFocus />
-                <div className="grid grid-cols-2 gap-2">
-                  <Button kind="plain" onClick={() => setOpen(null)}>
-                    Abbrechen
-                  </Button>
-                  <Button type="submit">Setzen</Button>
-                </div>
-                {m.user_id !== uid && (
-                  <button type="button" className="min-h-[40px] text-[14px] text-link" onClick={() => void call("admin_set_admin", { member_id: m.user_id, make_admin: !m.is_admin }, m.is_admin ? `${m.name} ist kein Admin mehr.` : `${m.name} ist jetzt Admin.`)}>
-                    {m.is_admin ? "Admin-Rechte wegnehmen" : "Zum Admin machen"}
+              <div className="flex flex-col gap-4 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[17px] font-bold">{m.name}</span>
+                  <button type="button" className="min-h-[40px] pl-4 text-[15px] font-semibold text-link" onClick={() => setOpen(null)}>
+                    Schließen
                   </button>
+                </div>
+                <form className="flex flex-col gap-2" onSubmit={(e) => (e.preventDefault(), void call("admin_set_password", { member_id: m.user_id, new_password: pw }, `Neues Passwort für ${m.name} gesetzt. Sag es ${m.name}, ändern geht danach im Profil.`))}>
+                  <div className="text-[13px] font-semibold text-mut">Passwort vergessen? Neues Passwort setzen</div>
+                  <div className="flex gap-2">
+                    <input type="text" autoComplete="off" minLength={6} required value={pw} onChange={(e) => setPw(e.target.value)} placeholder="mind. 6 Zeichen" aria-label="Neues Passwort" className={field} />
+                    <Button type="submit" kind="plain" className="shrink-0">
+                      Setzen
+                    </Button>
+                  </div>
+                </form>
+                {m.user_id !== uid && (
+                  <div className="flex flex-col gap-2">
+                    <div className="text-[13px] font-semibold text-mut">Admins verwalten Saison, Einladungen und Mitglieder.</div>
+                    <Button kind="plain" onClick={() => void call("admin_set_admin", { member_id: m.user_id, make_admin: !m.is_admin }, m.is_admin ? `${m.name} ist kein Admin mehr.` : `${m.name} ist jetzt Admin.`)}>
+                      {m.is_admin ? "Admin-Rechte wegnehmen" : "Zum Admin machen"}
+                    </Button>
+                  </div>
                 )}
-              </form>
+              </div>
             ) : (
               <Row onClick={() => (setOpen(m.user_id), setPw(""), setMsg(null))}>
                 <span className="flex-1">{m.name}</span>
                 {m.is_admin && <span className="text-[13px] text-mut">Admin</span>}
-                <span className="text-[14px] text-link">Passwort</span>
+                <span className="text-[14px] text-link">Verwalten</span>
               </Row>
             )}
           </div>

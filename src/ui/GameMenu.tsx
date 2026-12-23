@@ -13,7 +13,7 @@ import { CountChoice, ThemeChoice, Toggle } from "./ViewSettings";
  * Menu at the top left of the scoring screen: what the screen shows, and the
  * way out. A running game is only left after asking.
  */
-export function GameMenu({ running, resumable, x01, camera = null, onHistory, onLeave }: { /** Darts were thrown and this phone counts. */ running: boolean; /** Tournament match: it can be continued later. */ resumable: boolean; x01: boolean; /** Is the camera counting? null: this phone does not count. */ camera?: boolean | null; onHistory?: () => void; onLeave: () => void }) {
+export function GameMenu({ running, resumable, x01, rules, camera = null, onHistory, onLeave }: { /** Darts were thrown and this phone counts. */ running: boolean; /** Tournament match: it can be continued later. */ resumable: boolean; x01: boolean; /** The game in a few words (Cricket etc.). */ rules?: string; /** Is the camera counting? null: this phone does not count. */ camera?: boolean | null; onHistory?: () => void; onLeave: () => void }) {
   const [open, setOpen] = useState<"menu" | "leave" | null>(null);
   const caller = useCallerPrefs();
   const haptics = useHaptics();
@@ -66,6 +66,11 @@ export function GameMenu({ running, resumable, x01, camera = null, onHistory, on
               {x01 && <Toggle label="Checkout-Weg anzeigen" on={checkout} onChange={setCheckoutHints} />}
               <Toggle label="Caller-Ansage" on={caller.on} onChange={(on) => saveCaller({ ...loadCaller(), on })} />
               <Toggle label="Vibration beim Tippen" on={haptics} onChange={setHaptics} />
+            </div>
+            <div className="flex flex-col gap-1 border-t border-line py-3 text-[13px] leading-snug text-mut">
+              {rules && <p>{rules}</p>}
+              <p>Double und Triple vor der Zahl antippen. 25 ist der grüne Ring in der Mitte, Bull der rote Punkt (50).</p>
+              <p>Die Zahl in Klammern hinter dem Namen ist der Platz in der Rangliste.</p>
             </div>
             <div className="flex flex-col gap-2">
               {onHistory && (

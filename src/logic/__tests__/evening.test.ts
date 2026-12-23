@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { buildStructure, seasonPoints } from "@/tournament/tournament";
-import { inSeason, seasonTable } from "@/tournament/season";
+import { eveningName, inSeason, seasonSettled, seasonTable } from "@/tournament/season";
 import { LocalStore } from "@/data/localStore";
 import { gameId, type Game, type Tournament } from "@/data/types";
 import { createTournament, eveningView, pairingChanged, resultLocked, settingsFor, stagesOf, startMatch } from "../evening";
@@ -101,5 +101,21 @@ describe("cancelled tournaments", () => {
     expect(inSeason({ ...t, status: "cancelled" }, "s")).toBe(false);
     expect(inSeason({ ...t, excluded: true }, "s")).toBe(false);
     expect(inSeason(t, "other")).toBe(false);
+  });
+});
+
+describe("a settled season", () => {
+  const playoff = { id: "p", seasonId: "s", playoff: true, status: "running" };
+  it("is one that was closed or has its play-offs", () => {
+    expect(seasonSettled({ id: "s" }, [{ ...playoff, playoff: false }])).toBe(false);
+    expect(seasonSettled({ id: "s", closed: true }, [])).toBe(true);
+    expect(seasonSettled({ id: "s" }, [playoff])).toBe(true);
+    expect(seasonSettled({ id: "s" }, [playoff], "p")).toBe(false); // the play-offs themselves
+    expect(seasonSettled({ id: "s" }, [{ ...playoff, status: "cancelled" }])).toBe(false);
+    expect(seasonSettled({ id: "other" }, [playoff])).toBe(false);
+  });
+  it("evening names stay different", () => {
+    expect(eveningName(2, ["Abend 1"])).toBe("Abend 2");
+    expect(eveningName(1, ["Abend 1", "Abend 1 (2)"])).toBe("Abend 1 (3)");
   });
 });

@@ -11,6 +11,8 @@ type Input = {
   winner: number;
   score: number[];
   stats: PlayerStats[];
+  /** Start score of the legs: a short leg is only worth a word from 501 on. */
+  start: number;
 };
 
 function hash(s: string): number {
@@ -25,7 +27,7 @@ function pick<T>(list: T[], seed: number, salt: number): T {
 
 const fmt = (x: number) => x.toLocaleString("de-DE", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
-export function matchReport({ seed, names, winner, score, stats }: Input): string {
+export function matchReport({ seed, names, winner, score, stats, start }: Input): string {
   const s = hash(seed);
   const w = names[winner];
   const wSt = stats[winner];
@@ -65,7 +67,10 @@ export function matchReport({ seed, names, winner, score, stats }: Input): strin
 
   // 3. A highlight, if there is one.
   if (wSt.t180 >= 2) out.push(`${wSt.t180} mal 180 von ${w}. Angeber.`);
-  else if (wSt.bestLeg > 0 && wSt.bestLeg <= 15) out.push(`Bestes Leg: ${wSt.bestLeg} Darts. Da wurde kurz Fernsehen gespielt.`);
+  else if (start >= 501 && wSt.bestLeg > 0 && wSt.bestLeg <= 15) {
+    const leg = `Bestes Leg: ${wSt.bestLeg} Darts.`;
+    out.push(pick([`${leg} Da wurde kurz Fernsehen gespielt.`, `${leg} ${l} hat noch nach dem Bier gegriffen, da war es schon vorbei.`, `${leg} Bitte einmal die Taschen auf Zielfernrohre kontrollieren.`, `${leg} So schnell war hier sonst nur die Pizza weg.`], s, 9));
+  }
 
   return out.join(" ");
 }

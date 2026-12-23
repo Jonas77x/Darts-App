@@ -3,7 +3,7 @@
 import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, correctDart, dartAt, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
+import { addDart, bestOfLegs, correctDart, dartAt, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { nextDarts, suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
@@ -198,7 +198,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const finished = state.winner !== null && !edit;
 
   const withSets = game.settings.setsToWin > 0;
-  const firstTo = withSets ? `First to ${game.settings.setsToWin} Sets` : `First to ${game.settings.legsToWin}`;
+  // Same words as in the settings ("Best of 5").
+  const length = withSets ? `Best of ${game.settings.setsToWin * 2 - 1} Sets` : bestOfLegs(game.settings.legsToWin);
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
   const scoreCols = withSets ? "var(--tv-sets) var(--tv-sets) var(--tv-rest)" : "var(--tv-legs) var(--tv-rest)";
   const askStarter = !started && game.players.length > 1 && !hasBot && !watch;
@@ -289,7 +290,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
 
           {/* Scoreboard like on TV: white name panels with rank and flag, dark score cells */}
           <div className="tv-board plate grit num">
-            <TvHeader label={`${firstTo} · ${game.settings.start}`} cols={scoreCols}>
+            <TvHeader label={`${length} · ${game.settings.start}`} cols={scoreCols}>
               {withSets && <span className="text-center">Sets</span>}
               <span className="text-center">Legs</span>
               <span />
@@ -411,7 +412,7 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   return (
     <>
       <div className="grid grid-cols-3 gap-1.5">
-        <button ref={haptic} onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} kp-word !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "!bg-plate text-cy"}`}>
+        <button ref={haptic} onClick={() => setMult(mult === 2 ? 1 : 2)} aria-pressed={mult === 2} className={`${key} kp-word !text-[17px] uppercase ${mult === 2 ? "!bg-cy text-plate ring-2 ring-plate" : "text-link"}`}>
           Double
         </button>
         <button ref={haptic} onClick={() => setMult(mult === 3 ? 1 : 3)} aria-pressed={mult === 3} className={`${key} kp-word !text-[17px] uppercase ${mult === 3 ? "!bg-hi text-white ring-2 ring-plate" : "text-hi"}`}>
@@ -435,12 +436,17 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
         <button ref={haptic} onClick={() => onDart(25, mult === 2 ? 2 : 1)} className={key}>
           25
         </button>
-        <button ref={haptic} onClick={() => onDart(25, 2)} className={`${key} uppercase`}>
-          Bull
+        <button ref={haptic} onClick={() => onDart(25, 2)} className={`${key} uppercase`} aria-label="Bull, 50 Punkte">
+          Bull <span className="text-[.72em] font-semibold text-mut">50</span>
         </button>
       </div>
     </>
   );
+}
+
+/** The result as it is read out: the winner's legs or sets first, so "WINNER" never stands above a 0 : 1. */
+export function winnerFirst(score: number[], winner: number): number[] {
+  return [score[winner], ...score.filter((_, i) => i !== winner)];
 }
 
 /** Takes back the last dart of a finished match (`fixing`: asks for its right value), or says why that is not possible any more. */
@@ -456,7 +462,7 @@ export function UndoResult({ fixing, onUndo }: { fixing: boolean; onUndo: (() =>
 function Result({ state, stats, game, name, next, onBack, fixing, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; fixing: boolean; onUndo: (() => void) | null }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
-  const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
+  const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats, start: game.settings.start }) : "";
   return (
     <div className="result mt-1 flex flex-col gap-2.5">
       <div className="result-col">
@@ -470,7 +476,7 @@ function Result({ state, stats, game, name, next, onBack, fixing, onUndo }: { st
           <span className="result-word chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">WINNER</span>
         </div>
         <div className="num chalk relative mt-2 text-[30px] font-extrabold">
-          {score.map((n, i) => (
+          {winnerFirst(score, w).map((n, i) => (
             <span key={i}>
               {i > 0 && <span className="text-cy"> : </span>}
               {n}
@@ -522,16 +528,19 @@ function Result({ state, stats, game, name, next, onBack, fixing, onUndo }: { st
         </table>
       </div>
       <MatchBadges game={game} name={name} />
-      {next && (
-        <Button onClick={next.onClick} className="order-4 uppercase tracking-wide">
-          {next.label}
-        </Button>
-      )}
-      <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <UndoResult fixing={fixing} onUndo={onUndo} />
-        <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
-          Zur Übersicht
-        </Button>
+      {/* Always in sight, however many badges there are. */}
+      <div className="result-actions order-4 flex flex-col gap-2">
+        {next && (
+          <Button onClick={next.onClick} className="uppercase tracking-wide">
+            {next.label}
+          </Button>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <UndoResult fixing={fixing} onUndo={onUndo} />
+          <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
+            Zur Übersicht
+          </Button>
+        </div>
       </div>
       </div>
     </div>

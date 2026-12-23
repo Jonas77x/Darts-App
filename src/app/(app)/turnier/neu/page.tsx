@@ -12,7 +12,7 @@ import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
-import { inSeason as inSeasonOf } from "@/tournament/season";
+import { eveningName, inSeason as inSeasonOf, seasonSettled } from "@/tournament/season";
 import { chooseEvening } from "@/lib/viewPrefs";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { TournamentInfo } from "@/ui/TournamentPreview";
@@ -46,8 +46,11 @@ export default function NeuesTurnier() {
   const settings: X01Settings = setup.settings;
   const [busy, setBusy] = useState(false);
 
-  const countsForSeason = inSeason && !!season;
-  const defaultName = countsForSeason ? `Abend ${eveningNo}` : `Turnier ${new Date().toLocaleDateString("de-DE")}`;
+  // The play-offs have begun: the table is settled, further evenings are just for fun.
+  const settled = !!season && seasonSettled(season, tournaments ?? []);
+  const countsForSeason = inSeason && !!season && !settled;
+  const taken = useMemo(() => (tournaments ?? []).filter((t) => season && t.seasonId === season.id).map((t) => t.name), [tournaments, season]);
+  const defaultName = countsForSeason ? eveningName(eveningNo, taken) : `Turnier ${new Date().toLocaleDateString("de-DE")}`;
 
   // Build the structure up front: the button can explain what is wrong, and we know the rounds.
   const preview = useMemo(() => {
@@ -71,7 +74,7 @@ export default function NeuesTurnier() {
       const t = await createTournament(store, {
         name: name.trim() || defaultName,
         seasonId: season?.id ?? null,
-        excluded: season ? !inSeason : undefined,
+        excluded: season ? !countsForSeason : undefined,
         format,
         players: balance ? seeding : selected,
         balanced: balance,
@@ -110,17 +113,17 @@ export default function NeuesTurnier() {
                 <span>
                   Zählt für die Rangliste
                   <span className="block text-[13px] text-mut">
-                    {season.name} · Abend {eveningNo} von {season.evenings}
+                    {settled ? "Die Play-offs haben begonnen, die Tabelle steht fest." : `${season.name} · Abend ${eveningNo} von ${season.evenings}`}
                   </span>
                 </span>
-                <input type="checkbox" checked={inSeason} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)]" />
+                <input type="checkbox" checked={countsForSeason} disabled={settled} onChange={(e) => setInSeason(e.target.checked)} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
               </label>
             )}
           </Card>
 
           <SectionTitle right={<span className="num">{selected.length}</span>}>Spieler</SectionTitle>
           {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
-          <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} Bei ungerader Zahl bekommen einzelne ein Freilos.</p>
+          <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} {format === "round_robin" ? "Bei ungerader Zahl setzt immer einer aus." : "Geht die Zahl nicht auf, bekommen einzelne ein Freilos: Sie kommen ohne Spiel eine Runde weiter."}</p>
 
           <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} balanced={balance} />}>Modus</SectionTitle>
           <Card className="flex flex-col gap-3 p-3">
@@ -186,8 +189,8 @@ export default function NeuesTurnier() {
                     const len = lengthOf(st.key);
                     const set = (patch: Partial<StageLength>) => setStageLength({ ...stageLength, [st.key]: { ...len, ...patch } });
                     return (
-                      <div key={st.key} className="flex items-center gap-2 border-t border-line pt-3">
-                        <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{st.label}</span>
+                      <div key={st.key} className="grid grid-cols-2 items-center gap-2 border-t border-line pt-3 lg:grid-cols-[1fr_auto_auto]">
+                        <span className="col-span-2 text-[15px] font-bold lg:col-span-1">{st.label}</span>
                         <select aria-label={`${st.label}: Legs`} value={len.legsToWin} onChange={(e) => set({ legsToWin: Number(e.target.value) })} className="min-h-[40px] rounded-md bg-fill px-2 text-[15px]">
                           {[1, 2, 3, 4, 5, 6].map((n) => (
                             <option key={n} value={n}>

@@ -220,6 +220,7 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 .app .tv-sub { display: none; }
 .app { --tv-sets: 30px; --tv-legs: 38px; --tv-rest: 80px; --tv-field: 52px; }
 .app .result-col { display: contents; }
+.app .result-actions { position: sticky; bottom: 0; z-index: 1; padding-top: 8px; background: var(--a-bg); }
 @media (orientation: portrait) { .app .tv-target { --tv-legs: 44px; --tv-rest: 84px; } }
 .app .scoring-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* No finger can move the scoring screen (only the result and the history may scroll, if they are long). */

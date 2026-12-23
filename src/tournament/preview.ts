@@ -1,4 +1,5 @@
-import { roundName, type MatchSlot, type Source, type Structure } from "./tournament";
+import { fillBoards } from "./scheduler";
+import { resolve, roundName, type MatchSlot, type Result, type Source, type Structure } from "./tournament";
 
 /**
  * What a tournament will look like before the draw: which rounds, how many
@@ -40,4 +41,19 @@ export function previewOf(s: Structure): Preview {
   });
 
   return { groups, rounds, matches: n, byes: ko.filter(isBye).length };
+}
+
+/**
+ * How often the boards are filled until everything is played, if all matches
+ * of a turn end together. More than matches / boards: a semi-final has to
+ * wait for the quarter-finals, and nobody plays on two boards.
+ */
+export function turnsNeeded(s: Structure, boards: number): number {
+  const results: Record<string, Result> = {};
+  for (let n = 0; ; n++) {
+    const matches = resolve(s, results);
+    const plan = Object.keys(fillBoards(matches, {}, Math.max(1, boards)));
+    if (plan.length === 0) return n;
+    for (const id of plan) results[id] = { winner: matches.find((m) => m.id === id)!.playerA!, legsA: 1, legsB: 0 };
+  }
 }

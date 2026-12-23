@@ -43,6 +43,9 @@ export const MODE_INFO: Record<Exclude<GameMode, "x01">, string> = {
   shanghai: "Jede Runde ein Feld (Runde 1 = die 1). Punkte = Treffer mal Zahl. Single, Double und Triple in einer Aufnahme ist ein Shanghai und gewinnt sofort.",
 };
 
+/** What the signs on the cricket board mean. */
+export const CRICKET_SIGNS = "Auf der Tafel: / = 1 Treffer, X = 2 Treffer, X im Kreis = 3 Treffer, die Zahl ist zu.";
+
 export const CRICKET_NUMBERS = [20, 19, 18, 17, 16, 15, 25] as const;
 export const ATC_TARGETS = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
