@@ -56,8 +56,14 @@ function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T
   );
 }
 
-export function saveSample(s: TrainingSample): Promise<IDBValidKey> {
-  return tx("readwrite", (st) => st.put(s));
+/** So many visits stay on the phone, the oldest go first: every dart is sent online anyway. */
+const KEEP = 100;
+
+export async function saveSample(s: TrainingSample): Promise<IDBValidKey> {
+  const key = await tx("readwrite", (st) => st.put(s));
+  const keys = await tx("readonly", (st) => st.getAllKeys());
+  if (keys.length > KEEP) await tx("readwrite", (st) => st.delete(IDBKeyRange.upperBound(keys[keys.length - KEEP - 1])));
+  return key;
 }
 
 export function countSamples(): Promise<number> {
