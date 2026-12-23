@@ -72,6 +72,14 @@ export function suggestCheckout(remaining: number, dartsLeft: number, out: OutMo
   return best;
 }
 
+/**
+ * What to throw at with the darts left in this turn: the way out, or, if it
+ * needs more darts than that, the start of the way out with three.
+ */
+export function nextDarts(remaining: number, dartsLeft: number, out: OutMode = "double"): Score[] | null {
+  return suggestCheckout(remaining, dartsLeft, out) ?? suggestCheckout(remaining, 3, out)?.slice(0, dartsLeft) ?? null;
+}
+
 export function checkoutLabel(remaining: number, dartsLeft: number, out: OutMode = "double"): string | null {
   const c = suggestCheckout(remaining, dartsLeft, out);
   return c ? c.map((d) => d.label).join(" ") : null;

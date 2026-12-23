@@ -119,7 +119,7 @@ export function analyse(games: GameLike[], player: string): Analysis {
   };
 }
 
-export type Tip = { title: string; text: string; drill?: "bobs27" | "score99" | "doubles" };
+export type Tip = { title: string; text: string; drill?: "bobs27" | "score99" | "doubles" | "nine" };
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
@@ -172,10 +172,10 @@ export function tips(a: Analysis): Tip[] {
   }
   const legs = Math.max(1, a.stats.legsPlayed);
   if (a.stats.busts / legs > 0.6) {
-    out.push({ title: "Weniger überwerfen", text: "Du überwirfst dich oft. Schau vor dem Wurf auf den Checkout-Vorschlag über der Tastatur und spiel lieber einen sicheren Setup-Dart als einen riskanten Finish-Versuch." });
+    out.push({ title: "Weniger überwerfen", text: "Du überwirfst dich oft. Schau vor dem Wurf auf den Checkout-Vorschlag in den Dart-Feldern und spiel lieber einen sicheren Setup-Dart als einen riskanten Finish-Versuch." });
   }
   if (a.stats.first9Darts >= 30 && f9 - avg > 12) {
-    out.push({ title: "Stark gestartet, dann nachgelassen", text: `Dein First-9-Average (${f9.toFixed(1)}) ist viel höher als dein Gesamt-Average (${avg.toFixed(1)}). Das Scoring passt, der Weg zum Doppel kostet Punkte. Profi-Tipp: Übe Restwerte zwischen 60 und 100 gezielt, damit du in zwei Aufnahmen fertig wirst.` });
+    out.push({ title: "Stark gestartet, dann nachgelassen", text: `Dein First-9-Average (${f9.toFixed(1)}) ist viel höher als dein Gesamt-Average (${avg.toFixed(1)}). Das Scoring passt, der Weg zum Doppel kostet Punkte. Profi-Tipp: Übe Restwerte zwischen 60 und 100 gezielt, damit du in zwei Aufnahmen fertig wirst.`, drill: "nine" });
   }
   if (out.length < 2) {
     if (avg < 40) out.push({ title: "Erst Konstanz, dann Punkte", text: "Profi-Tipp: Gleicher Stand, gleicher Griff, gleicher Ablauf bei jedem Dart. Stell den vorderen Fuß immer an dieselbe Stelle und zähl beim Ausholen innerlich mit." });

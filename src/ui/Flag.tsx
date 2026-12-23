@@ -28,7 +28,7 @@ export function Flag({ code, showCode = true, onLight = false, big = false }: { 
   return (
     <span className={`inline-flex flex-col items-center gap-px font-bold leading-none tracking-wide ${big ? "text-[10px]" : "text-[8px]"} ${onLight ? "text-[#1c1f26]" : "text-plate-mut"}`} title={f.label}>
       <i aria-hidden="true" className={`block rounded-[1px] ${big ? "h-[19px] w-[30px]" : "h-[14px] w-[22px]"} ${onLight ? "shadow-[0_0_0_0.5px_rgba(0,0,0,0.25)]" : "shadow-[0_0_0_0.5px_rgba(255,255,255,0.3)]"}`} style={{ background: f.bg }} />
-      {showCode && f.code}
+      {showCode && <span className="flag-code">{f.code}</span>}
     </span>
   );
 }

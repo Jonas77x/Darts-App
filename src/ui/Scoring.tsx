@@ -4,7 +4,7 @@ import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
 import { addDart, correctDart, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
-import { suggestCheckout } from "@/game/checkout";
+import { nextDarts, suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
 import { botDart, spreadForAverage } from "@/game/bot";
@@ -21,7 +21,10 @@ import { WatchPanel } from "./WatchPanel";
 import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
-import { useCheckoutHints } from "@/lib/viewPrefs";
+import { useCameraCounts, useCheckoutHints } from "@/lib/viewPrefs";
+import { CameraScreen } from "./camera/CameraScreen";
+import { reportTyped, useCameraVisits } from "./camera/useCameraVisits";
+import { NextVisit } from "./camera/NextVisit";
 
 type Props = {
   game: Game;
@@ -58,6 +61,9 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     return () => lock?.release();
   }, []);
 
+  /** Turns the caller has already announced (a camera visit may change after that). */
+  const called = useRef(game.turns.length - (state.currentDarts.length > 0 ? 1 : 0));
+
   const save = (turns: Turn[], quiet = false) => {
     const before = state;
     const g = withResult({ ...game, turns });
@@ -73,6 +79,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     const allTurns = after.legs.flatMap((l) => l.turns);
     const t = allTurns[allTurns.length - 1];
     if (!t || t.open) return;
+    called.current = nowTurns;
     flashKey.current++;
     const setWon = after.sets.some((n, i) => n > (before.sets[i] ?? 0));
     callTurn(after, t, setWon);
@@ -84,6 +91,19 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
       setFlash({ key: flashKey.current, text: "BUST", sub: `${name(t.player)} hat sich überworfen`, kind: "bust" });
     }
   };
+
+  /** The camera saw something: announce a turn once it is over and every point was seen. */
+  const cameraTurns = (turns: Turn[], hidden: boolean) => {
+    const g = withResult({ ...game, turns });
+    const after = playMatch(g.settings, g.players.length, g.turns, g.starter);
+    const t = after.legs.flatMap((l) => l.turns).at(-1);
+    const won = !!t?.checkout && !state.legs.some((l) => l.turns.some((x) => x.index === t.index && x.checkout));
+    if (t && !t.open && !hidden && (t.index >= called.current || won)) announce(playMatch(g.settings, g.players.length, turns.slice(0, -1), g.starter), after);
+    called.current = Math.min(called.current, turns.length);
+    if (turns !== game.turns) onSave(g);
+  };
+  const camera = useCameraCounts() && !watch;
+  const count = useCameraVisits(game, camera, cameraTurns);
 
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
 
@@ -108,6 +128,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     setMult(1);
     if (edit) {
       // An older turn: the last one was already called, don't call it again.
+      reportTyped(game.id, edit.turn, edit.dart, d);
       save(correctDart(game.turns, edit.turn, edit.dart, d), edit.turn !== game.turns.length - 1);
       setEdit(null);
       return;
@@ -135,7 +156,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   };
 
   const hasBot = game.players.some(isBot);
-  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch ? game.players[state.current] : null;
+  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch && !count.visit ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(state, game.turns, botDart(state, spreadForAverage(botLevel(id))))));
   const firstOfTurn = state.currentDarts.length === 0;
   useEffect(() => {
@@ -148,9 +169,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const remaining = current !== null ? state.remaining[current] : 0;
   const dartsLeft = 3 - state.currentDarts.length;
   const showCheckout = useCheckoutHints();
-  const checkout = showCheckout && current !== null && state.opened[current] ? suggestCheckout(remaining, dartsLeft, game.settings.out) : null;
+  const checkout = showCheckout && current !== null && state.opened[current] ? nextDarts(remaining, dartsLeft, game.settings.out) : null;
   const currentTurnIndex = game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
+
+  const wayOut = checkout?.map((d) => d.label) ?? null;
 
   // A dart of a finished match is being corrected: the keypad comes back for it.
   const finished = state.winner !== null && !edit;
@@ -164,16 +187,57 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const slotTaken = askStarter || edit ? "sc-off" : "";
   const rowStats = (st: (typeof stats)[number]) => `Ø ${fmtAvg(average(st))}${st.t180 ? ` · ${st.t180} × 180` : ""}`;
 
+  /** The camera counts; for a correction in an older turn the keypad comes back. */
+  const live = camera && !finished && !edit;
+  const cameraScreen = () => {
+    // the player stays on the screen until the darts are pulled, also when the turn is over
+    const turn = count.turn === null ? null : (state.legs.flatMap((l) => l.turns).find((t) => t.index === count.turn) ?? null);
+    const at = turn?.player ?? current ?? 0;
+    const closed = !!turn && !turn.open;
+    const start = turn ? turn.remainingAfter + (turn.bust ? 0 : turn.scored) : remaining;
+    return (
+      <CameraScreen
+        count={count}
+        at={at}
+        seats={game.players.map((pid, i) => ({
+          id: pid,
+          player: players.get(pid),
+          rank: ranks.get(pid),
+          value: String(closed && i === at ? turn.remainingAfter : state.remaining[i]),
+          won: withSets ? [state.sets[i], state.legsInSet[i]] : [state.legsTotal[i]],
+        }))}
+        before={turn && !turn.bust && turn.scored > 0 ? String(start) : null}
+        label="Rest"
+        figure={{ label: "Ø", value: fmtAvg(average(stats[at])) }}
+        plan={closed || count.held ? null : wayOut}
+        note={current !== null && !state.opened[current] && !turn ? "Double zum Start nötig" : null}
+        onStarter={askStarter ? (i) => onSave({ ...game, starter: i }) : null}
+        typed={turn ? count.typed : state.currentDarts}
+        sum
+        nextName={closed && current !== null && game.players.length > 1 ? name(current) : null}
+        over={turn?.checkout ? "won" : turn?.bust ? "bust" : null}
+        bot={botToThrow ? name(game.players.indexOf(botToThrow)) : null}
+      />
+    );
+  };
+
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01 onLeave={onBack} />
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01 camera={watch ? null : camera} onHistory={live ? () => setHistory(true) : undefined} onLeave={onBack} />
         <span className="hidden min-w-0 truncate text-[14px] font-bold uppercase tracking-wide text-mut side:block">{title}</span>
-        <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
-          Verlauf
-        </button>
+        {live ? (
+          <NextVisit count={count} />
+        ) : (
+          <button onClick={() => setHistory(true)} className="min-h-[40px] shrink-0 pl-3 text-[16px] font-semibold text-link">
+            Verlauf
+          </button>
+        )}
       </div>
 
+      {live ? (
+        cameraScreen()
+      ) : (
       <div className={`scoring-grid grid gap-2.5 ${finished ? "is-done" : ""}`}>
         <div className="flex flex-col gap-2.5">
           {/* Title plate */}
@@ -242,17 +306,6 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
               ) : null}
               {current !== null && !state.opened[current] ? (
                 <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${slotTaken}`}>Double zum Start nötig</div>
-              ) : checkout ? (
-                <div className={`sc-checkout flex flex-col gap-1 ${slotTaken}`}>
-                  <span className="px-1 text-[12px] font-bold tracking-wide text-mut">CHECKOUT</span>
-                  <div key={checkout.map((d) => d.label).join()} className="flex gap-1.5">
-                    {checkout.map((d, k) => (
-                      <span key={k} className="num up flex-1 rounded bg-[rgba(96,102,116,0.9)] py-2 text-center text-[24px] font-bold text-white" style={{ animationDelay: `${k * 0.06}s` }}>
-                        {d.label}
-                      </span>
-                    ))}
-                  </div>
-                </div>
               ) : (
                 <div className={`sc-note px-1 text-[13px] font-semibold text-mut ${slotTaken}`}>
                   {lastClosed ? (
@@ -273,11 +326,12 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
               <div className="sc-darts has-sum grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-1.5">
                 {[0, 1, 2].map((k) => {
                   const d = state.currentDarts[k];
+                  const way = wayOut?.[k - state.currentDarts.length];
                   const isEdit = edit && edit.turn === currentTurnIndex && edit.dart === k;
                   if (!d)
                     return (
-                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}>
-                        Dart {k + 1}
+                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] ${way ? `num is-plan text-[21px] font-extrabold ${k === state.currentDarts.length ? "is-next" : ""}` : `border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}`} aria-label={way ? `Dart ${k + 1}, Vorschlag ${way}` : undefined}>
+                        {way ?? `Dart ${k + 1}`}
                       </div>
                     );
                   return (
@@ -312,6 +366,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
           <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={undoMine} />
         )}
       </div>
+      )}
 
       {flash && (
         <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-6" onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>

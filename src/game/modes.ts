@@ -7,12 +7,13 @@
  * legs, the order of throwing and the match.
  */
 import { makeScore, type Score } from "@/vision/board";
+import { nextDarts, suggestCheckout } from "./checkout";
 import type { Dart, Turn } from "./x01";
 
-export type GameMode = "x01" | "cricket" | "atc" | "shanghai" | "bobs27" | "score99";
+export type GameMode = "x01" | "cricket" | "atc" | "shanghai" | "bobs27" | "score99" | "nine";
 
 /** Practice games for one player (training). */
-export const DRILLS = ["bobs27", "score99"] as const;
+export const DRILLS = ["bobs27", "score99", "nine"] as const;
 
 export type ModeOptions = {
   /** Around the Clock: a double moves two fields on, a triple three. */
@@ -30,6 +31,7 @@ export const MODE_LABEL: Record<GameMode, string> = {
   shanghai: "Shanghai",
   bobs27: "Bob's 27",
   score99: "99 Darts auf die 20",
+  nine: "9 Darts Double Out",
 };
 
 export const MODE_INFO: Record<Exclude<GameMode, "x01">, string> = {
@@ -37,6 +39,7 @@ export const MODE_INFO: Record<Exclude<GameMode, "x01">, string> = {
   atc: "Der Reihe nach 1 bis 20 und zum Schluss Bull treffen. Wer zuerst durch ist, gewinnt.",
   bobs27: "Du startest mit 27 Punkten. Pro Runde 3 Darts auf ein Doppel, von D1 bis Bull. Jeder Treffer gibt den Wert des Doppels, keiner kostet ihn. Unter 0 ist Schluss.",
   score99: "33 Aufnahmen auf die 20. Zählt Punkte und Triple-Treffer und zeigt, wohin deine Darts wandern.",
+  nine: "Checke 121 mit höchstens 9 Darts auf ein Doppel. Geschafft: Die nächste Zahl ist um 1 höher. Nicht geschafft: zurück zur Basis. Schaffst du es mit 3 Darts, steigt auch die Basis. 10 Versuche.",
   shanghai: "Jede Runde ein Feld (Runde 1 = die 1). Punkte = Treffer mal Zahl. Single, Double und Triple in einer Aufnahme ist ein Shanghai und gewinnt sofort.",
 };
 
@@ -47,7 +50,25 @@ export type CricketLeg = { kind: "cricket"; marks: number[][]; score: number[] }
 export type AtcLeg = { kind: "atc"; progress: number[] };
 export type ShanghaiLeg = { kind: "shanghai"; score: number[]; turnsDone: number[]; rounds: number };
 export type ScoreLeg = { kind: "score"; variant: "bobs27" | "score99"; score: number[]; turnsDone: number[]; out: boolean[] };
-export type LegState = CricketLeg | AtcLeg | ShanghaiLeg | ScoreLeg;
+/** 9 Darts Double Out, for one player: check out a number that goes up with every success. */
+export type NineLeg = {
+  kind: "nine";
+  /** Where a failed attempt goes back to. */
+  base: number;
+  /** The number of this attempt, and what is left of it. */
+  target: number;
+  left: number;
+  /** Turns thrown in this attempt (0 to 2), attempts finished, and how many of them worked. */
+  turnsDone: number;
+  attempts: number;
+  hits: number;
+  /** Highest number checked out (0: none yet). */
+  best: number;
+};
+export type LegState = CricketLeg | AtcLeg | ShanghaiLeg | ScoreLeg | NineLeg;
+
+export const NINE_START = 121;
+export const NINE_ATTEMPTS = 10;
 
 export const SCORE99_TURNS = 33;
 
@@ -56,7 +77,9 @@ export function bobsTarget(round: number): number {
   return round < 20 ? round + 1 : 25;
 }
 
-export type ModeTurn = { player: number; index: number; darts: Dart[]; open: boolean; shanghai: boolean };
+export type ModeTurn = { player: number; index: number; darts: Dart[]; open: boolean; shanghai: boolean; /** 9 Darts Double Out: how the turn ended. */ nine?: NineTurn };
+/** `target`: number of the attempt, `before`/`left`: at the start and the end of the turn, `over`: it was the last turn of the attempt. */
+export type NineTurn = { target: number; before: number; left: number; bust: boolean; out: boolean; over: boolean };
 export type ModeLeg = { starter: number; turns: ModeTurn[]; winner: number | null; state: LegState };
 
 export type ModeMatch = {
@@ -76,6 +99,7 @@ function startLeg(mode: Exclude<GameMode, "x01">, players: number, opts: ModeOpt
   const zeros = () => new Array(players).fill(0);
   if (mode === "cricket") return { kind: "cricket", marks: Array.from({ length: players }, () => new Array(CRICKET_NUMBERS.length).fill(0)), score: zeros() };
   if (mode === "atc") return { kind: "atc", progress: zeros() };
+  if (mode === "nine") return { kind: "nine", base: NINE_START, target: NINE_START, left: NINE_START, turnsDone: 0, attempts: 0, hits: 0, best: 0 };
   if (mode === "bobs27") return { kind: "score", variant: "bobs27", score: new Array(players).fill(27), turnsDone: zeros(), out: new Array(players).fill(false) };
   if (mode === "score99") return { kind: "score", variant: "score99", score: zeros(), turnsDone: zeros(), out: new Array(players).fill(false) };
   return { kind: "shanghai", score: zeros(), turnsDone: zeros(), rounds: opts.shanghaiRounds ?? 7 };
@@ -84,6 +108,22 @@ function startLeg(mode: Exclude<GameMode, "x01">, players: number, opts: ModeOpt
 /** Field a player has to hit next in Around the Clock (25 = Bull), or null when done. */
 export function atcTarget(progress: number): number | null {
   return progress < ATC_TARGETS.length ? ATC_TARGETS[progress] : null;
+}
+
+/** What to throw at with the darts left in this turn, if every one hits. Cricket: free choice, so nothing. */
+export function aimPlan(m: ModeMatch, opts: ModeOptions): string[] | null {
+  if (m.current === null) return null;
+  const s = m.leg;
+  const left = Array.from({ length: 3 - m.currentDarts.length }, (_, k) => k);
+  const field = (t: number, double: boolean) => (t === 25 ? (double ? "Bull" : "25") : `${double ? "D" : ""}${t}`);
+  if (s.kind === "atc") {
+    const at = s.progress[m.current];
+    return left.map((k) => atcTarget(at + k)).filter((t) => t !== null).map((t) => field(t, !!opts.atcDoubles));
+  }
+  if (s.kind === "shanghai") return left.map(() => field(shanghaiTarget(s.turnsDone[m.current!]), false));
+  if (s.kind === "nine") return s.turnsDone === 2 && !suggestCheckout(s.left, left.length) ? null : (nextDarts(s.left, left.length)?.map((d) => d.label) ?? null);
+  if (s.kind === "score") return left.map(() => (s.variant === "bobs27" ? field(bobsTarget(s.turnsDone[m.current!]), true) : "20"));
+  return null;
 }
 
 /** Target of a player's next turn in Shanghai. Extra rounds after a tie go on with the next fields. */
@@ -135,6 +175,35 @@ function isShanghai(darts: Dart[], target: number): boolean {
   return on.includes(1) && on.includes(2) && on.includes(3);
 }
 
+/** One turn of 9 Darts Double Out: like X01 with double out, then the next attempt if this one is over. */
+function nineTurn(s: NineLeg, darts: Dart[]): { state: NineLeg; used: Dart[]; complete: boolean; turn: NineTurn } {
+  const used: Dart[] = [];
+  let left = s.left;
+  let bust = false;
+  let out = false;
+  for (const d of darts) {
+    used.push(d);
+    left -= d.points;
+    out = left === 0 && d.multiplier === 2;
+    bust = !out && left < 2;
+    if (out || bust) break;
+  }
+  if (bust) left = s.left;
+  const complete = out || bust || used.length === 3;
+  const over = out || (complete && s.turnsDone === 2);
+  const turn: NineTurn = { target: s.target, before: s.left, left, bust, out, over };
+  if (!over) return { state: { ...s, left, turnsDone: s.turnsDone + (complete ? 1 : 0) }, used, complete, turn };
+  // with three darts nobody can take it away again
+  const base = out && s.turnsDone === 0 ? s.target + 1 : s.base;
+  const target = out ? s.target + 1 : base;
+  return {
+    state: { ...s, base, target, left: target, turnsDone: 0, attempts: s.attempts + 1, hits: s.hits + (out ? 1 : 0), best: out ? Math.max(s.best, s.target) : s.best },
+    used,
+    complete,
+    turn,
+  };
+}
+
 /** Fold a match of Cricket, Around the Clock or Shanghai from its turns. */
 export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legsToWin: number, players: number, turns: Turn[], starter = 0): ModeMatch {
   const legsTotal = new Array(players).fill(0);
@@ -149,8 +218,17 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
     const player = (leg.starter + leg.turns.length) % players;
     let s = leg.state;
     let legWinner: number | null = null;
-    const used: Dart[] = [];
-    for (const d of darts) {
+    let used: Dart[] = [];
+    let nine: NineTurn | undefined;
+    let done = false;
+    if (s.kind === "nine") {
+      const r = nineTurn(s, darts);
+      s = r.state;
+      used = r.used;
+      nine = r.turn;
+      done = r.complete;
+      if (r.state.attempts >= NINE_ATTEMPTS) legWinner = player;
+    } else for (const d of darts) {
       used.push(d);
       if (s.kind === "cricket") {
         s = cricketDart(s, player, d);
@@ -160,15 +238,15 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
         if (s.progress[player] >= ATC_TARGETS.length) legWinner = player;
       } else if (s.kind === "shanghai") {
         s = shanghaiDart(s, player, d);
-      } else if (s.variant === "score99") {
-        const score = [...s.score];
+      } else if (s.kind === "score" && s.variant === "score99") {
+        const score: number[] = [...s.score];
         score[player] += d.points;
         s = { ...s, score };
       }
       if (legWinner !== null) break;
     }
     let shanghai = false;
-    const complete = used.length === 3 || legWinner !== null || t.kind === "total";
+    const complete = done || used.length === 3 || legWinner !== null || t.kind === "total";
     if (s.kind === "shanghai" && complete && legWinner === null) {
       const target = shanghaiTarget(s.turnsDone[player]);
       shanghai = isShanghai(used, target);
@@ -203,7 +281,7 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
       }
     }
     leg.state = s;
-    leg.turns.push({ player, index: i, darts: used, open: i === turns.length - 1 && !complete, shanghai });
+    leg.turns.push({ player, index: i, darts: used, open: i === turns.length - 1 && !complete, shanghai, ...(nine ? { nine } : {}) });
     if (legWinner !== null) {
       leg.winner = legWinner;
       legsTotal[legWinner]++;
@@ -238,6 +316,7 @@ export function modeAim(m: ModeMatch, opts: ModeOptions): Score {
   }
   if (s.kind === "shanghai") return makeScore(shanghaiTarget(s.turnsDone[p]), 3);
   if (s.kind === "score") return s.variant === "bobs27" ? makeScore(bobsTarget(s.turnsDone[p]), 2) : makeScore(20, 3);
+  if (s.kind === "nine") return nextDarts(s.left, 3 - m.currentDarts.length)?.[0] ?? makeScore(20, 3);
   const mine = s.marks[p];
   const others = s.marks.filter((_, i) => i !== p);
   const behind = s.score.some((x, i) => i !== p && x > s.score[p]);

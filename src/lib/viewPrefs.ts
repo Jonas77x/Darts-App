@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 
 const KEY = "darts.checkout.v1";
+const CAMERA_KEY = "darts.camera.v1";
 const EVENT = "darts-view";
 
 function checkoutOn(): boolean {
@@ -24,5 +25,22 @@ export function useCheckoutHints(): boolean {
     },
     checkoutOn,
     () => true,
+  );
+}
+
+export function setCameraCounts(on: boolean) {
+  localStorage.setItem(CAMERA_KEY, on ? "1" : "0");
+  window.dispatchEvent(new Event(EVENT));
+}
+
+/** Does this phone count with the camera (true) or with the keypad? */
+export function useCameraCounts(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(EVENT, cb);
+      return () => window.removeEventListener(EVENT, cb);
+    },
+    () => localStorage.getItem(CAMERA_KEY) === "1",
+    () => false,
   );
 }

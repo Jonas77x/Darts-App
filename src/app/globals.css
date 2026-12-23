@@ -243,12 +243,9 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
   .app .sc-darts > .sc-sum { display: flex; align-items: center; justify-content: center; }
   .app .sc-note { display: flex; flex: 1; align-items: center; justify-content: space-between; border-radius: var(--a-radius); background: var(--a-card); padding: 0 14px; font-size: 15px; }
   .app .sc-value { font-weight: 800; font-size: 24px; color: var(--a-ink); }
-  /* One box of fixed height for the hint, the checkout or the question who starts: the keys never move. */
+  /* One box of fixed height for the hint or the question who starts: the keys never move. */
   .app .sc-slot { display: flex; flex-direction: column; justify-content: center; height: clamp(40px, 8.4dvh, 74px); }
   .app .sc-slot > .sc-off, .app .sc-slot.no-hint { display: none; }
-  .app .sc-checkout { height: 100%; }
-  .app .sc-checkout > div { flex: 1; min-height: 0; }
-  .app .sc-checkout > div > span { display: flex; align-items: center; justify-content: center; padding-block: 0; }
   .app .sc-starter { flex: 1; min-height: 0; flex-wrap: nowrap; padding-block: 4px; }
   /* The final board and the title would only repeat the result below. */
   .app .scoring-grid.is-done > :first-child { display: none; }
@@ -260,7 +257,7 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 }
 /* Smaller phones and Safari with its bars: no title plate, everything a little closer. */
 @media (orientation: portrait) and (max-height: 760px) {
-  .app .title-plate, .app .tv-foot, .app .sc-checkout > :first-child { display: none; }
+  .app .title-plate, .app .tv-foot { display: none; }
   .app .scoring, .app .scoring-grid, .app .scoring-grid > :first-child { gap: 6px; }
   .app .tv-line.grid { height: clamp(16px, 3.4dvh, 36px); }
   .app .tv-chead { flex-flow: row wrap; justify-content: center; align-items: baseline; column-gap: 8px; }
@@ -312,11 +309,9 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
   .app .sc-note { display: flex; align-items: center; justify-content: space-between; border-radius: var(--a-radius); background: var(--a-card); padding: 0 clamp(14px, 1.6vw, 26px); font-size: clamp(14px, 2.4dvh, 21px); }
   .app .sc-slot > .sc-off { display: none; }
   .app .sc-value { font-weight: 800; font-size: 1.7em; color: var(--a-ink); }
-  .app .sc-checkout > div { flex: 1; min-height: 0; }
-  .app .sc-checkout > div > span { display: flex; align-items: center; justify-content: center; padding-block: 0; font-size: clamp(22px, 4.6dvh, 44px); }
   .app .sc-darts { flex-shrink: 0; height: clamp(44px, 11dvh, 104px); align-items: stretch; gap: 8px; }
   .app .sc-darts > * { min-height: 0; font-size: clamp(14px, 2.2dvh, 18px); }
-  .app .sc-darts > button { font-size: clamp(22px, 4.4dvh, 42px); }
+  .app .sc-darts > button, .app .sc-darts > .is-plan { font-size: clamp(22px, 4.4dvh, 42px); }
   .app .sc-darts.has-sum { grid-template-columns: repeat(3, minmax(0, 1fr)) calc(var(--tv-rest) - 8px); }
   .app .sc-darts > .sc-sum { display: flex; align-items: center; justify-content: flex-end; padding-right: clamp(10px, 1.4vw, 24px); font-size: clamp(26px, 5.6dvh, 54px); }
 
@@ -353,9 +348,78 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
-  .app .sc-checkout > :first-child { display: none; }
   .app .result-col:first-child { align-self: start; }
   .app .tv-field { line-height: 1; }
+}
+
+/* The way out stands in the free dart boxes: the next one filled, the others in outline. */
+.app .sc-darts > .is-plan { border-color: color-mix(in srgb, var(--a-cy) 60%, transparent); background: color-mix(in srgb, var(--a-plate) 82%, transparent); color: var(--a-cy); }
+.app .sc-darts > .is-plan.is-next { border-color: var(--a-cy); background: var(--a-cy); color: #14171e; }
+
+/* Counting with the camera, built like a TV graphic: scoreboard, board from the front, ribbon, what is left with the darts
+   beside it. Every part has its height, the board takes the rest. */
+.app .cam { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
+.app .cam > * { flex-shrink: 0; }
+.app .cam-top { --cam-won: 32px; --cam-value: 84px; }
+.app .cam-top button { font: inherit; }
+.app .cam-top .tv-big { line-height: 1; }
+.app .cam-mid { flex: 1 1 0 !important; min-height: 0; display: flex; gap: 8px; }
+.app .cam-picture { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--a-radius); background: var(--a-plate); }
+.app .cam-video { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+.app .cam-ask { position: absolute; inset: auto 8px 8px; border-radius: 10px; background: rgba(12, 14, 19, 0.94); color: #fff; padding: 10px 12px 12px; }
+.app .cam-ribbon { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: clamp(46px, 6.8dvh, 56px); overflow: hidden; border-radius: var(--a-radius); padding: 0 14px; color: #fff; font-size: 22px; }
+.app .cam-ribbon small { flex-shrink: 0; text-align: right; font-size: 0.7em; font-weight: 700; opacity: 0.9; }
+.app .cam-ribbon.is-live { background: linear-gradient(90deg, #d63cf0 0%, #7b4dff 42%, #2f7bff 100%); }
+.app .cam-ribbon.is-plain { background: var(--a-plate); }
+.app .cam-ribbon.is-good { background: #1c8f4f; }
+.app .cam-ribbon.is-warn { background: var(--a-acc); color: var(--a-acc-ink); }
+.app .cam-panel { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; padding: 8px; }
+.app .cam-score { container-type: inline-size; position: relative; display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 4px 4px 2px 6px; }
+.app .cam-label { font-size: clamp(14px, 1.7dvh, 20px); font-weight: 600; line-height: 1.2; color: var(--a-plate-mut); }
+/* As large as the room allows, but never wider: --n is the number of digits. */
+.app .cam-value { font-size: min(clamp(64px, 14dvh, 190px), calc(100cqi / (var(--n) * 0.64))); font-weight: 800; line-height: 0.86; letter-spacing: -0.04em; transform-origin: left center; }
+.app .cam-figures { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: clamp(14px, 9cqi, max(18px, 2.2dvh)); }
+.app .cam-figures .cam-label { font-size: 0.78em; }
+.app .cam-sum { font-size: 1.5em; line-height: 1; }
+.app .cam-darts { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.app .cam-dart { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; min-height: clamp(40px, 6.8dvh, 60px); border-radius: 6px; background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.28); font-size: clamp(24px, 4.3dvh, 38px); font-weight: 800; line-height: 1; letter-spacing: -0.01em; }
+.app .cam-dart > i { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 13px; font-style: normal; font-weight: 700; opacity: 0.65; }
+.app .cam-dart > span { padding-left: 10px; }
+.app .cam-dart.is-next { box-shadow: inset 4px 0 0 var(--a-hi); color: var(--a-hi); }
+/* What to throw at is cyan, what was thrown is white. */
+.app .cam-dart.is-plan { background: rgba(98, 216, 232, 0.14); color: var(--a-cy); }
+.app .cam-dart.is-plan.is-next { background: var(--a-cy); color: #14171e; }
+.app .cam-dart.is-hit { background: #fff; color: #1c1f26; }
+.app .cam-dart.is-unsure { background: var(--a-acc); color: var(--a-acc-ink); }
+/* Cricket: the darts stand beside the board, its table has the room below. */
+.app .cam.has-board .cam-darts { width: clamp(84px, 25vw, 132px); }
+.app .cam.has-board .cam-dart { background: var(--a-plate); color: rgba(255, 255, 255, 0.4); }
+.app .cam.has-board .cam-dart.is-next { color: var(--a-hi); }
+.app .cam.has-board .cam-dart.is-hit { background: #fff; color: #1c1f26; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12); }
+.app .cam.has-board .cam-dart.is-unsure { background: var(--a-acc); color: var(--a-acc-ink); }
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 900px) {
+  .app .cam { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: max-content max-content minmax(0, 1fr); gap: var(--gap) clamp(10px, 1.5vw, 22px); }
+  .app .cam-mid { grid-row: 1 / -1; grid-column: 1; }
+  .app .cam-top, .app .cam-ribbon, .app .cam-panel, .app .cam-board { grid-column: 2; min-width: 0; }
+  .app .cam-panel, .app .cam-board { grid-row: 3; }
+  .app .cam-ribbon { grid-row: 2; height: clamp(40px, 9dvh, 78px); font-size: clamp(20px, 4dvh, 34px); padding-inline: clamp(14px, 1.6vw, 24px); }
+  .app .cam-top { grid-row: 1; --cam-won: clamp(30px, 3.6vw, 60px); --cam-value: clamp(84px, 9.4vw, 140px); }
+  .app .cam-top .tv-row { flex: none; height: clamp(34px, calc(22dvh / var(--seats)), 88px); }
+  .app .cam-top .tv-name { font-size: clamp(19px, 4.6dvh, 38px); }
+  .app .cam-top .tv-small { font-size: clamp(18px, 4.4dvh, 34px); }
+  .app .cam-top .tv-big { font-size: clamp(26px, 6.4dvh, 52px); padding-right: 14px; }
+  .app .cam-panel.grit { background-size: cover; }
+  .app .cam-value { font-size: min(30dvh, calc(100cqi / (var(--n) * 0.64))); }
+  .app .cam-label { font-size: clamp(13px, 2.4dvh, 20px); }
+  .app .cam-figures { font-size: clamp(14px, min(3.4dvh, 9cqi), 30px); }
+  .app .cam-dart { min-height: 0; font-size: clamp(24px, 6.6dvh, 60px); }
+  .app .cam.has-board .cam-darts { width: clamp(84px, 11vw, 170px); }
+  .app .cam-board { display: flex; min-height: 0; }
+  .app .cam-board .tv-board { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+}
+/* Low rows have no room for the country code below the flag. */
+@media (orientation: portrait) and (max-height: 760px), (orientation: landscape) and (max-height: 560px) {
+  .app .cam-top .flag-code { display: none; }
 }
 
 /* Tournament bracket: one round at a time on a narrow phone, all rounds side by side when there is room. */
