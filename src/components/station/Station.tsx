@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { boardToCanonical } from "@/vision/calibration";
 import type { StationPipeline } from "@/vision/pipeline";
-import { fieldChoices, waitsForPull, type TrackedDart, type TrackerEvent } from "@/vision/tracker";
+import { waitsForPull, type TrackedDart, type TrackerEvent } from "@/vision/tracker";
 import { loadCalibration, loadOptions, saveOptions, type Options } from "@/lib/settings";
 import { exportZip, clearSamples } from "@/lib/trainingStore";
 import { drawMarker } from "@/lib/overlay";
@@ -18,7 +18,6 @@ import { checkoutLabel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { detector, useDetector, type Correcting, type DetectorState, type VisitView } from "@/lib/detector";
 import { configureUpload } from "@/lib/stationUpload";
-import { FieldChoice } from "./FieldChoice";
 import { buildReport } from "@/lib/report";
 import type { Dart } from "@/game/x01";
 
@@ -168,14 +167,6 @@ export default function Station() {
   const openCorrection = (visitId: number, dart: TrackedDart | null) => setCorrecting(detector().correcting(visitId, dart));
   const start = () => void detector().start();
 
-  // unsure darts of this visit, and of the last one: the darts are often pulled before anybody looks at the phone
-  const questions = [...(history[0] ? [history[0]] : []), ...(current ? [current] : [])].flatMap((v) =>
-    v.darts.flatMap((dart, i) => {
-      const choices = fieldChoices(dart);
-      return choices.length ? [{ visitId: v.id, dart, choices, title: `${v.done ? "Letzte Aufnahme, " : ""}Dart ${i + 1}` }] : [];
-    }),
-  );
-
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 p-3 pb-10" style={{ paddingTop: "max(env(safe-area-inset-top), 12px)" }}>
       <header className="flex items-center justify-between">
@@ -282,7 +273,7 @@ export default function Station() {
 
           <section className="rounded-xl bg-panel p-3">
             <div className="mb-2 flex items-center justify-between">
-              <div className={`text-base font-semibold ${status.includes("fehlt") || status.includes("verdeckt") || status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
+              <div className={`text-base font-semibold ${status.includes("verschoben") ? "text-warn" : ""}`}>{status}</div>
               <div className="text-3xl font-black tabular-nums">{current.total}</div>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -292,25 +283,18 @@ export default function Station() {
                   <button
                     key={i}
                     className={`flex h-20 flex-col items-center justify-center rounded-lg border text-2xl font-bold tabular-nums ${
-                      d ? (d.corrected ? "border-sky-400 bg-sky-950" : d.uncertain ? "border-warn bg-background" : "border-white/10 bg-background") : "border-dashed border-white/20 text-foreground/30"
+                      d ? (d.corrected ? "border-sky-400 bg-sky-950" : "border-white/10 bg-background") : "border-dashed border-white/20 text-foreground/30"
                     }`}
                     onClick={() => openCorrection(current.id, d ?? null)}
                   >
                     {d ? d.score.label : "–"}
-                    <span className={`text-[11px] ${d?.uncertain && !d.corrected ? "font-semibold text-warn" : "font-normal text-foreground/50"}`}>
-                      {d ? (d.source === "late" ? "nachgetragen" : d.corrected ? "korrigiert" : waitsForPull(d) ? "verdeckt – wartet" : d.uncertain ? "unsicher – prüfen" : "antippen = ändern") : "hinzufügen"}
+                    <span className="text-[11px] font-normal text-foreground/50">
+                      {d ? (d.corrected ? "korrigiert" : "antippen = ändern") : "hinzufügen"}
                     </span>
                   </button>
                 );
               })}
             </div>
-            {questions.length > 0 && (
-              <div className="mt-2 flex flex-col gap-2">
-                {questions.map((q) => (
-                  <FieldChoice key={q.dart.id} title={q.title} choices={q.choices} onPick={(f) => detector().pickField(q.visitId, q.dart, f)} onOther={() => openCorrection(q.visitId, q.dart)} />
-                ))}
-              </div>
-            )}
             {notice && <div className="mt-2 rounded-md bg-sky-950 px-3 py-2 text-sm">{notice}</div>}
             <div className="mt-3 flex gap-2">
               <button className="flex-1 rounded-lg bg-background px-3 py-3 font-semibold" onClick={() => detector().nextVisit()}>
