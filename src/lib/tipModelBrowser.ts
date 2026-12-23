@@ -2,7 +2,7 @@ import type { RunModel } from "@/vision/tipModel";
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 /** Raise the number whenever the model file changes: a browser could otherwise run new code with a stored old model. */
-const TIP_MODEL_VERSION = 2;
+const TIP_MODEL_VERSION = 3;
 export const TIP_MODEL_URL = `${base}/models/tip.onnx?v=${TIP_MODEL_VERSION}`;
 
 /**

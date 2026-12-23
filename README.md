@@ -82,7 +82,7 @@ Regeln:
 
 - Gelernt wird nur aus angesehenen Darts. Die eigene Antwort der KI ist kein Beweis, sonst lernt sie ihre Fehler auswendig. Bei Korrekturen stimmt das Feld, die Stelle oft nur ungefähr.
 - Es zählt nur das Ergebnis an neuen Darts (`new darts`), die das Modell von heute und das Probemodell beide nie gesehen haben. Das fertige Modell hat alle Darts gesehen, seine Trefferzahl daran sagt nichts.
-- Online geht ein neues Modell nur, wenn es an neuen Darts mehr Felder richtig hat und an den gezeichneten Sätzen nicht schlechter ist.
+- Online geht ein neues Modell nur, wenn es an neuen Darts mehr Felder richtig hat und in den gezeichneten Spielen (`learn.sh drawn`) nicht mehr als 1 % verliert (weniger ist Zufall).
 - Die Sammlung behält höchstens 6000 Darts, schwierige zuerst (`learn.py tidy`).
 
 Einzelne Schritte von Hand:
