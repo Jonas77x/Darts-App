@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import type { NearField } from "@/vision/board";
-import { fieldChoices, waitsForPull, type TrackedDart } from "@/vision/tracker";
+import { waitsForPull } from "@/vision/tracker";
 import type { Game } from "@/data/types";
 import type { Dart, Turn } from "@/game/x01";
 import { dartCounts, syncVisits, type SeenVisit, type VisitLink } from "@/game/visits";
@@ -37,16 +36,19 @@ export function reportTyped(gameId: string, turn: number, dart: number, to: Dart
   }
 }
 
-/** The station still waits for a better look at this dart, or asks which field it is. */
-export const isUnsure = (d: TrackedDart) => waitsForPull(d) || fieldChoices(d).length > 0;
+/** Turns from this one on are taken back: what the camera saw for them is over, also darts that still stick in the board. */
+export function forgetTurns(gameId: string, turn: number) {
+  if (book.gameId !== gameId) return;
+  const { current, done } = detector().snapshot();
+  book.links = new Map([...book.links].filter(([, link]) => link.turn < turn));
+  book.from = Math.max(book.from, (current?.darts.length ? current.id : (done.at(-1)?.id ?? 0)) + 1);
+}
 
 const toSeen = (v: VisitView): SeenVisit => ({
   id: v.id,
   done: v.done,
-  darts: v.darts.map((d) => ({ score: d.score, missing: d.source === "missing", unsure: isUnsure(d) })),
+  darts: v.darts.map((d) => ({ score: d.score, missing: d.source === "missing", unsure: !v.done && waitsForPull(d) })),
 });
-
-export type Question = { visitId: number; dart: TrackedDart; choices: NearField[]; title: string };
 
 export type CameraCount = {
   state: DetectorState;
@@ -58,10 +60,10 @@ export type CameraCount = {
   typed: Dart[];
   /** Id of the visit at the board, also before its first dart: to add a dart by hand. */
   visitId: number | null;
-  /** This visit would win the leg, but one of its darts is in question. */
+  /** Darts in the board that do not count: from before the game, or their turn was struck off. */
+  leftovers: boolean;
+  /** This visit would win the leg, but the point of a dart is hidden: it is decided once the darts are pulled. */
   held: boolean;
-  /** Unsure darts of this visit and of the last one: the darts are often pulled before anybody looks at the phone. */
-  questions: Question[];
 };
 
 /**
@@ -112,15 +114,6 @@ export function useCameraVisits(game: Game, on: boolean, onTurns: (turns: Turn[]
     const mine = on && current && current.id >= synced.from ? current : null;
     const link = mine ? synced.links.get(mine.id) : undefined;
     const visit = mine && link && mine.darts.length > 0 ? mine : null;
-    const last = on ? done.at(-1) : undefined;
-    const asked = [...(last && last.id >= synced.from ? [last] : []), ...(visit ? [visit] : [])];
-    const questions = asked.flatMap((v) =>
-      v.darts.flatMap((dart, i) => {
-        const of = synced.links.get(v.id);
-        const choices = of && dartCounts(of, toSeen(v), i) ? fieldChoices(dart) : [];
-        return choices.length ? [{ visitId: v.id, dart, choices, title: `${v.done ? "Letzte Aufnahme, " : ""}Dart ${i + 1}` }] : [];
-      }),
-    );
-    return { state, visit, turn: visit ? link!.turn : null, typed: visit ? link!.typed : [], visitId: mine?.id ?? null, held: synced.held !== null, questions };
-  }, [on, state, done, current, synced]);
+    return { state, visit, turn: visit ? link!.turn : null, typed: visit ? link!.typed : [], visitId: mine?.id ?? null, leftovers: on && !!current && !mine && current.darts.length > 0, held: synced.held !== null };
+  }, [on, state, current, synced]);
 }

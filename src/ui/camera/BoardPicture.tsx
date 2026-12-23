@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { calibrationBoardPoints, polar, RADII, type Point } from "@/vision/board";
 import { calibrate, validateCalibration } from "@/vision/calibration";
-import { applyH, computeHomography, mul3, type Mat3 } from "@/vision/homography";
+import { applyH, computeHomography, invert3, mul3, type Mat3 } from "@/vision/homography";
 import { detector, GLOW_MS, type DetectorState } from "@/lib/detector";
 import { drawBoardWires } from "@/lib/overlay";
 
@@ -17,6 +17,24 @@ const PLATE = "#1c1f26";
 const GREEN = "#34e07a";
 
 const matrix3d = (h: Mat3) => `matrix3d(${[h[0], h[3], 0, h[6], h[1], h[4], 0, h[7], 0, 0, 1, 0, h[2], h[5], 0, h[8]].map((v) => (v / h[8]).toPrecision(9)).join(",")})`;
+/**
+ * The part of the picture that lies in the box, in picture pixels. The box cuts
+ * it off anyway, but not every Safari does that for a video turned in space, and
+ * the straightened picture is large enough to cover the menu.
+ */
+function visible(toScreen: Mat3, w: number, h: number): string {
+  const back = invert3(toScreen);
+  const box = [
+    { x: 0, y: 0 },
+    { x: w, y: 0 },
+    { x: w, y: h },
+    { x: 0, y: h },
+  ];
+  // a corner beyond the horizon of the picture has no place in it
+  const side = box.map((p) => Math.sign(back[6] * p.x + back[7] * p.y + back[8]));
+  if (side.some((s) => s !== side[0])) return "none";
+  return `polygon(${box.map((p) => applyH(back, p)).map((p) => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(", ")})`;
+}
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
 /** One entry per dart of the visit: the colour of its part of the ring. */
@@ -29,7 +47,7 @@ export type Ring = [string, string, string];
  * is only straightened for the eye, the station still reads the camera itself.
  * Around it a ring in three parts fills with the darts.
  */
-export function BoardPicture({ state, ring, children }: { state: DetectorState; ring: Ring; children?: React.ReactNode }) {
+export function BoardPicture({ state, ring }: { state: DetectorState; ring: Ring }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const glowAt = useRef(-Infinity);
@@ -100,7 +118,7 @@ export function BoardPicture({ state, ring, children }: { state: DetectorState; 
         toScreen = computeHomography(image, to);
       }
       const css = matrix3d(toScreen);
-      if (video.style.transform !== css) Object.assign(video.style, { width: `${vw}px`, height: `${vh}px`, transform: css });
+      if (video.style.transform !== css) Object.assign(video.style, { width: `${vw}px`, height: `${vh}px`, transform: css, clipPath: visible(toScreen, w, h) });
 
       if (search) drawBoardWires(ctx, mul3(whole, search), "rgba(52,224,122,0.55)", 1.2, false);
       if (!b2i) return;
@@ -139,7 +157,6 @@ export function BoardPicture({ state, ring, children }: { state: DetectorState; 
   return (
     <div ref={hostRef} className="cam-picture">
       <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
-      {children}
     </div>
   );
 }

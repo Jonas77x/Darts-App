@@ -358,15 +358,22 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 
 /* Counting with the camera, built like a TV graphic: scoreboard, board from the front, ribbon, what is left with the darts
    beside it. Every part has its height, the board takes the rest. */
-.app .cam { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
+.app .cam { position: relative; z-index: 0; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
+/* The straightened picture is much larger than its box. Safari on the iPhone may show what is outside: everything else
+   stands above it, on a ground of its own, and nothing can scroll the menu away. */
+.app .scoring { overflow: clip; }
+.app .sc-top:has(+ .cam) { position: relative; z-index: 1; flex-shrink: 0; background: var(--a-bg); }
+.app .cam-top, .app .cam-ribbon, .app .cam-panel, .app .cam-board, .app .cam-mid .cam-darts { position: relative; z-index: 1; }
+.app .cam-key { display: flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 42px; border-radius: 9px; background: var(--a-key); padding: 0 13px; color: var(--a-ink); font-size: 16px; font-weight: 700; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12); }
+.app .cam-key:active { opacity: 0.7; }
+.app .cam-key:disabled { opacity: 0.4; }
 .app .cam > * { flex-shrink: 0; }
 .app .cam-top { --cam-won: 32px; --cam-value: 84px; }
 .app .cam-top button { font: inherit; }
 .app .cam-top .tv-big { line-height: 1; }
 .app .cam-mid { flex: 1 1 0 !important; min-height: 0; display: flex; gap: 8px; }
-.app .cam-picture { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--a-radius); background: var(--a-plate); }
+.app .cam-picture { position: relative; z-index: 0; isolation: isolate; contain: paint; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--a-radius); background: var(--a-plate); }
 .app .cam-video { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
-.app .cam-ask { position: absolute; inset: auto 8px 8px; border-radius: 10px; background: rgba(12, 14, 19, 0.94); color: #fff; padding: 10px 12px 12px; }
 .app .cam-ribbon { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: clamp(46px, 6.8dvh, 56px); overflow: hidden; border-radius: var(--a-radius); padding: 0 14px; color: #fff; font-size: 22px; }
 .app .cam-ribbon small { flex-shrink: 0; text-align: right; font-size: 0.7em; font-weight: 700; opacity: 0.9; }
 .app .cam-ribbon.is-live { background: linear-gradient(90deg, #d63cf0 0%, #7b4dff 42%, #2f7bff 100%); }
@@ -390,13 +397,11 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 .app .cam-dart.is-plan { background: rgba(98, 216, 232, 0.14); color: var(--a-cy); }
 .app .cam-dart.is-plan.is-next { background: var(--a-cy); color: #14171e; }
 .app .cam-dart.is-hit { background: #fff; color: #1c1f26; }
-.app .cam-dart.is-unsure { background: var(--a-acc); color: var(--a-acc-ink); }
 /* Cricket: the darts stand beside the board, its table has the room below. */
 .app .cam.has-board .cam-darts { width: clamp(84px, 25vw, 132px); }
 .app .cam.has-board .cam-dart { background: var(--a-plate); color: rgba(255, 255, 255, 0.4); }
 .app .cam.has-board .cam-dart.is-next { color: var(--a-hi); }
 .app .cam.has-board .cam-dart.is-hit { background: #fff; color: #1c1f26; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12); }
-.app .cam.has-board .cam-dart.is-unsure { background: var(--a-acc); color: var(--a-acc-ink); }
 @media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 900px) {
   .app .cam { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: max-content max-content minmax(0, 1fr); gap: var(--gap) clamp(10px, 1.5vw, 22px); }
   .app .cam-mid { grid-row: 1 / -1; grid-column: 1; }

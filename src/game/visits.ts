@@ -18,7 +18,7 @@ export type SeenDart = {
   score: Dart;
   /** Filled in because the station never saw it. */
   missing: boolean;
-  /** The station still waits for a better look, or asks the player which field it is. */
+  /** Its point is hidden behind another dart: the station decides once that one is pulled. */
   unsure: boolean;
 };
 
@@ -35,7 +35,7 @@ export type VisitLink = {
   wrote: Dart[];
   /** The visit as it was then. */
   seen: SeenVisit;
-  /** It would win the leg, but a dart is in question. */
+  /** It would win the leg, but the point of a dart is still hidden. */
   held: boolean;
 };
 
@@ -44,7 +44,7 @@ type Playable = { id: string; settings: X01Settings; mode?: GameMode; modeOpts?:
 export type SyncResult = {
   turns: Turn[];
   links: Map<number, VisitLink>;
-  /** A visit that would win the leg, but one of its darts is not certain yet: the player has to say. */
+  /** A visit that would win the leg, but the point of a dart is hidden until the darts are pulled. */
   held: number | null;
 };
 
@@ -87,7 +87,7 @@ function turnDarts(g: Playable, before: Turn[], typed: Dart[], v: SeenVisit): { 
   }
   const wins = darts.length > 0 && (at.winner !== null || at.legs > legs);
   if (wins && seen.some((d) => d.unsure)) {
-    // everything before the first dart in question counts already
+    // everything before the first hidden dart counts already
     const sure = seen.findIndex((d) => d.unsure);
     return { darts: [...typed, ...seen.slice(0, sure).map((d) => d.score)], held: true };
   }
