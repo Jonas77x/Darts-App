@@ -13,12 +13,11 @@ import type { NearField, Point, Score } from "@/vision/board";
 import { calibrate, validateCalibration, type Calibration, type CanonicalView } from "@/vision/calibration";
 import type { RGBAImage } from "@/vision/image";
 import { closestTurn, StationPipeline } from "@/vision/pipeline";
-import { visitTotal, waitsForPull, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
+import { visitTotal, type TrackedDart, type TrackerEvent, type Visit } from "@/vision/tracker";
 import { autoCalibrate, GOOD_QUALITY, MIN_QUALITY } from "@/vision/autocalib";
 import { refineBoard } from "@/vision/snap";
 import type { RunModel } from "@/vision/tipModel";
 import { nextZoom, zoomToFit } from "@/vision/zoom";
-import { callerLang, say } from "./caller";
 import { CameraWatch, clockMs, FrameGrabber, keepAwake, largestPicture, setZoom, startCamera, stopCamera, zoomRange, type ZoomRange } from "./camera";
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveStats, type Stats } from "./settings";
 import { log } from "./stationLog";
@@ -121,20 +120,6 @@ const START: DetectorState = {
   ready: false,
 };
 
-/** What to do about a point hidden behind another dart, or null if there is none. */
-export function pullHint(v: Pick<Visit, "phase" | "darts">): { shown: string; spoken: string } | null {
-  if (v.phase === "throwing") return null;
-  const hidden = v.darts.findIndex(waitsForPull);
-  if (hidden < 0) return null;
-  const front = v.darts.filter((d) => v.darts[hidden].hiddenBy!.includes(d.id) && !d.removed);
-  if (!front.length) return null;
-  const nr = front.map((d) => v.darts.indexOf(d) + 1);
-  return {
-    shown: `Spitze von Dart ${hidden + 1} verdeckt – zieh zuerst nur ${front.map((d, i) => `Dart ${nr[i]} (${d.score.label})`).join(" und ")}`,
-    spoken: callerLang() === "de" ? `Dart ${hidden + 1} verdeckt. Zuerst Dart ${nr.join(" und ")} ziehen.` : `Dart ${hidden + 1} is hidden. Pull dart ${nr.join(" and ")} first.`,
-  };
-}
-
 export type DetectorListener = (events: TrackerEvent[], visit: (v: Visit) => VisitView) => void;
 
 export class Detector {
@@ -179,8 +164,6 @@ export class Detector {
   private lastPeek = -1e9;
   /** When the last movement in the picture began. */
   private movedAt = 0;
-  /** The visit for which it was said which dart to pull first. */
-  private hinted: Visit | null = null;
   /** Visit id -> frame index whose image holds all its darts (for training data). */
   private visitFrame = new Map<number, number>();
   private savedVisits = new Map<number, string>();
@@ -727,18 +710,14 @@ export class Detector {
         case "dart":
           this.set({ diag: { ...this.state.diag, darts: this.state.diag.darts + 1 } });
           if (e.dart.source === "auto") this.visitFrame.set(e.visit.id, frameIndex);
-          if (e.dart.source === "late") this.flash(`Verdeckter Dart nachgetragen: ${e.dart.score.label}`);
           this.set({ status: e.visit.darts.length >= 3 ? "Darts ziehen" : READY });
           break;
         case "visit-complete":
           this.set({ status: "Darts ziehen" });
           break;
         case "pulling":
-          this.set({ status: e.missing > 0 ? `${e.missing === 1 ? "1 Dart fehlt" : `${e.missing} Darts fehlen`} – Darts einzeln ziehen` : "Darts werden gezogen …" });
-          break;
-        case "dart-updated":
-          this.flash(e.uncovered ? `Dart ${e.visit.darts.indexOf(e.dart) + 1} jetzt gesehen: ${e.dart.score.label}` : `Dart nachgebessert: ${e.before.label} → ${e.dart.score.label}`);
-          if (e.uncovered) this.set({ status: "Danke, alle Darts ziehen" });
+          // the detection decides by itself, nobody is asked to help it (a dart it never saw counts 0)
+          this.set({ status: "Darts werden gezogen …" });
           break;
         case "visit-done":
           this.onVisitDone(e.visit);
@@ -752,7 +731,6 @@ export class Detector {
             this.lastRealignPicture = clockMs();
             sendReport("camera", { why: "neu ausgerichtet", recovery: p.lastRecovery, points: p.currentPoints() }, full, 1280);
           }
-          this.flash("Handy hat sich bewegt – Bild automatisch neu ausgerichtet.");
           break;
         }
         case "camera-moved":
@@ -761,21 +739,13 @@ export class Detector {
         case "dart-retracted":
           this.set({ diag: { ...this.state.diag, darts: Math.max(0, this.state.diag.darts - 1) }, status: READY });
           break;
+        case "dart-updated":
         case "occluded":
         case "dart-removed":
           break;
       }
     }
     if (!events.length) return;
-    const now = p.tracker.visit;
-    const hint = pullHint(now);
-    if (hint) {
-      this.set({ status: hint.shown });
-      if (this.hinted !== now) {
-        this.hinted = now;
-        say([{ text: hint.spoken }]);
-      }
-    }
     this.refresh();
     for (const cb of this.listeners) cb(events, (v) => this.view(v, p.tracker.visit !== v));
   }
