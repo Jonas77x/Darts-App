@@ -1,0 +1,76 @@
+name: Testdaten aufräumen
+
+# Started by Claude (Actions → "Testdaten aufräumen" → Run workflow).
+# "ansehen" only reads. "loeschen" backs up all shared data inside the database,
+# then deletes tournaments and games, see supabase/cleanup/delete.sql.
+# This repository is public, so names never appear in the log: the overview is
+# printed encrypted for the certificate given at the start.
+# Uses the repository secret SUPABASE_ACCESS_TOKEN.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "ansehen oder loeschen"
+        type: choice
+        options: [ansehen, loeschen]
+        default: ansehen
+      cert:
+        description: "ansehen: Zertifikat (PEM, base64), für das die Übersicht verschlüsselt wird"
+        required: false
+        default: ""
+      keep:
+        description: "loeschen: Turnier-Ids, die bleiben (mit Komma getrennt)"
+        required: false
+        default: ""
+      tournaments:
+        description: "loeschen: so viele Turniere müssen es sein, sonst passiert nichts"
+        required: false
+        default: ""
+      games:
+        description: "loeschen: so viele Spiele müssen es sein, sonst passiert nichts"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testdaten
+
+env:
+  PROJECT_REF: jjadgmjbeemosztddwkw
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Übersicht (verschlüsselt)
+        if: ${{ inputs.action == 'ansehen' }}
+        env:
+          CERT: ${{ inputs.cert }}
+        run: |
+          base64 -d <<< "$CERT" > /tmp/cert.pem
+          openssl x509 -in /tmp/cert.pem -noout
+          jq -Rs '{query: .}' supabase/cleanup/overview.sql > /tmp/q.json
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json)
+          echo "HTTP $code"
+          openssl cms -encrypt -aes256 -binary -in /tmp/out.json -outform PEM /tmp/cert.pem
+          test "$code" -lt 300
+      - name: Sichern und löschen
+        if: ${{ inputs.action == 'loeschen' }}
+        env:
+          KEEP: ${{ inputs.keep }}
+          TOURNAMENTS: ${{ inputs.tournaments }}
+          GAMES: ${{ inputs.games }}
+        run: |
+          [[ "$KEEP" =~ ^[a-z0-9,]*$ ]] || { echo "::error::keep: nur Ids mit Komma"; exit 1; }
+          [[ "$TOURNAMENTS" =~ ^[0-9]+$ && "$GAMES" =~ ^[0-9]+$ ]] || { echo "::error::Anzahl fehlt"; exit 1; }
+          sed -e "s/__KEEP__/$KEEP/g" -e "s/__TOURNAMENTS__/$TOURNAMENTS/g" -e "s/__GAMES__/$GAMES/g" supabase/cleanup/delete.sql | jq -Rs '{query: .}' > /tmp/q.json
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json)
+          echo "HTTP $code"; cat /tmp/out.json; echo
+          test "$code" -lt 300
