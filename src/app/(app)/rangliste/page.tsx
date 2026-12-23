@@ -13,7 +13,7 @@ import { usePlayers } from "@/logic/useEvening";
 import { inSeason, seasonTable, type EveningResult } from "@/tournament/season";
 import { DEFAULT_POINTS, placements, type PointsRule, type Result } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui/bits";
-import { Field } from "@/ui/SettingsForm";
+import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { Duels } from "@/ui/Duels";
 import { EloTable } from "@/ui/EloTable";
 import { chooseEvening } from "@/lib/viewPrefs";
@@ -148,8 +148,12 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
   const regularDone = data.played >= season.evenings;
   const pts = season.points ?? DEFAULT_POINTS;
   const [editing, setEditing] = useState(false);
+  /** An evening of this season is still being played: its points would come too late for the play-offs. */
+  const open = data.evenings.find((t) => t.status === "running");
+  const [setup, setSetup] = useState<GameSetup | null>(null);
+  const [boards, setBoards] = useState(2);
 
-  const startPlayoffs = async () => {
+  const startPlayoffs = async (game: GameSetup) => {
     const top = data.table.slice(0, size).map((r) => r.player);
     const t = await createTournament(store, {
       name: `Play-offs ${season.name}`,
@@ -158,8 +162,10 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
       format: "ko",
       players: top,
       seeded: true,
-      settings: data.evenings.at(-1)?.settings ?? DEFAULT_SETTINGS,
-      boards: 2,
+      settings: game.settings,
+      mode: game.mode,
+      modeOpts: game.modeOpts,
+      boards,
       createdBy: meId,
     });
     chooseEvening(t.id);
@@ -224,7 +230,7 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
       </p>
       {manage && !season.closed && (editing ? <SeasonSettings season={season} onDone={() => setEditing(false)} /> : (
         <Button kind="plain" onClick={() => setEditing(true)}>
-          Saison einstellen
+          Saison-Einstellungen
         </Button>
       ))}
 
@@ -232,9 +238,29 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
         <Card className="flex flex-col gap-2 p-4">
           <div className="font-semibold">Play-offs</div>
           <p className="text-[14px] text-mut">{regularDone ? "Alle Abende sind gespielt." : `Erst ${data.played} von ${season.evenings} Abenden gespielt. Ihr könnt trotzdem schon starten.`}</p>
-          <Button onClick={startPlayoffs} kind={regularDone ? "primary" : "plain"}>
-            Play-offs starten
-          </Button>
+          {open ? (
+            <p className="text-[14px] font-semibold">„{open.name}“ läuft noch. Spielt den Abend erst zu Ende oder brecht ihn ab.</p>
+          ) : setup ? (
+            <>
+              <GameForm value={setup} onChange={setSetup} />
+              {size > 2 && (
+                <Field label="Scheiben">
+                  <Segmented label="Scheiben" value={String(boards)} onChange={(v) => setBoards(Number(v))} options={["1", "2", "3"].map((v) => ({ value: v, label: v }))} />
+                </Field>
+              )}
+              <p className="text-[13px] text-mut">Mit dem Start steht die Tabelle fest.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button kind="plain" onClick={() => setSetup(null)}>
+                  Abbrechen
+                </Button>
+                <Button onClick={() => void startPlayoffs(setup)}>Jetzt starten</Button>
+              </div>
+            </>
+          ) : (
+            <Button onClick={() => setSetup({ mode: "x01", modeOpts: {}, settings: data.evenings.findLast((t) => isX01(t))?.settings ?? DEFAULT_SETTINGS })} kind={regularDone ? "primary" : "plain"}>
+              Play-offs einstellen und starten
+            </Button>
+          )}
         </Card>
       )}
       {data.playoff && (
@@ -301,15 +327,15 @@ function Stats({ data, players }: { data: SeasonData; players: ReturnType<typeof
         ))}
       </div>
       <Card className="overflow-x-auto">
-        <table className="num w-full min-w-[440px] text-[15px]">
+        <table className="num w-full text-[14px] sm:text-[15px]">
           <thead>
-            <tr className="text-[12px] text-mut">
-              <th className="py-2 pl-4 text-left font-semibold">Spieler</th>
+            <tr className="text-[12px] text-mut [&>th+th]:pl-2">
+              <th className="py-2 pl-3 text-left font-semibold">Spieler</th>
               <th className="py-2 text-right font-semibold">Ø</th>
               <th className="py-2 text-right font-semibold">180</th>
               <th className="py-2 text-right font-semibold">140+</th>
               <th className="py-2 text-right font-semibold">Finish</th>
-              <th className="py-2 pr-4 text-right font-semibold">Check-out</th>
+              <th className="py-2 pr-3 text-right font-semibold">Quote</th>
             </tr>
           </thead>
           <tbody>
@@ -317,16 +343,17 @@ function Stats({ data, players }: { data: SeasonData; players: ReturnType<typeof
               .sort((a, b) => average(b[1]) - average(a[1]))
               .map(([id, s]) => (
                 <tr key={id} className="border-t border-line">
-                  <td className="py-2.5 pl-4 font-semibold">{name(id)}</td>
-                  <td className="py-2.5 text-right font-bold">{fmtAvg(average(s))}</td>
-                  <td className="py-2.5 text-right">{s.t180}</td>
-                  <td className="py-2.5 text-right">{s.t140}</td>
-                  <td className="py-2.5 text-right">{s.highestFinish || "–"}</td>
-                  <td className="py-2.5 pr-4 text-right">{fmtPct(checkoutRate(s))}</td>
+                  <td className="w-full max-w-0 truncate py-2.5 pl-3 font-semibold">{name(id)}</td>
+                  <td className="py-2.5 pl-2 text-right font-bold">{fmtAvg(average(s))}</td>
+                  <td className="py-2.5 pl-2 text-right">{s.t180}</td>
+                  <td className="py-2.5 pl-2 text-right">{s.t140}</td>
+                  <td className="py-2.5 pl-2 text-right">{s.highestFinish || "–"}</td>
+                  <td className="whitespace-nowrap py-2.5 pl-2 pr-3 text-right">{fmtPct(checkoutRate(s))}</td>
                 </tr>
               ))}
           </tbody>
         </table>
+        <p className="border-t border-line px-3 py-2 text-[12px] leading-snug text-mut">Ø = Punkte pro 3 Darts. Quote = getroffene Checkouts von allen Versuchen.</p>
       </Card>
     </>
   );
@@ -346,7 +373,7 @@ function SeasonSettings({ season, onDone }: { season: Season; onDone: () => void
   );
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">Saison einstellen</div>
+      <div className="text-[12px] font-bold uppercase tracking-[.08em] text-mut">Saison-Einstellungen</div>
       <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name der Saison" maxLength={30} className="min-h-[44px] rounded-lg bg-fill px-4 text-[16px]" />
       {num(evenings, setEvenings, "Abende in der Saison", 52)}
       {num(pts.win, (n) => setPts({ ...pts, win: n }), "Punkte für den Sieg")}

@@ -2,8 +2,8 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, correctDart, dartAt, undo, type Dart, type Turn } from "@/game/x01";
-import { ATC_TARGETS, CRICKET_NUMBERS, MODE_LABEL, NINE_ATTEMPTS, SCORE99_TURNS, aimPlan, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions, type ModeTurn } from "@/game/modes";
+import { addDart, bestOfLegs, correctDart, dartAt, undo, type Dart, type Turn } from "@/game/x01";
+import { ATC_TARGETS, CRICKET_NUMBERS, CRICKET_SIGNS, MODE_INFO, MODE_LABEL, NINE_ATTEMPTS, SCORE99_TURNS, aimPlan, atcTarget, bobsTarget, modeAim, playMode, shanghaiTarget, type GameMode, type ModeMatch, type ModeOptions, type ModeTurn } from "@/game/modes";
 import { spreadForAverage, throwAt } from "@/game/bot";
 import { botLevel, isBot } from "@/logic/bots";
 import { withResult } from "@/logic/evening";
@@ -12,7 +12,7 @@ import { keepAwake } from "@/lib/camera";
 import type { Game, Player } from "@/data/types";
 import { Button } from "./bits";
 import { Flag } from "./Flag";
-import { Keypad, MatchBadges, UndoResult } from "./Scoring";
+import { Keypad, MatchBadges, UndoResult, winnerFirst } from "./Scoring";
 import { WatchPanel } from "./WatchPanel";
 import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
@@ -195,7 +195,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} camera={watch ? null : camera} onLeave={onBack} />
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} rules={`${game.modeOpts?.atcDoubles ? "D1 bis D20 und Bull der Reihe nach, nur Doppel zählen." : MODE_INFO[mode]}${mode === "cricket" ? ` ${CRICKET_SIGNS}` : ""}`} camera={watch ? null : camera} onLeave={onBack} />
         <span className={`min-w-0 truncate ${live ? "hidden side:inline" : ""} text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]`}>
           <span className="hidden side:inline">{title} · </span>
           {modeName}
@@ -415,7 +415,7 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
   const cols = "var(--tv-legs) var(--tv-rest)";
   return (
     <div className="tv-board tv-target plate grit num">
-      <TvHeader label={solo ? "Training" : `First to ${state.legsToWin}`} cols={cols}>
+      <TvHeader label={solo ? "Training" : bestOfLegs(state.legsToWin)} cols={cols}>
         <span className="text-center">{solo ? "" : "Legs"}</span>
         <span className="pr-3.5 text-right">{s.kind === "atc" ? "Ziel" : s.kind === "nine" ? `Von ${s.target}` : "Punkte"}</span>
       </TvHeader>
@@ -466,7 +466,7 @@ function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state
         <div className="zoom relative">
           <span className="result-word chalk chalkw inline-block text-[64px] font-extrabold leading-none tracking-[.04em]">{solo ? soloResult(state) : "WINNER"}</span>
         </div>
-        {solo ? <div className="relative mt-1 text-[14px] font-semibold text-plate-mut">{soloSub(state)}</div> : <div className="num chalk relative mt-2 text-[30px] font-extrabold">{state.legsTotal.join(" : ")}</div>}
+        {solo ? <div className="relative mt-1 text-[14px] font-semibold text-plate-mut">{soloSub(state)}</div> : <div className="num chalk relative mt-2 text-[30px] font-extrabold">{winnerFirst(state.legsTotal, w).join(" : ")}</div>}
       </div>
       </div>
       <div className="result-col">
@@ -497,16 +497,19 @@ function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state
         </table>
       </div>
       <MatchBadges game={game} name={name} />
-      {next && (
-        <Button onClick={next.onClick} className="order-4 uppercase tracking-wide">
-          {next.label}
-        </Button>
-      )}
-      <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <UndoResult fixing={fixing} onUndo={onUndo} />
-        <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
-          Zur Übersicht
-        </Button>
+      {/* Always in sight, however many badges there are. */}
+      <div className="result-actions order-4 flex flex-col gap-2">
+        {next && (
+          <Button onClick={next.onClick} className="uppercase tracking-wide">
+            {next.label}
+          </Button>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <UndoResult fixing={fixing} onUndo={onUndo} />
+          <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
+            Zur Übersicht
+          </Button>
+        </div>
       </div>
       </div>
     </div>
@@ -547,7 +550,14 @@ export function summary(m: ModeMatch): [string, string[]][] {
   if (s.kind === "score") {
     if (s.variant === "bobs27") {
       const doubles = new Array(n).fill(0);
-      for (const leg of m.legs) for (const t of leg.turns) for (const d of t.darts) if (d.multiplier === 2) doubles[t.player]++;
+      for (const leg of m.legs) {
+        // Only the double of the round counts, not one that was hit by accident.
+        const round = new Array(n).fill(0);
+        for (const t of leg.turns) {
+          const target = bobsTarget(round[t.player]++);
+          doubles[t.player] += t.darts.filter((d) => d.multiplier === 2 && d.segment === target).length;
+        }
+      }
       return [
         ["Punkte", s.score.map(String)],
         ["Runden geschafft", s.turnsDone.map((x) => `${x} / 21`)],

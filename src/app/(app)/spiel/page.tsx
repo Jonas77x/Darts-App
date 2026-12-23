@@ -105,7 +105,7 @@ function PlayGame({ id }: { id: string }) {
           const loser = g.result ? g.players.find((p) => p !== g.result!.winner)! : "";
           void save(g, game, g.result ? { title: `Match vorbei · Scheibe ${g.board ?? "–"}`, body: `${name(g.result.winner)} schlägt ${name(loser)} ${score}. Die Scheibe ist frei.` } : undefined);
         }}
-        next={game.board && t ? { label: "Nächstes Match an dieser Scheibe", onClick: () => router.push(`/scheibe/?t=${t.id}&b=${game.board}`) } : null}
+        next={game.board && t ? { label: "Nächstes Match", onClick: () => router.push(`/scheibe/?t=${t.id}&b=${game.board}`) } : null}
       />
     </Shell>
   );
@@ -196,6 +196,7 @@ function NewGame() {
           >
             {bot ? "Gegen den Bot spielen" : "Spiel starten"}
           </Button>
+          {people.length < (bot ? 1 : 2) && <p className="-mt-3 text-center text-[13px] text-mut">{bot ? "Wähle, wer gegen den Bot spielt." : people.length === 0 ? "Wähle 2 Spieler." : "Wähle noch einen Spieler."}</p>}
         </div>
       </div>
     </Shell>

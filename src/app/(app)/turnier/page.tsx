@@ -8,6 +8,7 @@ import { useDoc, useColl } from "@/data/hooks";
 import type { Game, Player, Tournament } from "@/data/types";
 import { describeGame, eveningView, stagesOf, type EveningView } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
+import { seasonSettled } from "@/tournament/season";
 import { DEFAULT_POINTS, drawnOrder, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { CancelTournament, useMayManage } from "@/ui/CancelTournament";
@@ -89,7 +90,10 @@ function Detail({ id }: { id: string }) {
   const { store } = useApp();
   const t = useDoc("tournaments", id);
   const seasons = useColl("seasons");
+  const tournaments = useColl("tournaments");
   const season = t?.seasonId ? (seasons ?? []).find((s) => s.id === t.seasonId) : undefined;
+  // The season is over (or in its play-offs): an evening can no longer be added to its table.
+  const settled = !!t && !!season && seasonSettled(season, tournaments ?? [], t.id);
   const players = usePlayers();
   const { view: all } = useEvening(t);
   const cancelled = t?.status === "cancelled";
@@ -129,9 +133,12 @@ function Detail({ id }: { id: string }) {
           <Card className="flex flex-col gap-3 p-4 wide:flex-row wide:items-center wide:justify-between">
             <div>
               <div className="text-[17px] font-bold">Abgebrochen</div>
-              <p className="text-[14px] text-mut">Zählt nicht für Rangliste und Elo.</p>
+              <p className="text-[14px] text-mut">
+                Zählt nicht für Rangliste und Elo.
+                {settled && !t.excluded && ` ${season?.closed ? `${season.name} ist beendet` : "Die Play-offs haben begonnen"}: Auch wenn ihr weiterspielt, ändert sich die Tabelle nicht mehr.`}
+              </p>
             </div>
-            {manage && <Button onClick={() => void store.put("tournaments", { ...t, status: "running" }).catch(() => {})}>Turnier fortsetzen</Button>}
+            {manage && <Button onClick={() => void store.put("tournaments", { ...t, status: "running", ...(settled ? { excluded: true } : {}) }).catch(() => {})}>Turnier fortsetzen</Button>}
           </Card>
         )}
         {/* In landscape: view switch and the ranking tick box in one line. */}
@@ -140,9 +147,9 @@ function Detail({ id }: { id: string }) {
             <label className="flex min-h-[48px] items-center justify-between gap-3 rounded-[10px] bg-card px-4 text-[16px] wide:order-1">
               <span>
                 Zählt für die Rangliste
-                <span className="block text-[13px] text-mut">{season.name}</span>
+                <span className="block text-[13px] text-mut">{!settled ? season.name : season.closed ? `${season.name} ist beendet, die Tabelle steht fest.` : "Die Play-offs haben begonnen, die Tabelle steht fest."}</span>
               </span>
-              <input type="checkbox" checked={!t.excluded} onChange={(e) => void store.put("tournaments", { ...t, excluded: !e.target.checked, updatedAt: Date.now() })} className="h-6 w-6 accent-[var(--a-link)]" />
+              <input type="checkbox" checked={!t.excluded} disabled={settled} onChange={(e) => void store.put("tournaments", { ...t, excluded: !e.target.checked, updatedAt: Date.now() })} className="h-6 w-6 accent-[var(--a-link)] disabled:opacity-40" />
             </label>
           )}
           {options.length > 1 && <Segmented label="Ansicht" value={current} options={options} onChange={setTab} />}
@@ -302,6 +309,7 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
 
 function Placements({ view, players, rule }: { view: EveningView; players: Map<string, Player>; rule: PointsRule | null }) {
   const rows = [...(view.placements ?? [])].sort((a, b) => a[1] - b[1]);
+  const byes = view.matches.some((m) => m.result?.walkover);
   const first = rows[0]?.[0];
   return (
     <div className="contents wide:grid wide:grid-cols-2 wide:gap-4">
@@ -325,6 +333,7 @@ function Placements({ view, players, rule }: { view: EveningView; players: Map<s
             </Row>
           </div>
         ))}
+        {byes && <p className="border-t border-line px-4 py-2.5 text-[13px] leading-snug text-mut">Wer ein Freilos hatte, kam ohne Spiel eine Runde weiter. {rule ? "Punkte gibt es für den erreichten Platz." : "Gezählt wird der erreichte Platz."}</p>}
       </Card>
     </div>
   );

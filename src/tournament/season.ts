@@ -14,6 +14,22 @@ export function inSeason(t: { seasonId: string | null; excluded?: boolean; statu
   return t.seasonId === seasonId && !t.excluded && t.status !== "cancelled";
 }
 
+/**
+ * Is the season's table settled? Yes once it was closed or its play-offs were
+ * started. Evenings that would only join (or come back) after that no longer
+ * count, otherwise the play-offs would not fit the table any more.
+ */
+export function seasonSettled(season: { id: string; closed?: boolean }, tournaments: { id: string; seasonId: string | null; playoff?: boolean; excluded?: boolean; status: string }[], exceptId?: string): boolean {
+  return !!season.closed || tournaments.some((t) => t.playoff && t.id !== exceptId && inSeason(t, season.id));
+}
+
+/** Name for the next evening. An evening that was cancelled or left out may already have the number: then "Abend 3 (2)". */
+export function eveningName(no: number, taken: string[]): string {
+  const base = `Abend ${no}`;
+  if (!taken.includes(base)) return base;
+  for (let n = 2; ; n++) if (!taken.includes(`${base} (${n})`)) return `${base} (${n})`;
+}
+
 export function seasonTable(evenings: EveningResult[], players: string[] = [], rule?: PointsRule): SeasonRow[] {
   const rows = new Map<string, SeasonRow>();
   const row = (p: string) => {

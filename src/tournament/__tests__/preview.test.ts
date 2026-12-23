@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewOf } from "../preview";
+import { previewOf, turnsNeeded } from "../preview";
 import { buildStructure } from "../tournament";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
@@ -31,5 +31,17 @@ describe("tournament preview", () => {
     expect(p.rounds).toEqual([]);
     expect(p.matches).toBe(10);
     expect(p.groups[0]).toMatchObject({ players: 5, matches: 10, rounds: 5 });
+  });
+});
+
+describe("turns on the boards", () => {
+  it("later rounds wait for the earlier ones", () => {
+    expect(turnsNeeded(buildStructure({ format: "ko", players: ids(4) }), 3)).toBe(2);
+    expect(turnsNeeded(buildStructure({ format: "ko", players: ids(8) }), 2)).toBe(4);
+    expect(turnsNeeded(buildStructure({ format: "ko", players: ids(8) }), 1)).toBe(7);
+    expect(turnsNeeded(buildStructure({ format: "ko", players: ids(2) }), 2)).toBe(1);
+  });
+  it("nobody plays on two boards", () => {
+    expect(turnsNeeded(buildStructure({ format: "round_robin", players: ids(3) }), 2)).toBe(3);
   });
 });

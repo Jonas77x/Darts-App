@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { previewOf, type PreviewMatch } from "@/tournament/preview";
+import { previewOf, turnsNeeded, type PreviewMatch } from "@/tournament/preview";
 import type { Structure } from "@/tournament/tournament";
 import { Button } from "./bits";
 
@@ -28,7 +28,7 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const rr = structure.format === "round_robin";
-  const passes = Math.ceil(p.matches / Math.max(1, boards));
+  const turns = turnsNeeded(structure, boards);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 text-left text-[15px] font-normal normal-case tracking-normal text-ink sm:items-center" role="dialog" aria-modal="true" aria-label="Voraussichtlicher Turnierbaum" onClick={onClose}>
       <div className="up flex max-h-[88dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-t-2xl bg-app sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
@@ -41,7 +41,7 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
             {p.rounds.length > 0 && <Chip>{p.rounds.length} K.-o.-Runden</Chip>}
             {p.byes > 0 && <Chip>{p.byes}× Freilos</Chip>}
             <Chip>
-              {boards} {boards === 1 ? "Scheibe" : "Scheiben"} · ca. {passes} Durchgänge
+              {boards} {boards === 1 ? "Scheibe" : "Scheiben"} · {turns} {turns === 1 ? "Durchgang" : "Durchgänge"}
             </Chip>
           </div>
         </div>
