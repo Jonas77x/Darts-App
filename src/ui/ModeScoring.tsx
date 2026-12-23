@@ -107,7 +107,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     say(phrases);
   };
 
-  const camera = useCameraCounts() && !watch;
+  const camera = useCameraCounts() && !watch && !locked;
   const count = useCameraVisits(game, camera, (turns, hidden) => save(turns, hidden));
 
   const throwDart = (segment: number, m: Multiplier) => {
@@ -136,6 +136,12 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
 
   /** The camera's "Zurück": the last turn of a person, which can be put right or struck off (with what a bot threw after it). */
   const lastTurn = state.legs.flatMap((l) => l.turns).findLast((t) => !isBot(game.players[t.player]));
+  /**
+   * The match is over, but the last dart was read wrong: with the camera its
+   * right value is typed in. Taken back, the camera would write it down again.
+   */
+  const lastDarts = camera && lastTurn?.index === game.turns.length - 1 ? lastTurn.darts.length : 0;
+  const fixLast = lastDarts > 0 ? () => setEdit({ turn: game.turns.length - 1, dart: lastDarts - 1 }) : null;
   const dropTurn = (turn: number) => {
     forgetTurns(game.id, turn);
     save(game.turns.slice(0, turn));
@@ -150,7 +156,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
     return () => clearTimeout(timer);
   }, [botToThrow, game.turns, firstOfTurn]);
 
-  const finished = state.winner !== null;
+  const finished = state.winner !== null && edit === null;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
   const hint = hintFor(state, opts);
   const plan = aimPlan(state, opts);
@@ -284,7 +290,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
             )}
           </div>
         ) : (
-          <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} onUndo={locked ? null : undoMine} />
+          <ModeResult state={state} game={game} name={name} next={next} onBack={onBack} fixing={fixLast !== null} onUndo={locked ? null : (fixLast ?? undoMine)} />
         )}
       </div>
       )}
@@ -446,7 +452,7 @@ function TargetBoard({ state, game, players, ranks }: BoardProps) {
   );
 }
 
-function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: (() => void) | null }) {
+function ModeResult({ state, game, name, next, onBack, fixing, onUndo }: { state: ModeMatch; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; fixing: boolean; onUndo: (() => void) | null }) {
   const w = state.winner!;
   const rows = summary(state);
   const solo = game.players.length === 1;
@@ -497,7 +503,7 @@ function ModeResult({ state, game, name, next, onBack, onUndo }: { state: ModeMa
         </Button>
       )}
       <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <UndoResult onUndo={onUndo} />
+        <UndoResult fixing={fixing} onUndo={onUndo} />
         <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
           Zur Übersicht
         </Button>

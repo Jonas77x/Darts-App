@@ -107,7 +107,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
     called.current = Math.min(called.current, turns.length);
     if (turns !== game.turns) onSave(g);
   };
-  const camera = useCameraCounts() && !watch;
+  const camera = useCameraCounts() && !watch && !locked;
   const count = useCameraVisits(game, camera, cameraTurns);
 
   const name = (i: number) => players.get(game.players[i])?.name ?? `Spieler ${i + 1}`;
@@ -162,6 +162,12 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
 
   /** The camera's "Zurück": the last turn of a person, which can be put right or struck off (with what a bot threw after it). */
   const lastTurn = state.legs.flatMap((l) => l.turns).findLast((t) => !isBot(game.players[t.player]));
+  /**
+   * The match is over, but the last dart was read wrong: with the camera its
+   * right value is typed in. Taken back, the camera would write it down again.
+   */
+  const lastDarts = camera && lastTurn?.index === game.turns.length - 1 && lastTurn.turn.kind === "darts" ? lastTurn.turn.darts.length : 0;
+  const fixLast = lastDarts > 0 ? () => setEdit({ turn: game.turns.length - 1, dart: lastDarts - 1 }) : null;
   const dropTurn = (turn: number) => {
     forgetTurns(game.id, turn);
     called.current = Math.min(called.current, turn);
@@ -379,7 +385,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             )}
           </div>
         ) : (
-          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} onUndo={locked ? null : undoMine} />
+          <Result state={state} stats={stats} game={game} name={name} next={next} onBack={onBack} fixing={fixLast !== null} onUndo={locked ? null : (fixLast ?? undoMine)} />
         )}
       </div>
       )}
@@ -437,17 +443,17 @@ export function Keypad({ mult, setMult, onDart, onUndo }: { mult: Multiplier; se
   );
 }
 
-/** Takes back the last dart of a finished match, or says why that is not possible any more. */
-export function UndoResult({ onUndo }: { onUndo: (() => void) | null }) {
+/** Takes back the last dart of a finished match (`fixing`: asks for its right value), or says why that is not possible any more. */
+export function UndoResult({ fixing, onUndo }: { fixing: boolean; onUndo: (() => void) | null }) {
   if (!onUndo) return <p className="self-center px-1 text-[13px] leading-snug text-mut">Steht fest, weil das nächste Match schon läuft. Zum Ändern dort erst alle Darts zurücknehmen.</p>;
   return (
     <Button kind="plain" onClick={onUndo} className="!px-2 !text-[15px]">
-      Letzter Dart zurück
+      {fixing ? "Letzten Dart ändern" : "Letzter Dart zurück"}
     </Button>
   );
 }
 
-function Result({ state, stats, game, name, next, onBack, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; onUndo: (() => void) | null }) {
+function Result({ state, stats, game, name, next, onBack, fixing, onUndo }: { state: MatchState; stats: ReturnType<typeof matchStats>; game: Game; name: (i: number) => string; next?: Props["next"]; onBack: () => void; fixing: boolean; onUndo: (() => void) | null }) {
   const w = state.winner!;
   const score = game.settings.setsToWin > 0 ? state.sets : state.legsTotal;
   const report = game.players.length > 1 ? matchReport({ seed: game.id, names: game.players.map((_, i) => name(i)), winner: w, score, stats }) : "";
@@ -522,7 +528,7 @@ function Result({ state, stats, game, name, next, onBack, onUndo }: { state: Mat
         </Button>
       )}
       <div className="order-4 grid grid-cols-2 gap-2 side:order-6">
-        <UndoResult onUndo={onUndo} />
+        <UndoResult fixing={fixing} onUndo={onUndo} />
         <Button kind="plain" onClick={onBack} className="!px-2 !text-[15px]">
           Zur Übersicht
         </Button>
