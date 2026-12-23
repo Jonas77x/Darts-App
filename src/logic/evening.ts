@@ -55,6 +55,21 @@ function fits(g: Game, m: ResolvedMatch): boolean {
   return g.turns.length > 0 || (g.players[0] === m.playerA && g.players[1] === m.playerB);
 }
 
+/**
+ * May this finished match no longer be corrected? True once darts have been
+ * thrown in a match whose players depend on it: another winner would then
+ * leave the wrong player in the tournament.
+ */
+export function resultLocked(t: Tournament, games: Game[], game: Game): boolean {
+  if (!game.result || !game.slotId) return false;
+  const slot = t.structure.matches.find((m) => m.id === game.slotId);
+  if (!slot) return false;
+  const played = new Set(games.filter((g) => g.tournamentId === t.id && g.turns.length > 0).map((g) => g.slotId));
+  return t.structure.matches.some(
+    (m) => played.has(m.id) && (slot.stage === "group" ? m.stage === "ko" : [m.a, m.b].some((s) => s.kind === "winner" && s.match === slot.id)),
+  );
+}
+
 /** Stage key of a match: "group", or "ko1" (final), "ko2" (semi-final), ... */
 export function stageKey(m: { stage: "group" | "ko"; round: number }, koRounds: number): string {
   return m.stage === "group" ? "group" : `ko${koRounds - m.round}`;

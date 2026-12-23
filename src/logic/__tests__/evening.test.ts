@@ -3,8 +3,8 @@ import { DEFAULT_SETTINGS } from "@/game/x01";
 import { buildStructure, seasonPoints } from "@/tournament/tournament";
 import { inSeason, seasonTable } from "@/tournament/season";
 import { LocalStore } from "@/data/localStore";
-import { gameId, type Tournament } from "@/data/types";
-import { createTournament, eveningView, settingsFor, stagesOf, startMatch } from "../evening";
+import { gameId, type Game, type Tournament } from "@/data/types";
+import { createTournament, eveningView, resultLocked, settingsFor, stagesOf, startMatch } from "../evening";
 
 const players = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -33,6 +33,36 @@ describe("season points", () => {
     const s = buildStructure({ format: "ko", players: ["a", "b"] });
     const table = seasonTable([{ structure: s, results: { [s.matches[0].id]: { winner: "a", legsA: 3, legsB: 0 } } }], [], { win: 10, final: 6, semi: 3 });
     expect(table.map((r) => [r.player, r.points])).toEqual([["a", 10], ["b", 6]]);
+  });
+});
+
+describe("results that later matches depend on", () => {
+  const game = (t: Tournament, slotId: string, o: Partial<Game> = {}) => ({ id: gameId(t.id, slotId), tournamentId: t.id, slotId, turns: [{}], result: null, ...o }) as unknown as Game;
+  const won = { result: { winner: "a", legsA: 1, legsB: 0 } };
+
+  it("locks a semi-final once somebody has thrown in the final", () => {
+    const t = { id: "t", structure: buildStructure({ format: "ko", players: ["a", "b", "c", "d"] }) } as unknown as Tournament;
+    const semi = game(t, "ko-0-0", won);
+    expect(resultLocked(t, [semi], semi)).toBe(false);
+    expect(resultLocked(t, [semi, game(t, "ko-1-0", { turns: [] })], semi)).toBe(false);
+    expect(resultLocked(t, [semi, game(t, "ko-1-0")], semi)).toBe(true);
+    // An open match can always be played to its end, and so can the final.
+    expect(resultLocked(t, [game(t, "ko-0-0"), game(t, "ko-1-0")], game(t, "ko-0-0"))).toBe(false);
+    expect(resultLocked(t, [semi, game(t, "ko-1-0", won)], game(t, "ko-1-0", won))).toBe(false);
+  });
+
+  it("only looks at matches the result leads to", () => {
+    const t = { id: "t", structure: buildStructure({ format: "ko", players }) } as unknown as Tournament;
+    const quarter = game(t, "ko-0-0", won);
+    expect(resultLocked(t, [quarter, game(t, "ko-1-1")], quarter)).toBe(false);
+    expect(resultLocked(t, [quarter, game(t, "ko-1-0")], quarter)).toBe(true);
+  });
+
+  it("locks the groups once the knockout stage is being played", () => {
+    const t = { id: "t", structure: buildStructure({ format: "groups_ko", players, groups: 2, advance: 2 }) } as unknown as Tournament;
+    const g = game(t, "gA-0-0", won);
+    expect(resultLocked(t, [g, game(t, "gB-0-0")], g)).toBe(false);
+    expect(resultLocked(t, [g, game(t, "ko-0-0")], g)).toBe(true);
   });
 });
 
