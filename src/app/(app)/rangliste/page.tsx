@@ -16,6 +16,7 @@ import { Badge, Button, Card, Divider, Row, SectionTitle, Segmented } from "@/ui
 import { Field } from "@/ui/SettingsForm";
 import { Duels } from "@/ui/Duels";
 import { EloTable } from "@/ui/EloTable";
+import { chooseEvening } from "@/lib/viewPrefs";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 const SEASON_EVENINGS = 10;
@@ -150,7 +151,7 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
 
   const startPlayoffs = async () => {
     const top = data.table.slice(0, size).map((r) => r.player);
-    await createTournament(store, {
+    const t = await createTournament(store, {
       name: `Play-offs ${season.name}`,
       seasonId: season.id,
       playoff: true,
@@ -161,6 +162,7 @@ function Table({ season, data, players, onNewSeason, manage }: { season: Season;
       boards: 2,
       createdBy: meId,
     });
+    chooseEvening(t.id);
     router.push("/");
   };
 

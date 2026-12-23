@@ -14,11 +14,15 @@ import { CancelTournament } from "@/ui/CancelTournament";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
-import { HomeIdle } from "@/ui/Home";
+import { HomeIdle, PlayTiles } from "@/ui/Home";
+import { OpenGames } from "@/ui/OpenGames";
+import { chooseEvening, useChosenEvening } from "@/lib/viewPrefs";
 
 export default function Start() {
   const tournaments = useColl("tournaments");
-  const current = useMemo(() => (tournaments ?? []).filter((t) => t.status === "running").sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [tournaments]);
+  const running = useMemo(() => (tournaments ?? []).filter((t) => t.status === "running").sort((a, b) => b.createdAt - a.createdAt), [tournaments]);
+  const chosen = useChosenEvening();
+  const current = running.find((t) => t.id === chosen) ?? running[0] ?? null;
   const last = useMemo(() => (tournaments ?? []).filter((t) => t.status === "finished").sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [tournaments]);
   const today = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 
@@ -26,9 +30,30 @@ export default function Start() {
     <Shell>
       <PageHeader title={current ? current.name : <IdleTitle />} sub={today} />
       <div className="page safe-x mx-auto flex max-w-[900px] flex-col pb-8">
-        {tournaments === undefined ? null : current ? <Running t={current} /> : <Idle last={last} />}
+        {tournaments === undefined ? null : current ? (
+          <>
+            {running.length > 1 && <EveningSwitch running={running} current={current} />}
+            <Running key={current.id} t={current} />
+          </>
+        ) : <Idle last={last} />}
       </div>
     </Shell>
+  );
+}
+
+/** Several tournaments at once: which one is shown here (each phone remembers its own). */
+function EveningSwitch({ running, current }: { running: Tournament[]; current: Tournament }) {
+  return (
+    <div className="flex flex-col gap-1.5 pb-3">
+      <div className="px-1 text-[12px] font-bold uppercase tracking-[.08em] text-mut wide:px-0">{running.length} Turniere laufen gerade</div>
+      <div role="radiogroup" aria-label="Turnier" data-hscroll className="flex gap-2 overflow-x-auto">
+        {running.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={t.id === current.id} onClick={() => chooseEvening(t.id)} className={`min-h-[44px] max-w-[220px] shrink-0 truncate rounded-lg px-4 text-[15px] font-bold ${t.id === current.id ? "bg-acc text-acc-ink" : "bg-card"}`}>
+            {t.name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -110,7 +135,7 @@ function Running({ t }: { t: Tournament }) {
       )}
 
       {/* One results board on the phone. In landscape: running and coming matches left, finished ones right. */}
-      <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:grid-rows-[auto_auto_auto_auto_1fr] wide:items-start wide:gap-x-4 wide:gap-y-4">
+      <div className="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:grid-rows-[auto_auto_auto_auto_auto_1fr] wide:items-start wide:gap-x-4 wide:gap-y-4">
         <div className="overflow-hidden rounded-[10px] bg-card pb-2 wide:contents">
           {running.length > 0 && (
             <div className={`${WIDE_CARD} ${left}`}>
@@ -123,7 +148,7 @@ function Running({ t }: { t: Tournament }) {
             </div>
           )}
           {done.length > 0 && (
-            <div className={`${WIDE_CARD} wide:col-start-2 wide:row-span-5 wide:row-start-1`}>
+            <div className={`${WIDE_CARD} wide:col-start-2 wide:row-span-6 wide:row-start-1`}>
               <BoardTitle>Fertig</BoardTitle>
               {done.slice(0, 8).map((m) => (
                 <BoardRow key={m.id} a={name(m.playerA)} b={name(m.playerB)} score={[m.result!.legsA, m.result!.legsB]} dimA={m.result!.winner !== m.playerA} dimB={m.result!.winner !== m.playerB} href={`/spiel/?id=${encodeURIComponent(view.games.get(m.id)?.id ?? "")}`} />
@@ -154,6 +179,16 @@ function Running({ t }: { t: Tournament }) {
           </div>
         )}
 
+        <div className={`flex flex-col gap-3 wide:pb-4 ${left}`}>
+          <OpenGames />
+          <div className="wide:-mt-4">
+            <SectionTitle>Zwischendurch</SectionTitle>
+          </div>
+          <div className="-mt-3 grid grid-cols-2 gap-2.5">
+            <PlayTiles small />
+          </div>
+        </div>
+
         <div className={`flex flex-col gap-3 wide:gap-0 ${left}`}>
           <div className="wide:hidden">
             <SectionTitle>Dieses Handy</SectionTitle>
@@ -173,9 +208,20 @@ function Running({ t }: { t: Tournament }) {
               </div>
             ))}
           </Card>
-          <p className="px-1 text-[13px] text-mut wide:pt-2">
-            Eine Station zählt alle Matches ihrer Scheibe nacheinander: Ist ein Match vorbei, tippt ihr dort auf „Nächstes Match“. <Link href="/station/" className="font-semibold text-link">Kamera-Station</Link>
-          </p>
+          <div className="flex flex-col gap-1.5 px-1 text-[13px] leading-snug text-mut wide:pt-2">
+            <p>
+              <b className="text-ink">Start</b> (oben beim Match): Dieses Handy zählt nur dieses eine Match.
+            </p>
+            <p>
+              <b className="text-ink">Station:</b> Das Handy bleibt an der Scheibe und zählt dort alle Matches nacheinander. Ist eins vorbei, tippt ihr auf „Nächstes Match“.
+            </p>
+            <p>
+              <Link href="/station/" className="font-bold text-link">
+                Kamera-Station
+              </Link>
+              : Nur zum Üben ohne Gegner, nicht fürs Turnier. Mit der KI-Kamera zählen könnt ihr in jedem Match über „Menü“.
+            </p>
+          </div>
           <CancelTournament t={t} />
         </div>
       </div>

@@ -13,6 +13,7 @@ import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { inSeason as inSeasonOf } from "@/tournament/season";
+import { chooseEvening } from "@/lib/viewPrefs";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { TournamentInfo } from "@/ui/TournamentPreview";
 
@@ -26,6 +27,8 @@ export default function NeuesTurnier() {
   const strength = useMemo(() => strengths(games ?? []), [games]);
   const season = useMemo(() => (seasons ?? []).filter((s) => !s.closed).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null, [seasons]);
   const eveningNo = useMemo(() => (tournaments ?? []).filter((t) => season && inSeasonOf(t, season.id) && !t.playoff).length + 1, [tournaments, season]);
+
+  const running = useMemo(() => (tournaments ?? []).filter((t) => t.status === "running"), [tournaments]);
 
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -65,7 +68,7 @@ export default function NeuesTurnier() {
     if (problem) return;
     setBusy(true);
     try {
-      await createTournament(store, {
+      const t = await createTournament(store, {
         name: name.trim() || defaultName,
         seasonId: season?.id ?? null,
         excluded: season ? !inSeason : undefined,
@@ -83,6 +86,7 @@ export default function NeuesTurnier() {
       });
       // A quick double tap must not land on whatever the next page shows under the finger.
       await new Promise((r) => setTimeout(r, 450));
+      chooseEvening(t.id);
       router.push("/");
     } catch {
       setBusy(false);
@@ -94,6 +98,11 @@ export default function NeuesTurnier() {
       <PageHeader title="Neues Turnier" />
       <div className="page safe-x mx-auto flex w-full max-w-[700px] flex-col pb-10 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4">
         <div className="contents wide:flex wide:min-w-0 wide:flex-col">
+          {running.length > 0 && (
+            <p className="mb-3 rounded-[10px] bg-card px-4 py-3 text-[14px] leading-snug">
+              <b>{running.length === 1 ? `„${running[0].name}“ läuft noch.` : `Es laufen noch ${running.length} Turniere.`}</b> Ihr könnt trotzdem starten und oben auf der Startseite wechseln. Achtet nur darauf, dass nicht beide dieselben Scheiben nutzen.
+            </p>
+          )}
           <Card className="p-3">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={40} aria-label="Name" className="min-h-[44px] w-full rounded-lg bg-fill px-4 text-[17px] outline-none ring-link focus:ring-2" />
             {season && (

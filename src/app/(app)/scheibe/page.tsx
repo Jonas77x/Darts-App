@@ -6,6 +6,7 @@ import { useApp } from "@/data/AppProvider";
 import { useDoc } from "@/data/hooks";
 import { resultLocked, startMatch } from "@/logic/evening";
 import { useEvening, usePlayers, useSaveGame, useWatching } from "@/logic/useEvening";
+import { chooseEvening } from "@/lib/viewPrefs";
 import { Button } from "@/ui/bits";
 import GameScreen from "@/ui/GameScreen";
 import { Shell } from "@/ui/Shell";
@@ -27,6 +28,10 @@ function Scheibe() {
   const params = useSearchParams();
   const router = useRouter();
   const tid = params.get("t");
+  const home = () => {
+    if (tid) chooseEvening(tid);
+    router.push("/");
+  };
   const board = Number(params.get("b") ?? "1");
   const { store } = useApp();
   const t = useDoc("tournaments", tid);
@@ -66,9 +71,13 @@ function Scheibe() {
         <div className="safe-x safe-top flex min-h-[100dvh] flex-col items-center justify-center gap-4 text-center">
           <div className="text-[15px] text-mut">{t.name} · Scheibe {board}</div>
           <div className="text-[22px] font-semibold">Turnier abgebrochen</div>
-          <Button kind="plain" href="/">
-            Zur Übersicht
-          </Button>
+          <p className="max-w-[360px] text-[15px] text-mut">Hier wird nicht mehr gezählt. Der Spielstand bleibt gespeichert, falls ihr das Turnier fortsetzt.</p>
+          <div className="flex w-full max-w-[320px] flex-col gap-2">
+            <Button href={`/turnier/?id=${t.id}`}>Zum Turnier</Button>
+            <Button kind="plain" href="/">
+              Zur Übersicht
+            </Button>
+          </div>
         </div>
       </Shell>
     );
@@ -103,7 +112,7 @@ function Scheibe() {
               <CountChoice />
             </div>
           )}
-          <Button kind="plain" onClick={() => router.push("/")}>
+          <Button kind="plain" onClick={home}>
             Zur Übersicht
           </Button>
         </div>
@@ -121,7 +130,7 @@ function Scheibe() {
         watch={watch}
         locked={locked}
         title={[`Scheibe ${board}`, view.matches.find((m) => m.id === game.slotId)?.label].filter(Boolean).join(" · ")}
-        onBack={() => router.push("/")}
+        onBack={home}
         onSave={(g) => {
           if (locked) return;
           if (g.result) setHeld(g.slotId);

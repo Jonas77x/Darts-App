@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useDoc, useColl } from "@/data/hooks";
@@ -11,6 +11,7 @@ import { useEvening, usePlayers } from "@/logic/useEvening";
 import { DEFAULT_POINTS, drawnOrder, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { CancelTournament, useMayManage } from "@/ui/CancelTournament";
+import { chooseEvening } from "@/lib/viewPrefs";
 import { FORMAT } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
 
@@ -84,6 +85,7 @@ function Winner({ t, games, players }: { t: Tournament; games: Game[] | undefine
 }
 
 function Detail({ id }: { id: string }) {
+  const router = useRouter();
   const { store } = useApp();
   const t = useDoc("tournaments", id);
   const seasons = useColl("seasons");
@@ -149,7 +151,13 @@ function Detail({ id }: { id: string }) {
         {current === "ko" && <Bracket t={t} view={view} players={players} />}
         {current === "result" && <Placements view={view} players={players} rule={!season || t.excluded || t.playoff || cancelled ? null : (season.points ?? DEFAULT_POINTS)} />}
         {t.status === "running" && (
-          <Button kind="plain" href="/">
+          <Button
+            kind="plain"
+            onClick={() => {
+              chooseEvening(t.id);
+              router.push("/");
+            }}
+          >
             Zur Übersicht vom Abend
           </Button>
         )}
