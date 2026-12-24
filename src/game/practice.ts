@@ -3,7 +3,7 @@
  * folded into legs. A leg ends with its checkout; the next visit starts a new
  * leg. Corrections of a visit simply change the result of the fold.
  */
-import { checkoutLabel } from "./checkout";
+import { checkoutLabel, type CheckoutLevel } from "./checkout";
 import { DEFAULT_SETTINGS, playMatch, type Dart, type Turn, type X01Settings } from "./x01";
 
 export type PracticeLeg = { darts: number; scored: number; checkout: number };
@@ -41,8 +41,9 @@ function legOf(turns: Turn[], start: number) {
 /**
  * @param visits finished visits in order (missing darts count 0)
  * @param open darts of the visit that is still being thrown
+ * @param level chart the suggested way out is taken from
  */
-export function practice501(visits: Dart[][], open: Dart[], start = 501): PracticeState {
+export function practice501(visits: Dart[][], open: Dart[], start = 501, level: CheckoutLevel = "pro"): PracticeState {
   const done: PracticeLeg[] = [];
   let turns: Turn[] = [];
   for (const v of visits) {
@@ -67,7 +68,7 @@ export function practice501(visits: Dart[][], open: Dart[], start = 501): Practi
     darts,
     average: darts ? (scored / darts) * 3 : null,
     dartsLeft,
-    checkout: dartsLeft > 0 && remaining <= 170 ? checkoutLabel(remaining, dartsLeft, "double") : null,
+    checkout: dartsLeft > 0 && remaining <= 170 ? checkoutLabel(remaining, dartsLeft, "double", level) : null,
     bust,
     won,
   };

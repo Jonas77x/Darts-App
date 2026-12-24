@@ -4,10 +4,9 @@ import { useState } from "react";
 import { loadCaller, saveCaller, useCallerPrefs } from "@/lib/caller";
 import { setHaptics, useHaptics } from "@/lib/haptics";
 import { detector } from "@/lib/detector";
-import { setCheckoutHints, useCheckoutHints } from "@/lib/viewPrefs";
 import { Button } from "./bits";
 import { LeaveGame } from "./LeaveGame";
-import { CountChoice, ThemeChoice, Toggle } from "./ViewSettings";
+import { CheckoutChoice, CountChoice, ThemeChoice, Toggle } from "./ViewSettings";
 
 /**
  * Menu at the top left of the scoring screen: what the screen shows, and the
@@ -17,7 +16,6 @@ export function GameMenu({ running, resumable, x01, rules, camera = null, onHist
   const [open, setOpen] = useState<"menu" | "leave" | null>(null);
   const caller = useCallerPrefs();
   const haptics = useHaptics();
-  const checkout = useCheckoutHints();
   const close = () => setOpen(null);
   return (
     <>
@@ -63,7 +61,7 @@ export function GameMenu({ running, resumable, x01, rules, camera = null, onHist
             <div className={`pb-3 text-[22px] font-extrabold ${camera !== null ? "pt-5" : ""}`}>Ansicht</div>
             <ThemeChoice />
             <div className="flex flex-col gap-1 py-3">
-              {x01 && <Toggle label="Checkout-Weg anzeigen" on={checkout} onChange={setCheckoutHints} />}
+              {x01 && <CheckoutChoice />}
               <Toggle label="Caller-Ansage" on={caller.on} onChange={(on) => saveCaller({ ...loadCaller(), on })} />
               <Toggle label="Vibration beim Tippen" on={haptics} onChange={setHaptics} />
             </div>

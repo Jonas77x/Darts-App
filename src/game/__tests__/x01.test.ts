@@ -116,8 +116,12 @@ describe("Checkout", () => {
     expect(checkoutLabel(47, 3)).toBe("15 D16");
     expect(checkoutLabel(50, 3)).toBe("18 D16");
     expect(checkoutLabel(50, 1)).toBe("Bull");
-    // The chart's advice for players who are no pros: the fields next to these do not bust.
-    for (const left of [2, 3]) expect([17, 19, 21, 27].map((r) => checkoutLabel(r, left))).toEqual(["9 D4", "11 D4", "13 D4", "19 D4"]);
+    // Pros leave the best double, amateurs take the way where the fields next to it do not bust.
+    const odd = (level: "pro" | "amateur") => [17, 19, 21, 27].map((r) => checkoutLabel(r, 2, "double", level));
+    expect(odd("pro")).toEqual(["1 D8", "3 D8", "5 D8", "11 D8"]);
+    expect(odd("amateur")).toEqual(["9 D4", "11 D4", "13 D4", "19 D4"]);
+    expect(checkoutLabel(121, 3, "double", "amateur")).toBe("T20 T11 D14");
+    expect(checkoutLabel(50, 1, "double", "amateur")).toBe("Bull");
     // Two darts: the single leaves the Bull.
     expect(checkoutLabel(61, 3)).toBe("T15 D8");
     expect(checkoutLabel(61, 2)).toBe("T11 D14");
@@ -142,10 +146,10 @@ describe("Checkout", () => {
     expect(plan(56, 1, "20", "20")).toBe("16");
   });
 
-  it("finds a valid double-out finish for every finishable score", () => {
+  it.each(["pro", "amateur"] as const)("finds a valid double-out finish for every finishable score (%s)", (level) => {
     const bogey = [159, 162, 163, 165, 166, 168, 169];
     for (let r = 2; r <= 170; r++) {
-      const c = suggestCheckout(r, 3);
+      const c = suggestCheckout(r, 3, "double", level);
       if (bogey.includes(r)) {
         expect(c, String(r)).toBeNull();
         continue;
@@ -154,13 +158,13 @@ describe("Checkout", () => {
       expect(c!.reduce((s, x) => s + x.points, 0)).toBe(r);
       expect(c![c!.length - 1].multiplier).toBe(2);
       for (const left of [1, 2]) {
-        const w = suggestCheckout(r, left);
+        const w = suggestCheckout(r, left, "double", level);
         if (!w) continue;
         expect(w.length, `${r} with ${left}`).toBeLessThanOrEqual(left);
         expect(w.reduce((s, x) => s + x.points, 0)).toBe(r);
         expect(w[w.length - 1].multiplier).toBe(2);
       }
-      for (const left of [1, 2]) expect(nextDarts(r, left)!.length).toBeLessThanOrEqual(left);
+      for (const left of [1, 2]) expect(nextDarts(r, left, "double", [], level)!.length).toBeLessThanOrEqual(left);
     }
   });
 });
