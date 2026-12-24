@@ -1,4 +1,4 @@
-import { RADII, SEGMENTS, polar, type Point } from "@/vision/board";
+import { polar, RADII, SEGMENTS, WIRES, type Point } from "@/vision/board";
 import { applyH, type Mat3 } from "@/vision/homography";
 
 /** Draw the board's wires (rings and segment lines) through a board->screen homography. */
@@ -6,7 +6,7 @@ export function drawBoardWires(ctx: CanvasRenderingContext2D, boardToScreen: Mat
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
-  const rings = [RADII.innerBull, RADII.outerBull, RADII.trebleInner, RADII.trebleOuter, RADII.doubleInner, RADII.doubleOuter];
+  const rings = [WIRES.innerBull, WIRES.outerBull, WIRES.trebleInner, WIRES.trebleOuter, WIRES.doubleInner, WIRES.doubleOuter];
   for (const r of rings) {
     ctx.beginPath();
     for (let a = 0; a <= 360; a += 4) {
@@ -18,8 +18,8 @@ export function drawBoardWires(ctx: CanvasRenderingContext2D, boardToScreen: Mat
   }
   for (let i = 0; i < 20; i++) {
     const a = 9 + 18 * i;
-    const p0 = applyH(boardToScreen, polar(RADII.outerBull, a));
-    const p1 = applyH(boardToScreen, polar(RADII.doubleOuter, a));
+    const p0 = applyH(boardToScreen, polar(WIRES.outerBull, a));
+    const p1 = applyH(boardToScreen, polar(WIRES.doubleOuter, a));
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
     ctx.lineTo(p1.x, p1.y);

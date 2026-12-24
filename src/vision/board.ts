@@ -8,7 +8,7 @@
 
 export type Point = { x: number; y: number };
 
-/** Standard (WDF/PDC) ring radii in millimetres, measured to the wire centres. */
+/** Nominal ring radii in millimetres (rule book: 8 mm of ring between the wires). The view of the board is laid on these. */
 export const RADII = {
   innerBull: 6.35,
   outerBull: 15.9,
@@ -18,6 +18,21 @@ export const RADII = {
   doubleOuter: 170,
   /** Outer edge of the number ring / board. A dart here scores 0. */
   board: 225.5,
+} as const;
+
+/**
+ * Where a field really ends for a dart: the middle of the wire. The 8 mm of a
+ * treble or double lie between two wires, so from middle to middle the ring is
+ * more than 9 mm wide. Measured on pictures of a real board (24 empty views);
+ * darts next to a wire were read as singles with the nominal radii.
+ */
+export const WIRES = {
+  innerBull: 6.9,
+  outerBull: 16.3,
+  trebleInner: 98.1,
+  trebleOuter: 107.2,
+  doubleInner: 161.4,
+  doubleOuter: 170.8,
 } as const;
 
 /** Segment numbers clockwise, starting at the top. */
@@ -58,13 +73,13 @@ export function segmentIndexAtAngle(angleDeg: number): number {
 /** Score for a point in board coordinates (mm). */
 export function scoreAt(p: Point): Score {
   const r = Math.hypot(p.x, p.y);
-  if (r <= RADII.innerBull) return makeScore(25, 2);
-  if (r <= RADII.outerBull) return makeScore(25, 1);
-  if (r > RADII.doubleOuter) return MISS;
+  if (r <= WIRES.innerBull) return makeScore(25, 2);
+  if (r <= WIRES.outerBull) return makeScore(25, 1);
+  if (r > WIRES.doubleOuter) return MISS;
   const angle = (Math.atan2(p.y, p.x) * 180) / Math.PI;
   const segment = SEGMENTS[segmentIndexAtAngle(angle)];
-  if (r > RADII.doubleInner) return makeScore(segment, 2);
-  if (r > RADII.trebleInner && r <= RADII.trebleOuter) return makeScore(segment, 3);
+  if (r > WIRES.doubleInner) return makeScore(segment, 2);
+  if (r > WIRES.trebleInner && r <= WIRES.trebleOuter) return makeScore(segment, 3);
   return makeScore(segment, 1);
 }
 
@@ -127,9 +142,9 @@ export function parseScore(label: string): Score | null {
 /** Distance in mm from a point to the nearest wire (ring or segment line). Small = ambiguous. */
 export function distanceToWire(p: Point): number {
   const r = Math.hypot(p.x, p.y);
-  const rings = [RADII.innerBull, RADII.outerBull, RADII.trebleInner, RADII.trebleOuter, RADII.doubleInner, RADII.doubleOuter];
+  const rings = [WIRES.innerBull, WIRES.outerBull, WIRES.trebleInner, WIRES.trebleOuter, WIRES.doubleInner, WIRES.doubleOuter];
   let d = Math.min(...rings.map((x) => Math.abs(r - x)));
-  if (r > RADII.outerBull && r < RADII.doubleOuter + 2) {
+  if (r > WIRES.outerBull && r < WIRES.doubleOuter + 2) {
     const angle = (Math.atan2(p.y, p.x) * 180) / Math.PI;
     // Segment wires sit at 9 + 18 k degrees.
     const rel = (((angle - 9) % 18) + 18) % 18;
