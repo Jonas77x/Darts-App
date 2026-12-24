@@ -1,15 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useApp } from "@/data/AppProvider";
 import { useColl } from "@/data/hooks";
 import type { StageLength, Tournament } from "@/data/types";
 import { DEFAULT_SETTINGS, type X01Settings } from "@/game/x01";
-import { createTournament, stagesOf } from "@/logic/evening";
+import { createTournament, describeGame, stagesOf } from "@/logic/evening";
 import { byStrength, canBalance, MIN_MATCHES, strengths } from "@/logic/strength";
+import { lengthsFor, understand } from "@/tournament/describe";
+import { buildPlan, type Plan } from "@/tournament/plan";
 import { buildStructure } from "@/tournament/tournament";
 import { Button, Card, SectionTitle, Segmented } from "@/ui/bits";
+import { DescribeToggle, PlanDescription } from "@/ui/PlanDescription";
 import { PlayerPicker } from "@/ui/PlayerPicker";
 import { Field, GameForm, type GameSetup } from "@/ui/SettingsForm";
 import { eveningName, inSeason as inSeasonOf, seasonSettled } from "@/tournament/season";
@@ -38,7 +41,15 @@ export default function NeuesTurnier() {
   const [boards, setBoards] = useState(2);
   const [inSeason, setInSeason] = useState(true);
   const [balanceWish, setBalance] = useState(true);
-  const balanceable = format !== "round_robin" && canBalance(selected, strength);
+  // Own set-up from a description; adjustments by hand win until the text changes.
+  const [own, setOwn] = useState(false);
+  const [text, setText] = useState("");
+  const [adjust, setAdjust] = useState<Partial<Plan>>({});
+  const readText = useDeferredValue(text);
+  const understood = useMemo(() => understand(readText, selected.length), [readText, selected.length]);
+  const plan = useMemo<Plan>(() => ({ ...understood.plan, ...adjust }), [understood, adjust]);
+  // In a single group there is nothing to spread.
+  const balanceable = (own ? plan.groups !== 1 : format !== "round_robin") && canBalance(selected, strength);
   const balance = balanceable && balanceWish;
   // Worked out once, so the preview shows exactly the draw that is created (equal players are shuffled).
   const seeding = useMemo(() => byStrength(selected, strength), [selected, strength]);
@@ -54,18 +65,69 @@ export default function NeuesTurnier() {
 
   // Build the structure up front: the button can explain what is wrong, and we know the rounds.
   const preview = useMemo(() => {
-    if (selected.length < 2) return { problem: "Wähle mindestens 2 Spieler.", stages: [], structure: null };
+    const missing = selected.length < 2 ? "Wähle mindestens 2 Spieler." : null;
+    if (own) {
+      if (understood.empty && Object.keys(adjust).length === 0) return { problem: "Beschreib zuerst, wie ihr spielen wollt.", stages: [], structure: null };
+      // The text may name more players than are picked so far: show the set-up for the number in the text.
+      const count = understood.players ?? selected.length;
+      if (count < 2) return { problem: missing, stages: [], structure: null };
+      const picked = selected.length === count;
+      const names = picked ? (balance ? seeding : selected) : Array.from({ length: count }, (_, i) => `?${i}`);
+      try {
+        const structure = buildPlan(plan, names);
+        return { problem: picked ? missing : `Im Text stehen ${count} Spieler, ausgewählt ${selected.length === 1 ? "ist 1" : `sind ${selected.length}`}.`, stages: stagesOf(structure), structure };
+      } catch (e) {
+        return { problem: (e as Error).message, stages: [], structure: null };
+      }
+    }
+    if (missing) return { problem: missing, stages: [], structure: null };
     try {
       const structure = buildStructure({ format, players: balance ? seeding : selected, groups, advance });
       return { problem: null, stages: stagesOf(structure), structure };
     } catch (e) {
       return { problem: (e as Error).message, stages: [], structure: null };
     }
-  }, [selected, format, groups, advance, balance, seeding]);
+  }, [selected, format, groups, advance, balance, seeding, own, understood, adjust, plan]);
   const problem = preview.problem;
-  const [perStage, setPerStage] = useState(false);
+  const [perStageWish, setPerStage] = useState<boolean | null>(null);
   const [stageLength, setStageLength] = useState<Record<string, StageLength>>({});
-  const lengthOf = (key: string): StageLength => stageLength[key] ?? { legsToWin: settings.legsToWin, setsToWin: settings.setsToWin };
+  // "Finale best of 7" in the description fills in the lengths per round.
+  const textLengths = useMemo(
+    () => (own ? lengthsFor(understood, preview.stages.map((s) => s.key), { legsToWin: settings.legsToWin, setsToWin: settings.setsToWin }) : null),
+    [own, understood, preview.stages, settings.legsToWin, settings.setsToWin],
+  );
+  const perStage = perStageWish ?? textLengths !== null;
+  const lengthOf = (key: string): StageLength => stageLength[key] ?? textLengths?.[key] ?? { legsToWin: settings.legsToWin, setsToWin: settings.setsToWin };
+
+  /** Game, match length and boards named in the text go into the fields below, where they can be changed. */
+  const describe = (next: string) => {
+    const was = understand(text, selected.length);
+    const now = understand(next, selected.length);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    setText(next);
+    setAdjust({});
+    if (now.boards !== null && now.boards !== was.boards) setBoards(now.boards);
+    if (!same([was.mode, was.settings, was.lengths.all], [now.mode, now.settings, now.lengths.all]))
+      setSetup((s) => {
+        const mode = now.mode ?? s.mode;
+        const merged = { ...s.settings, ...now.settings, ...now.lengths.all };
+        return { ...s, mode, settings: mode === "x01" ? merged : { ...merged, setsToWin: 0 } };
+      });
+    if (!same(was.lengths, now.lengths)) {
+      setStageLength({});
+      setPerStage(null);
+    }
+  };
+  const gameInText = understood.mode !== null || Object.keys(understood.settings).length > 0 || !!understood.lengths.all;
+  // Only the rounds that differ from the match length below.
+  const longer = textLengths ? preview.stages.filter((s) => lengthText(lengthOf(s.key)) !== lengthText(settings)) : [];
+  const alsoRead = [
+    ...(gameInText ? [`Gespielt wird ${describeGame({ mode: setup.mode, settings })}.`] : []),
+    ...(longer.length > 0 ? [`${longer.map((s) => `${s.label} ${lengthText(lengthOf(s.key))}`).join(", ")}.`] : []),
+    ...(understood.boards !== null ? [boards === 1 ? "Auf einer Scheibe." : `Auf ${boards} Scheiben.`] : []),
+  ];
+
+  const setsTree = own ? plan.groups === 0 : format === "ko";
 
   const create = async () => {
     if (problem) return;
@@ -80,6 +142,7 @@ export default function NeuesTurnier() {
         balanced: balance,
         groups,
         advance,
+        plan: own ? plan : undefined,
         settings,
         mode: setup.mode,
         modeOpts: setup.modeOpts,
@@ -123,21 +186,26 @@ export default function NeuesTurnier() {
 
           <SectionTitle right={<span className="num">{selected.length}</span>}>Spieler</SectionTitle>
           {players && <PlayerPicker players={players} selected={selected} onChange={setSelected} />}
-          <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} {format === "round_robin" ? "Bei ungerader Zahl setzt immer einer aus." : "Geht die Zahl nicht auf, bekommen einzelne ein Freilos: Sie kommen ohne Spiel eine Runde weiter."}</p>
+          <p className="px-1 pt-2 text-[13px] text-mut">{balance ? "Gesetzt nach Stärke." : "Die Auslosung ist zufällig."} {own ? "" : format === "round_robin" ? "Bei ungerader Zahl setzt immer einer aus." : "Geht die Zahl nicht auf, bekommen einzelne ein Freilos: Sie kommen ohne Spiel eine Runde weiter."}</p>
 
           <SectionTitle right={<TournamentInfo structure={preview.structure} boards={boards} balanced={balance} />}>Modus</SectionTitle>
           <Card className="flex flex-col gap-3 p-3">
             <Segmented
               label="Modus"
-              value={format}
-              onChange={setFormat}
+              value={own ? ("own" as Tournament["format"]) : format}
+              onChange={(f) => {
+                setFormat(f);
+                setOwn(false);
+              }}
               options={[
                 { value: "ko", label: "K.-o." },
                 { value: "groups_ko", label: "Gruppen + K.-o." },
                 { value: "round_robin", label: "Jeder gg. Jeden" },
               ]}
             />
-            {format === "groups_ko" && (
+            <DescribeToggle active={own} onClick={() => setOwn(true)} />
+            {own && <PlanDescription text={text} onText={describe} understood={understood} plan={plan} adjusted={adjust} onAdjust={(p) => setAdjust({ ...adjust, ...p })} structure={preview.structure} problem={preview.problem} count={understood.players ?? selected.length} also={alsoRead} />}
+            {!own && format === "groups_ko" && (
               <>
                 <Field label="Gruppen">
                   <Segmented label="Gruppen" value={String(groups)} onChange={(v) => setGroups(Number(v))} options={["2", "3", "4"].map((v) => ({ value: v, label: v }))} />
@@ -147,14 +215,14 @@ export default function NeuesTurnier() {
                 </Field>
               </>
             )}
-            {format !== "round_robin" && (
+            {(own ? plan.groups !== 1 && preview.structure : format !== "round_robin") && (
               <label className="flex min-h-[44px] items-center justify-between gap-3 px-1 text-[16px]">
                 <span>
-                  {format === "ko" ? "K.-o.-Baum nach Stärke setzen" : "Gruppen nach Stärke ausgleichen"}
+                  {setsTree ? "K.-o.-Baum nach Stärke setzen" : "Gruppen nach Stärke ausgleichen"}
                   <span className="block text-[13px] text-mut">
                     {!balanceable
                       ? `Geht, sobald die meisten mindestens ${MIN_MATCHES} Matches gespielt haben. Bis dahin wird ausgelost.`
-                      : format === "ko"
+                      : setsTree
                         ? "Die Stärksten (nach Average) treffen erst spät aufeinander, wie bei den Profis."
                         : "Die Stärksten (nach Average) kommen in verschiedene Gruppen, so sind alle Gruppen gleich stark."}
                   </span>
@@ -223,4 +291,9 @@ export default function NeuesTurnier() {
       </div>
     </Shell>
   );
+}
+
+/** "Bo5", or "Bo3 Sets". */
+function lengthText(l: StageLength): string {
+  return l.setsToWin > 0 ? `Bo${l.setsToWin * 2 - 1} Sets` : `Bo${l.legsToWin * 2 - 1}`;
 }
