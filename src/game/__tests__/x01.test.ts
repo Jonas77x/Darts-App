@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseScore } from "@/vision/board";
-import { addDart, addTotal, correctDart, DEFAULT_SETTINGS, playMatch, undo, type Turn, type X01Settings } from "../x01";
+import { addDart, addTotal, correctDart, DEFAULT_SETTINGS, playMatch, turnEnd, undo, type Turn, type X01Settings } from "../x01";
 import { checkoutLabel, nextDarts, suggestCheckout } from "../checkout";
 import { average, checkoutRate, matchStats } from "../stats";
 import { replay } from "../replay";
@@ -177,5 +177,33 @@ describe("replay", () => {
     expect(replay({ ...g, turns: g.turns.map((t) => ({ ...t })) })).toBe(first);
     const fixed = replay({ ...g, turns: [{ kind: "total", total: 100, darts: 3 }, g.turns[1]] });
     expect(fixed.remaining[0]).toBe(80);
+  });
+});
+
+describe("turnEnd", () => {
+  const all = (m: ReturnType<typeof playMatch>) => m.legs.flatMap((l) => l.turns);
+
+  it("shows the finished turn before the next player comes", () => {
+    const m = playMatch(s501, 2, [darts("T20", "20", "5"), darts("20", "20", "20")]);
+    const e = turnEnd(m, all(m)[1]);
+    expect(e.current).toBe(1);
+    expect(e.currentDarts.map((x) => x.label)).toEqual(["20", "20", "20"]);
+    expect(e.remaining).toEqual([416, 441]);
+  });
+
+  it("keeps the leg that was just won, also when it was the match", () => {
+    const solo = [nine[0], darts("1", "1", "1"), nine[1], darts("1", "1", "1"), nine[2]];
+    const m = playMatch(s501, 2, solo);
+    expect(m.remaining).toEqual([501, 501]);
+    expect(turnEnd(m, all(m)[4])).toMatchObject({ remaining: [0, 495], current: 0, legsTotal: [1, 0], winner: null });
+    const over = playMatch({ ...s501, legsToWin: 1 }, 2, solo);
+    expect(over.winner).toBe(0);
+    expect(turnEnd(over, all(over)[4])).toMatchObject({ remaining: [0, 495], current: 0, winner: null });
+  });
+
+  it("shows the darts of a bust up to the one that was too much", () => {
+    const m = playMatch({ ...s501, start: 41 }, 2, [darts("20", "20", "5")]);
+    expect(turnEnd(m, all(m)[0])).toMatchObject({ current: 0, remaining: [41, 41] });
+    expect(turnEnd(m, all(m)[0]).currentDarts).toHaveLength(2);
   });
 });

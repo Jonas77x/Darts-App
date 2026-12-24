@@ -182,8 +182,9 @@ function message({ count: { state, visit, held, leftovers }, over, bot, nextName
   if (bot) return { text: `${bot} wirft …` };
   if (/Kamera|gedreht|fehl/.test(state.status)) return { text: state.status, tone: "warn" };
   const next = nextName ? `Dann ${nextName}` : undefined;
-  if (over === "won") return { text: "Leg gewonnen!", sub: next ?? "Darts ziehen", tone: "good" };
-  if (over === "bust") return { text: "Überworfen, Darts ziehen", sub: next, tone: "warn" };
+  // A bot's darts, and typed ones, do not stick in the board.
+  if (over === "won") return { text: "Leg gewonnen!", sub: next ?? (visit ? "Darts ziehen" : undefined), tone: "good" };
+  if (over === "bust") return { text: visit ? "Überworfen, Darts ziehen" : "Überworfen", sub: next, tone: "warn" };
   if (held || leftovers || (visit && visit.phase !== "throwing")) return { text: "Darts ziehen", sub: next };
   if (onStarter) return { text: "Wer beginnt?", starter: true };
   return null;
@@ -224,7 +225,7 @@ function Ribbon(p: Props & { thrown: number }) {
             <span className="truncate">{player?.name ?? "?"}</span>
             <Flag code={player?.flag} showCode={false} big />
           </span>
-          <small>{p.note ?? `Dart ${Math.min(3, p.thrown + 1)}`}</small>
+          <small>{p.nextName ? `Dann ${p.nextName}` : (p.note ?? `Dart ${Math.min(3, p.thrown + 1)}`)}</small>
         </>
       )}
     </div>

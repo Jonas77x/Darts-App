@@ -189,6 +189,21 @@ export function playMatch(settings: X01Settings, players: number, turns: Turn[],
   return { settings, players, legs, sets, legsInSet, legsTotal, remaining, current, currentDarts, winner, opened };
 }
 
+/** The match as this finished turn left it, before the next one: what stays on the screen for a moment. */
+export function turnEnd(m: MatchState, t: TurnResult): MatchState {
+  const leg = m.legs.find((l) => l.turns.includes(t));
+  if (!leg) return m;
+  return {
+    ...m,
+    // the next leg may have begun already
+    remaining: m.remaining.map((_, p) => leg.turns.findLast((x) => x.player === p && x.index <= t.index)?.remainingAfter ?? m.settings.start),
+    opened: leg.winner === null ? m.opened : m.opened.map(() => true),
+    current: t.player,
+    currentDarts: t.turn.kind === "darts" ? t.turn.darts.slice(0, t.dartsThrown) : [],
+    winner: null,
+  };
+}
+
 function scoreTurn(s: X01Settings, turn: Turn, before: number, openedIn: boolean) {
   const floor = minRemaining(s.out);
   if (turn.kind === "total") {

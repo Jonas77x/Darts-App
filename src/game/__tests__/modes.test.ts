@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeScore } from "@/vision/board";
 import type { Turn } from "../x01";
-import { aimPlan, modeAim, playMode } from "../modes";
+import { aimPlan, modeAim, modeTurnEnd, playMode } from "../modes";
 
 const T = (...labels: string[]): Turn => ({
   kind: "darts",
@@ -149,5 +149,30 @@ describe("9 Darts Double Out", () => {
     expect(aimPlan(nine(T("1")), {})).toHaveLength(2);
     const last = nine(T("0", "0", "0"), T("0", "0", "0"), T("1"));
     expect(aimPlan(last, {})).toBeNull();
+  });
+});
+
+describe("modeTurnEnd", () => {
+  const end = (m: ReturnType<typeof playMode>) => modeTurnEnd(m, m.legs.flatMap((l) => l.turns).findLast((t) => !t.open)!);
+
+  it("stays in the round the turn was thrown in", () => {
+    const m = end(playMode("shanghai", {}, 1, 2, [T("1", "0", "1")]));
+    expect(m).toMatchObject({ current: 0, leg: { score: [2, 0], turnsDone: [0, 0] } });
+    expect(m.currentDarts).toHaveLength(3);
+  });
+
+  it("9 Darts Double Out: the attempt that just ended", () => {
+    const failed = playMode("nine", {}, 1, 1, [T("1", "1", "1"), T("1", "1", "1"), T("1", "1", "1")]);
+    expect(failed.leg).toMatchObject({ left: 121, attempts: 1, turnsDone: 0 });
+    expect(end(failed).leg).toMatchObject({ target: 121, left: 112, attempts: 0, turnsDone: 2 });
+    // second attempt, second turn: a bust leaves what was there before
+    const bust = playMode("nine", {}, 1, 1, [T("1", "1", "1"), T("1", "1", "1"), T("1", "1", "1"), T("20", "20", "20"), T("T20")]);
+    expect(end(bust).leg).toMatchObject({ left: 61, attempts: 1, turnsDone: 1 });
+  });
+
+  it("keeps the board of a leg that was just won", () => {
+    const m = playMode("cricket", {}, 2, 2, [T("T20", "T19", "T18"), T("0", "0", "0"), T("T17", "T16", "T15"), T("0", "0", "0"), T("D25", "25")]);
+    expect(m.leg).toMatchObject({ marks: [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]] });
+    expect(end(m)).toMatchObject({ current: 0, legsTotal: [1, 0], leg: { marks: [[3, 3, 3, 3, 3, 3, 3], [0, 0, 0, 0, 0, 0, 0]] } });
   });
 });
