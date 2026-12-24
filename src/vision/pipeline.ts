@@ -4,6 +4,7 @@ import { alignToReference, type AlignResult } from "./align";
 import { autoCalibrate, GOOD_QUALITY, rotatePoints } from "./autocalib";
 import { applyH, computeHomography, mul3, scaleImageSide, type Mat3 } from "./homography";
 import { warpPerspective, type RGBAImage } from "./image";
+import { SAME_EDGES } from "./light";
 import { MotionGate, type MotionState } from "./motion";
 import { snapToBoard, type SnapResult } from "./snap";
 import { DartTracker, waitsForPull, type TrackedDart, type TrackerEvent } from "./tracker";
@@ -204,12 +205,19 @@ export class StationPipeline {
     }
     const fresh = res.events.flatMap((e) => (e.type === "dart" && e.dart.tip ? [{ dart: e.dart, classic: boardToCanonical(this.view, e.dart.tip) }] : []));
     if (!fresh.length) return res;
+    const again = res.events.flatMap((e) => (e.type === "dart" && e.again ? [e.dart] : []));
     const model = this.tipModel ? await refineNewDarts(this.tipModel, this.tracker, this.view, before, after, res.events) : null;
     if (model) res.events = model.events;
     for (const { dart, classic } of fresh) {
       if (!res.events.some((e) => e.type === "dart" && e.dart === dart)) continue;
       this.keepCrop(dart, dart.pixels, dart.source === "late" ? this.tracker.withoutDart(after, dart) : before, after, classic, model?.answers.get(dart.id) ?? null);
     }
+    // for everybody else a dart that was looked at once more is no new dart
+    const { visit } = this.tracker;
+    res.events = [
+      ...res.events.map((e): TrackerEvent => (e.type === "dart" && e.again ? { type: "dart-updated", visit, dart: e.dart, before: e.again } : e)),
+      ...again.filter((dart) => !visit.darts.includes(dart)).map((dart): TrackerEvent => ({ type: "dart-retracted", visit, dart })),
+    ];
     return res;
   }
 
@@ -384,8 +392,12 @@ export const MODEL_MIN_CONFIDENCE = 0.15;
 /** Below this the tip counts as unsure and the station asks the player to check it. */
 export const MODEL_SURE = 0.55;
 
-/** Below this the model is sure that no dart landed there. */
-export const MODEL_NO_DART = 0.03;
+/** Below this the model sees no dart at all. Real throws: at least 0.17 for every dart, at most 0.11 for changes of the light. */
+export const MODEL_NO_DART = 0.13;
+/** Then so many edges that stayed the same are enough to say that only the light changed (real darts: at most 0.50). */
+const SOME_EDGES = 0.6;
+/** Below this the model is sure enough that something on the number ring is no dart, whatever it looks like. */
+const MODEL_ONLY_RING = 0.03;
 /** Outside this radius (mm) there is only the number ring. */
 const RING_FROM_MM = 190;
 
@@ -404,8 +416,7 @@ const SAME_DART_MM = 4;
 /**
  * Let the tip model measure every new dart in `events` and drop what is no
  * dart: the shadow or flight of a dart that came apart into two changes, and
- * movements of the shiny number ring (when darts are pulled or the phone
- * shakes). Those must not take the place of a real dart.
+ * changes of the light. Those must not take the place of a real dart.
  */
 export async function refineNewDarts(
   run: RunModel,
@@ -425,7 +436,8 @@ export async function refineNewDarts(
   const drop = new Set<TrackedDart>();
   for (const d of [...darts].sort((a, b) => (sure(b) ?? 0) - (sure(a) ?? 0))) {
     const p = answers.get(d.id);
-    if (p && p.confidence >= MODEL_MIN_CONFIDENCE) {
+    if (p && nothingLanded(tracker, view, d, p.confidence, after)) drop.add(d);
+    else if (p && p.confidence >= MODEL_MIN_CONFIDENCE) {
       const tip = canonicalToBoard(view, p.tip.x, p.tip.y);
       if (kept.some((k) => k.tip && Math.hypot(k.tip.x - tip.x, k.tip.y - tip.y) < SAME_DART_MM)) {
         drop.add(d);
@@ -437,12 +449,23 @@ export async function refineNewDarts(
       if (inFront.length) tracker.hide(d, inFront);
       else if (p.confidence >= HIDDEN_BELOW) tracker.learnLength(d);
       kept.push(d);
-    } else if (p && ((p.confidence < MODEL_MIN_CONFIDENCE && kept.length > 0) || (p.confidence < MODEL_NO_DART && onlyOnRing(view, d)))) drop.add(d);
+    } else if (p && kept.length > 0) drop.add(d);
   }
   if (!drop.size) return { events, answers };
   for (const d of drop) tracker.removeDart(d.id);
   const complete = tracker.visit.phase === "complete";
   return { events: events.filter((e) => !(e.type === "dart" && drop.has(e.dart)) && (complete || e.type !== "visit-complete")), answers };
+}
+
+/**
+ * Did only the light change, or the number ring move? The less the model sees
+ * of a dart, the fewer edges have to be where they were. A dart that the model
+ * cannot see, hidden behind another one, still brings edges of its own.
+ */
+function nothingLanded(tracker: DartTracker, view: CanonicalView, d: TrackedDart, sure: number, after: RGBAImage): boolean {
+  if (sure >= NO_TIP_SEEN) return false;
+  if (sure < MODEL_ONLY_RING && onlyOnRing(view, d)) return true;
+  return tracker.edgesLeft(d, after) >= (sure < MODEL_NO_DART ? SOME_EDGES : SAME_EDGES);
 }
 
 /** Does the change lie completely outside, on the number ring? */
