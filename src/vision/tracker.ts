@@ -89,7 +89,8 @@ export type Visit = {
 };
 
 export type TrackerEvent =
-  | { type: "dart"; visit: Visit; dart: TrackedDart }
+  /** A new dart; `again`: the one of the last picture, measured once more now that it is sharp (what it counted then). */
+  | { type: "dart"; visit: Visit; dart: TrackedDart; again?: Score }
   | { type: "visit-complete"; visit: Visit }
   | { type: "pulling"; visit: Visit; missing: number }
   | { type: "dart-removed"; visit: Visit; dart: TrackedDart }
@@ -116,6 +117,20 @@ export type TrackerOptions = {
 
 /** A "dart" that is gone again within this time was a flicker. */
 const FLICKER_MS = 1500;
+
+/**
+ * A dart may be photographed while it still trembles, or while the camera
+ * blends it in: translucent and blurred. If its spot changes once more within
+ * this time, it is the same dart, only sharp now.
+ */
+const LANDING_MS = 1200;
+/** Such a change stays this close (mm) to the first picture of the dart ... */
+const LANDING_MM = 3;
+/** ... with at least this share of its pixels. */
+const LANDING_SHARE = 0.8;
+
+/** Smaller changes (mm²) are no darts. */
+const MIN_DART_MM2 = 25;
 
 /** So much of a dart (mm) can be behind another one, and so far from the visible part that one may begin. */
 const MAX_HIDDEN_MM = 60;
@@ -148,6 +163,8 @@ export class DartTracker {
   private occludedCount = 0;
   /** Still pictures in a row with all known darts pulled but the board not quite like the empty one. */
   private quietPulled = 0;
+  /** The darts that landed last, when, and the picture before. */
+  private landing: { darts: TrackedDart[]; at: number; before: RGBAImage } | null = null;
   private classes: Uint8Array;
   private colours: BoardColours | null = null;
   private coloursOf: RGBAImage | null = null;
@@ -189,6 +206,7 @@ export class DartTracker {
     this.previous = frame;
     this.visit = this.newVisit();
     this.quietPulled = 0;
+    this.landing = null;
   }
 
   /** The same empty board in a better lined up picture: compare new pictures with this one. The visit goes on. */
@@ -275,10 +293,12 @@ export class DartTracker {
     const compsA = components(added, dP.width, dP.height, 2).filter((c) => c.area / mm2 >= 1);
     const parts = nearLarge(compsA, mm2, pxPerMm(this.view));
     const groups = groupAlongRays(parts, dP.width, this.foot, 6, 90 * pxPerMm(this.view)).map(mergeComponents);
+    if (timeMs !== undefined && !events.length && this.stillLanding(groups, timeMs)) return this.lookAgain(frame, timeMs);
+    const before = this.previous;
     const revealed: Int32Array[] = [];
     for (const comp of groups) {
       const areaMm = comp.area / mm2;
-      if (areaMm < 25 || areaMm > 9000) continue;
+      if (areaMm < MIN_DART_MM2 || areaMm > 9000) continue;
       // Not a new dart but bare board where the empty picture still had
       // something (a dart that was in the board when the station started).
       if (this.revealsBoard(comp.pixels, frame)) {
@@ -332,6 +352,8 @@ export class DartTracker {
     }
 
     for (const px of revealed) this.patchEmpty(px, frame);
+    const landed = events.flatMap((e) => (e.type === "dart" ? [e.dart] : []));
+    if (landed.length && timeMs !== undefined) this.landing = { darts: landed, at: timeMs, before };
 
     // 3. Board empty again after pulling: visit done.
     if (this.visit.phase === "pulling") {
@@ -356,6 +378,41 @@ export class DartTracker {
       }
     }
     this.previous = frame;
+    return events;
+  }
+
+  /** Is one of the changes a dart that appeared only a moment ago and looks different now? */
+  private stillLanding(changes: Component[], timeMs: number): boolean {
+    const l = this.landing;
+    if (!l || timeMs < l.at || timeMs - l.at > LANDING_MS || this.visit.phase === "pulling") return false;
+    l.darts = l.darts.filter((d) => this.visit.darts.includes(d) && !d.removed);
+    if (!l.darts.length || l.darts.some((d) => d.corrected || d.picked)) return false;
+    const { width: w, height: h } = l.before;
+    const place = new Uint8Array(w * h);
+    for (const d of l.darts) for (const i of d.pixels) place[i] = 1;
+    const near = dilate(place, w, h, Math.round(LANDING_MM * pxPerMm(this.view)));
+    return changes.some((c) => c.area >= MIN_DART_MM2 * MM2(this.view) && coverage(c.pixels, near) >= LANDING_SHARE);
+  }
+
+  /** Forget the first, blurred picture of the darts that landed last and find them anew in this one. */
+  private lookAgain(frame: RGBAImage, timeMs: number): TrackerEvent[] {
+    const { darts, at, before } = this.landing!;
+    const complete = this.visit.phase === "complete";
+    for (const d of darts) this.removeDart(d.id);
+    this.landing = null;
+    this.previous = before;
+    const events = this.process(frame, timeMs).filter((e) => !complete || e.type !== "visit-complete");
+    const landing = this.landing as DartTracker["landing"];
+    if (landing) landing.at = at;
+    for (const dart of darts) {
+      const share = (e: TrackerEvent) => (e.type === "dart" && !e.again ? overlapFraction(dart.pixels, e.dart.pixels) : 0);
+      const e = events.reduce((a, b) => (share(b) > share(a) ? b : a), events[0]);
+      if (e?.type === "dart" && share(e) > 0) {
+        e.dart.id = dart.id;
+        e.dart.seenAt = dart.seenAt;
+        e.again = dart.score;
+      } else events.push({ type: "dart-retracted", visit: this.visit, dart });
+    }
     return events;
   }
 
@@ -476,6 +533,11 @@ export class DartTracker {
     const w = this.view.size, edge = w / 2 - 6;
     if (pixels.some((i) => Math.hypot((i % w) + 0.5 - w / 2, ((i / w) | 0) + 0.5 - w / 2) > edge)) return false;
     return sameEdges(earlier, frame, pixels) >= SAME_EDGES;
+  }
+
+  /** How well the edges in the place of this dart match the picture without it: this visit's empty board or the last picture (1 = all the same). */
+  edgesLeft(d: TrackedDart, frame: RGBAImage): number {
+    return Math.max(...[this.empty, d.source === "late" ? null : this.lastBefore].map((earlier) => (earlier ? sameEdges(earlier, frame, d.pixels) : 0)));
   }
 
   /** Copy the given spot (a little enlarged) of the current picture into the empty board picture. */
@@ -699,6 +761,7 @@ export class DartTracker {
     this.history.push(this.visit);
     this.visit = this.newVisit();
     this.quietPulled = 0;
+    this.landing = null;
   }
 
   private missingDart(): TrackedDart {
