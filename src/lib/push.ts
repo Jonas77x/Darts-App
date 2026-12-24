@@ -6,19 +6,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { VAPID_PUBLIC_KEY } from "@/data/config";
+import { isIos, isStandalone } from "./homescreen";
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export type PushState = "unsupported" | "needs-homescreen" | "denied" | "off" | "on";
-
-export function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
-function isIos(): boolean {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent);
-}
 
 export async function pushState(): Promise<PushState> {
   if (typeof window === "undefined") return "unsupported";

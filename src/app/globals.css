@@ -203,6 +203,48 @@ body:has(.app[data-theme="dark"]) {
   .app .login-form, .app .login-bar { zoom: 1.25; }
 }
 
+/* The introduction: a card at the bottom of the phone, in the middle of larger screens.
+   On its side the phone has little height: heading on the left, explanation and buttons on the right.
+   Should a very small screen still be too low, only the middle part scrolls. */
+.app .tour {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.6);
+  padding: max(env(safe-area-inset-top), 12px) max(env(safe-area-inset-right), 16px) max(env(safe-area-inset-bottom), 16px) max(env(safe-area-inset-left), 16px);
+}
+.app .tour-card { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 460px; max-height: 100%; padding: 24px 20px 20px; overflow: hidden; }
+.app .tour-head, .app .tour-foot { position: relative; flex: none; }
+.app .tour-title { font-size: 34px; font-weight: 800; line-height: 1.05; text-transform: uppercase; }
+.app .tour-body { position: relative; flex: 0 1 auto; min-height: 0; margin-top: 12px; overflow-y: auto; }
+.app .tour-foot { margin-top: 20px; }
+.app .tour-dots { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 16px; }
+@media (min-width: 640px) { .app .tour { align-items: center; } }
+@media (orientation: portrait) and (max-height: 600px) {
+  .app .tour-icon { display: none; }
+  .app .tour-foot { margin-top: 14px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .tour-card { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 0.85fr) minmax(0, 1fr); column-gap: 28px; max-width: 780px; padding: 20px; }
+  .app .tour-head { grid-row: 1 / 3; }
+  .app .tour-title { font-size: 30px; }
+  .app .tour-body { margin-top: 20px; }
+  .app .tour-foot { position: static; margin-top: 14px; }
+  /* Beside the icon: below, long texts on small phones would reach them. */
+  .app .tour-dots { position: absolute; left: 92px; top: 45px; margin: 0; }
+  .app .tour-card > .streak { width: 110px; margin-top: -8px; }
+  .app .tour-card > .streak + .streak { display: none; }
+  .app .tour .home-steps { gap: 8px; font-size: 15px; }
+}
+
+/* Putting the app on the home screen: numbered steps with the keys as they look on the phone.
+   Stands on the graphite plate (tour) and on a light card (settings), so everything follows the text colour. */
+.app .home-steps { display: flex; flex-direction: column; gap: 10px; font-size: 15.5px; font-weight: 500; line-height: 1.45; }
+.app .home-steps li { display: flex; gap: 10px; }
+.app .home-no { flex: none; width: 24px; height: 24px; margin-top: 1px; display: grid; place-items: center; background: var(--a-acc); color: var(--a-acc-ink); font-size: 14px; font-weight: 900; line-height: 1; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); padding-right: 3px; }
+.app .home-key { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -3px 1px; border-radius: 7px; vertical-align: middle; background: color-mix(in srgb, currentColor 16%, transparent); }
+.app .home-key svg { width: 17px; height: 17px; }
+.app .home-icon { display: inline-block; width: 26px; height: 26px; margin: -3px 1px; border-radius: 6px; vertical-align: middle; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.app .home-note { display: block; font-size: 13.5px; line-height: 1.35; opacity: 0.78; }
+.app .home-done { font-size: 15.5px; font-weight: 600; line-height: 1.45; }
+
 /* Shell: tab bar at the bottom in portrait; graphite menu on the left in landscape.
    In landscape every page shares one grid: --page-x is the distance from the menu to the content,
    and the page header starts its text at exactly the same line. */

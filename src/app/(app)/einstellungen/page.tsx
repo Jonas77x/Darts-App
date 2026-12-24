@@ -3,22 +3,19 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/data/AppProvider";
-import { disablePush, enablePush, isStandalone, pushState, type PushState } from "@/lib/push";
+import { useHomeWay } from "@/lib/homescreen";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { CallerSettings } from "@/ui/CallerSettings";
 import { setHaptics, useHaptics } from "@/lib/haptics";
+import { HomeScreenSteps } from "@/ui/HomeScreen";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { openTour } from "@/ui/Tour";
 import { CheckoutChoice, CountChoice, ThemeChoice, Toggle } from "@/ui/ViewSettings";
 
 export default function Einstellungen() {
   const { online } = useApp();
-  const [standalone, setStandalone] = useState(true);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read device settings once after mount
-    setStandalone(isStandalone());
-  }, []);
+  const homeWay = useHomeWay();
 
   return (
     <Shell>
@@ -41,15 +38,12 @@ export default function Einstellungen() {
           <div className="order-1 flex flex-col wide:order-none">
             {online && <Notifications />}
 
-            {!standalone && (
+            {homeWay !== "none" && (
               <>
-                <SectionTitle>Vollbild auf dem iPhone</SectionTitle>
-                <Card className="p-4 text-[15px] leading-relaxed">
-                  <ol className="list-decimal pl-5">
-                    <li>Unten in Safari auf „Teilen“ tippen (Quadrat mit Pfeil).</li>
-                    <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
-                    <li>Die App ab jetzt über das neue Symbol öffnen: Sie läuft dann im Vollbild, auch quer.</li>
-                  </ol>
+                <SectionTitle>Auf den Homebildschirm</SectionTitle>
+                <Card className="p-4">
+                  <p className="mb-3 text-[15px] leading-snug">Erst als Symbol auf deinem Homebildschirm läuft die App richtig: im Vollbild, auch quer, und mit Mitteilungen.</p>
+                  <HomeScreenSteps way={homeWay} />
                 </Card>
               </>
             )}
@@ -123,7 +117,7 @@ function Notifications() {
     on: "An: Du bekommst eine Nachricht, wenn in deinem Turnier ein Match vorbei ist.",
     off: "Aus. Schalte sie ein, wenn du Turniere leitest.",
     denied: "Blockiert. Erlaube Mitteilungen für diese App in den iPhone-Einstellungen.",
-    "needs-homescreen": "Auf dem iPhone gehen Mitteilungen nur, wenn die App auf dem Home-Bildschirm liegt (siehe unten).",
+    "needs-homescreen": "Auf dem iPhone gehen Mitteilungen nur, wenn du die App vom Homebildschirm öffnest (siehe unten).",
     unsupported: "Dieser Browser kann keine Mitteilungen.",
   };
   return (
