@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    // copied there by scripts/copy-ort.mjs
+    "public/ort/**",
     "build/**",
     "next-env.d.ts",
     "supabase/**",

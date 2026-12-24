@@ -3,6 +3,7 @@ import { canonicalToBoard, boardToCanonical, pxPerMm, type CanonicalView } from 
 import { boardColours, fieldClasses, revealsBoard, type BoardColours } from "./boardModel";
 import { components, coverage, diffImages, dilate, type Component, type DiffResult } from "./diff";
 import type { RGBAImage } from "./image";
+import { SAME_EDGES, sameEdges } from "./light";
 import { estimateTip, groupAlongRays, mergeComponents } from "./tip";
 
 /**
@@ -122,8 +123,14 @@ const HIDDEN_GAP_MM = 8;
 /** Darts lean to the side: the line to the camera may pass this far (mm) beside the covering dart. */
 const BESIDE_MM = 5;
 
+/** A pulled dart covered a little more (mm) than the pixels it changed clearly. */
+const COVER_MARGIN_MM = 3;
+
 /** No dart, not even with its shadow, covers more of the picture than this. */
 const MAX_DART_MM2 = 6000;
+
+/** Flares of the shiny number ring are small; a larger change is worth a look in any case. */
+const MAX_FLARE_MM2 = 500;
 
 const MM2 = (view: CanonicalView) => pxPerMm(view) ** 2;
 
@@ -228,7 +235,7 @@ export class DartTracker {
     const dE = diffImages(this.empty, frame, this.diffOpts());
 
     // 1. Known darts that are gone now.
-    let removedNow = 0;
+    const removedNow: TrackedDart[] = [];
     const pulled = this.pulledFromFront(frame, dE.mask);
     for (const d of [...this.visit.darts]) {
       if (d.removed || !d.pixels.length) continue;
@@ -244,17 +251,17 @@ export class DartTracker {
           continue;
         }
         d.removed = true;
-        removedNow++;
+        removedNow.push(d);
         if (this.visit.phase !== "pulling") this.startPulling(events);
         events.push({ type: "dart-removed", visit: this.visit, dart: d });
       }
     }
     // A pulled dart may have hidden the tip of another one: look again.
     const uncovered = this.uncovered();
-    if (removedNow > 0) {
+    if (removedNow.length > 0) {
       // what shows up where it was belongs to the dart behind it, not to a new one
       for (const d of uncovered) d.pixels = this.areaOf(d, dE.mask) ?? d.pixels;
-      this.refineRevealedTips(dE, events);
+      this.refineRevealedTips(dE, removedNow, events);
     }
 
     // 2. New darts: changed since the previous still image AND different from the empty board.
@@ -290,6 +297,8 @@ export class DartTracker {
         behind.pixels = mergePixels(behind.pixels, comp.pixels);
         continue;
       }
+      // Nothing landed there, only the light changed (on the board or on a dart that is in it).
+      if (this.onlyLight(comp.pixels, frame, this.empty) || this.onlyLight(comp.pixels, frame, this.previous)) continue;
       const realDarts = this.visit.darts.filter((d) => d.source !== "missing").length;
       if (realDarts >= this.dartsPerVisit) continue;
       const est = this.locateTip(comp, dP, rawNoShadow);
@@ -334,7 +343,7 @@ export class DartTracker {
           this.patchEmpty(c.pixels, frame);
           return false;
         }
-        return true;
+        return !this.onlyLight(c.pixels, frame, this.empty);
       });
       // All known darts pulled and the picture is quiet, but it still differs
       // a little from the old empty board (a moved surround, light change):
@@ -399,14 +408,20 @@ export class DartTracker {
    * After a dart was pulled, the tips of the remaining darts may be visible
    * for the first time. Re-measure each remaining dart along its own axis in
    * the difference to the empty board; if its tip now reaches further
-   * towards the camera, it was covered before: take the new position.
+   * towards the camera, and the pulled dart was in front of that stretch, it
+   * was covered before: take the new position.
    */
-  private refineRevealedTips(dE: DiffResult, events: TrackerEvent[]): void {
+  private refineRevealedTips(dE: DiffResult, pulled: TrackedDart[], events: TrackerEvent[]): void {
     const ppm = pxPerMm(this.view);
     const w = dE.width;
+    const place = new Uint8Array(dE.mask.length);
+    for (const o of pulled) for (const i of o.pixels) place[i] = 1;
+    const covered = dilate(place, w, dE.height, Math.round(COVER_MARGIN_MM * ppm));
     for (const d of this.visit.darts) {
       if (d.removed || !d.tip || !d.axis || d.corrected || d.measured || !d.pixels.length) continue;
       const tip = boardToCanonical(this.view, d.tip);
+      // what belongs to the darts beside it does not make it longer
+      const beside = new Set(this.others(d).flatMap((o) => Array.from(o.pixels)));
       const ax = d.axis.x, ay = d.axis.y;
       const lenPx = (d.length ?? 150) * ppm;
       const pix: number[] = [];
@@ -417,7 +432,7 @@ export class DartTracker {
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const i = y * w + x;
-          if (!dE.mask[i]) continue;
+          if (!dE.mask[i] || beside.has(i)) continue;
           const rx = x + 0.5 - tip.x, ry = y + 0.5 - tip.y;
           const along = rx * ax + ry * ay;
           const perp = Math.abs(-ay * rx + ax * ry);
@@ -434,7 +449,7 @@ export class DartTracker {
       const est = estimateTip(comp, w, dE.strength, this.foot, dE.threshold, ppm, dE.raw, Math.max(12, dE.noise * 2.5 + 4));
       const moved = (tip.x - est.tip.x) * ax + (tip.y - est.tip.y) * ay; // > 0: further towards the camera
       const side = Math.abs(-ay * (est.tip.x - tip.x) + ax * (est.tip.y - tip.y));
-      if (moved > 3 * ppm && side < 5 * ppm) {
+      if (moved > 3 * ppm && side < 5 * ppm && shareAlong(tip, est.tip, covered, w) > 0.7) {
         const before = d.score;
         d.tip = canonicalToBoard(this.view, est.tip.x, est.tip.y);
         d.score = scoreAt(d.tip);
@@ -452,6 +467,15 @@ export class DartTracker {
       this.coloursOf = this.empty;
     }
     return revealsBoard(pixels, frame, this.empty, this.classes, this.colours);
+  }
+
+  /** Does this spot show the same as in the earlier picture, only in other light (a clip of the number ring that flares up)? */
+  private onlyLight(pixels: Int32Array, frame: RGBAImage, earlier: RGBAImage | null): boolean {
+    if (!earlier || pixels.length > MAX_FLARE_MM2 * MM2(this.view)) return false;
+    // a dart that reaches beyond the picture shows only its rear end: too little to go by
+    const w = this.view.size, edge = w / 2 - 6;
+    if (pixels.some((i) => Math.hypot((i % w) + 0.5 - w / 2, ((i / w) | 0) + 0.5 - w / 2) > edge)) return false;
+    return sameEdges(earlier, frame, pixels) >= SAME_EDGES;
   }
 
   /** Copy the given spot (a little enlarged) of the current picture into the empty board picture. */
@@ -818,6 +842,14 @@ function looksTheSame(d: TrackedDart, frame: RGBAImage, share: number): boolean 
     if (Math.abs(frame.data[o] - rgb[3 * k]) + Math.abs(frame.data[o + 1] - rgb[3 * k + 1]) + Math.abs(frame.data[o + 2] - rgb[3 * k + 2]) <= tolerance[k]) same++;
   }
   return same >= share * pixels.length;
+}
+
+/** Share of the way from a to b (canonical px) that lies in the mask. */
+function shareAlong(a: Point, b: Point, mask: Uint8Array, w: number): number {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+  let inside = 0;
+  for (let k = 1; k <= n; k++) if (mask[Math.floor(a.y + ((b.y - a.y) * k) / n) * w + Math.floor(a.x + ((b.x - a.x) * k) / n)]) inside++;
+  return inside / n;
 }
 
 function overlapFraction(a: Int32Array, b: Int32Array): number {

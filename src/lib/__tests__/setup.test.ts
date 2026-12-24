@@ -29,7 +29,7 @@ vi.mock("../camera", () => ({
       }, 100),
     ),
 }));
-vi.mock("../tipModelBrowser", () => ({ loadTipModel: async () => null }));
+vi.mock("../tipModelBrowser", () => ({ keepTipModel: async () => {} }));
 vi.mock("../trainingStore", () => ({ countSamples: async () => 0 }));
 vi.mock("../trainingCapture", () => ({ saveVisitSample: () => {} }));
 vi.mock("../stationUpload", () => ({ configureUpload: () => {}, sendDart: () => {}, sendLog: () => {}, sendReport: () => {} }));
