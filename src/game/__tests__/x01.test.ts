@@ -116,6 +116,8 @@ describe("Checkout", () => {
     expect(checkoutLabel(47, 3)).toBe("15 D16");
     expect(checkoutLabel(50, 3)).toBe("18 D16");
     expect(checkoutLabel(50, 1)).toBe("Bull");
+    // Jonas: rather leave D8 than play it safe with D4.
+    for (const left of [2, 3]) expect([17, 19, 21].map((r) => checkoutLabel(r, left))).toEqual(["1 D8", "3 D8", "5 D8"]);
     // Two darts: the single leaves the Bull.
     expect(checkoutLabel(61, 3)).toBe("T15 D8");
     expect(checkoutLabel(61, 2)).toBe("T11 D14");
