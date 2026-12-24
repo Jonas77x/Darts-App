@@ -2,6 +2,8 @@
 
 Eigene Dart-Web-App für unsere Freundesgruppe. Ein iPhone an der Scheibe erkennt die Würfe per Kamera und zählt automatisch. Turniere, Accounts per Einladung und die Saison-Rangliste kommen auf diesem Fundament dazu (siehe Konzeptdokument).
 
+**Adresse:** https://nuechtern-darts.github.io/ (Repo `nuechtern-darts/nuechtern-darts.github.io`, online bei jedem Merge auf `main`). Bis zum 24.12.2026 lief die App unter `jonas77x.github.io/Darts-App/`. Das alte Repo `Jonas77x/Darts-App` baut denselben Code mit `NEXT_PUBLIC_MOVED_TO` und zeigt nur noch den Weg zur neuen Adresse, nachdem es hochgeladen hat, was nur auf dem Handy lag (`src/ui/Moved.tsx`).
+
 ## Stand: Kamera-Erkennung
 
 Die Erkennung läuft komplett im Browser (Safari auf dem iPhone), ohne Server und ohne Autodarts.
