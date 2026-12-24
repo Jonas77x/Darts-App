@@ -29,10 +29,13 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
   }, [onClose]);
   const rr = structure.format === "round_robin";
   const turns = turnsNeeded(structure, boards);
+  const one = p.groups.length === 1;
+  // Fewer matches than everyone against everyone.
+  const partial = p.groups.some((g) => g.matches < (g.players * (g.players - 1)) / 2);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 text-left text-[15px] font-normal normal-case tracking-normal text-ink sm:items-center" role="dialog" aria-modal="true" aria-label="Voraussichtlicher Turnierbaum" onClick={onClose}>
       <div className="up flex max-h-[88dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-t-2xl bg-app sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="plate grit relative px-5 pb-4 pt-5">
+        <div className="plate grit relative shrink-0 px-5 pb-4 pt-5">
           <div className="text-[11px] font-extrabold tracking-[.1em] text-cy">VORSCHAU</div>
           <h2 className="chalk chalkw text-[26px] font-extrabold uppercase leading-tight">Turnierbaum</h2>
           <div className="mt-2 flex flex-wrap gap-1.5 text-[13px] font-bold">
@@ -48,13 +51,13 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
           {p.groups.length > 0 && (
             <>
-              <h3 className="px-1 pb-1.5 text-[12px] font-bold uppercase tracking-[.08em] text-mut">{rr ? "Jeder gegen Jeden" : "Gruppenphase"}</h3>
+              <h3 className="px-1 pb-1.5 text-[12px] font-bold uppercase tracking-[.08em] text-mut">{rr && !partial ? "Jeder gegen Jeden" : "Gruppenphase"}</h3>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
                 {p.groups.map((g) => (
                   <div key={g.name} className="rounded-lg bg-card p-3">
-                    <div className="text-[16px] font-extrabold">{rr ? "Alle" : `Gruppe ${g.name}`}</div>
+                    <div className="text-[16px] font-extrabold">{one ? "Alle" : `Gruppe ${g.name}`}</div>
                     <div className="text-[13px] text-mut">
-                      {g.players} Spieler · {g.matches} Spiele · {g.rounds} Runden
+                      {g.players} Spieler · {g.matches} Spiele · {partial ? `${(g.matches * 2) / g.players} für jeden` : `${g.rounds} Runden`}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1">
                       {Array.from({ length: g.players }, (_, i) => (
@@ -65,9 +68,10 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
                 ))}
               </div>
               {rr && <p className="px-1 pt-2 text-[13px] text-mut">Wer am Ende die meisten Siege hat, gewinnt. Bei gleich vielen zählt die Leg-Differenz.</p>}
-              {!rr && p.rounds.length > 0 && <p className="px-1 pt-2 text-[13px] text-mut">Die Besten jeder Gruppe kommen in die K.-o.-Runde.</p>}
+              {!rr && p.rounds.length > 0 && <p className="px-1 pt-2 text-[13px] text-mut">Die Besten {one ? "" : "jeder Gruppe "}kommen in die K.-o.-Runde.</p>}
             </>
           )}
+          {p.playIns.length > 0 && <Single title={p.playIns.length === 1 ? "Entscheidungsspiel" : "Entscheidungsspiele"} matches={p.playIns} />}
           {p.rounds.length > 0 && (
             <>
               <h3 className="px-1 pb-1.5 pt-3 text-[12px] font-bold uppercase tracking-[.08em] text-mut">K.-o.-Runde</h3>
@@ -92,6 +96,7 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
               </div>
             </>
           )}
+          {p.third && <Single title="Spiel um Platz 3" matches={[p.third]} />}
           <p className="px-1 pt-3 text-[13px] text-mut">{balanced ? "Gesetzt wird nach Stärke. Die Namen stehen mit dem Start fest." : "Die Namen stehen erst beim Start fest: Die Auslosung ist zufällig."}</p>
         </div>
         <div className="border-t border-line px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3">
@@ -101,6 +106,20 @@ function PreviewSheet({ structure, boards, balanced, onClose }: { structure: Str
         </div>
       </div>
     </div>
+  );
+}
+
+/** Matches outside the tree. */
+function Single({ title, matches }: { title: string; matches: PreviewMatch[] }) {
+  return (
+    <>
+      <h3 className="px-1 pb-1.5 pt-3 text-[12px] font-bold uppercase tracking-[.08em] text-mut">{title}</h3>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-x-4">
+        {matches.map((m, i) => (
+          <Box key={i} m={m} left={false} right={false} />
+        ))}
+      </div>
+    </>
   );
 }
 

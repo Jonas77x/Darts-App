@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/game/x01";
 import { buildStructure, seasonPoints } from "@/tournament/tournament";
+import { buildPlan } from "@/tournament/plan";
 import { eveningName, inSeason, seasonSettled, seasonTable } from "@/tournament/season";
 import { LocalStore } from "@/data/localStore";
 import { gameId, type Game, type Tournament } from "@/data/types";
@@ -63,6 +64,28 @@ describe("results that later matches depend on", () => {
     const g = game(t, "gA-0-0", won);
     expect(resultLocked(t, [g, game(t, "gB-0-0")], g)).toBe(false);
     expect(resultLocked(t, [g, game(t, "ko-0-0")], g)).toBe(true);
+  });
+
+  it("knows decision matches and the match for 3rd place", () => {
+    const plan = { groups: 1, games: 2, meets: 1 as const, ko: 4, playIns: 1, third: true };
+    const t = { id: "t", structure: buildPlan(plan, players) } as unknown as Tournament;
+    expect(stagesOf(t.structure).map((s) => [s.key, s.label])).toEqual([["group", "Gruppe"], ["playin", "Entscheidungsspiel"], ["ko2", "Halbfinale"], ["third", "Spiel um Platz 3"], ["ko1", "Finale"]]);
+    const g = game(t, "gA-0-0", won);
+    expect(resultLocked(t, [g, game(t, "pi-0")], g)).toBe(true);
+    const decision = game(t, "pi-0", won);
+    expect(resultLocked(t, [decision, game(t, "ko-0-0")], decision)).toBe(true);
+    expect(resultLocked(t, [decision, game(t, "ko-0-1")], decision)).toBe(false);
+    const semi = game(t, "ko-0-0", won);
+    expect(resultLocked(t, [semi, game(t, "third")], semi)).toBe(true);
+  });
+
+  it("keeps the plan with the tournament", async () => {
+    const m = new Map<string, string>();
+    const store = new LocalStore({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage);
+    const plan = { groups: 1, games: 2, meets: 1 as const, ko: 0, playIns: 0, third: false };
+    const t = await createTournament(store, { name: "x", seasonId: null, format: "ko", plan, players, settings: DEFAULT_SETTINGS, boards: 2, createdBy: null });
+    expect(t).toMatchObject({ format: "round_robin", plan });
+    expect(t.structure.matches).toHaveLength(8);
   });
 });
 

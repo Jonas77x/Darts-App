@@ -1,4 +1,5 @@
 import type { Result, Structure, Format, PointsRule } from "@/tournament/tournament";
+import type { Plan } from "@/tournament/plan";
 import type { Turn, X01Settings } from "@/game/x01";
 import type { GameMode, ModeOptions } from "@/game/modes";
 
@@ -41,8 +42,10 @@ export type Tournament = Doc & {
   createdAt: number;
   createdBy: string | null;
   format: Format;
+  /** Own set-up the structure was built from (tournament made from a description). */
+  plan?: Plan;
   settings: X01Settings;
-  /** Match length per stage ("group", "ko1" = final, "ko2" = semi-final, ...). Missing = settings. */
+  /** Match length per stage ("group", "playin", "third", "ko1" = final, "ko2" = semi-final, ...). Missing = settings. */
   stageLength?: Record<string, StageLength>;
   /** Left out of the season table (friendly evening). */
   excluded?: boolean;

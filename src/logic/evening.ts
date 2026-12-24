@@ -4,7 +4,8 @@
  */
 import { bestOfLegs, describeSettings, playMatch, type X01Settings } from "@/game/x01";
 import { MODE_LABEL, playMode, type GameMode, type ModeOptions } from "@/game/modes";
-import { buildStructure, placements, resolve, roundName, shuffle, type Format, type ResolvedMatch, type Result } from "@/tournament/tournament";
+import { buildPlan, type Plan } from "@/tournament/plan";
+import { buildStructure, placements, resolve, roundName, shuffle, stageName, type Format, type ResolvedMatch, type Result, type Stage } from "@/tournament/tournament";
 import { fillBoards, queue, type Assignments } from "@/tournament/scheduler";
 import type { Store } from "@/data/store";
 import { gameId, newId, type Game, type StageLength, type Tournament } from "@/data/types";
@@ -66,7 +67,7 @@ export function resultLocked(t: Tournament, games: Game[], game: Game): boolean 
   if (!slot) return false;
   const played = new Set(games.filter((g) => g.tournamentId === t.id && g.turns.length > 0).map((g) => g.slotId));
   return t.structure.matches.some(
-    (m) => played.has(m.id) && (slot.stage === "group" ? m.stage === "ko" : [m.a, m.b].some((s) => s.kind === "winner" && s.match === slot.id)),
+    (m) => played.has(m.id) && (slot.stage === "group" ? m.stage !== "group" : [m.a, m.b].some((s) => (s.kind === "winner" || s.kind === "loser") && s.match === slot.id)),
   );
 }
 
@@ -80,21 +81,29 @@ export function pairingChanged(t: Tournament, games: Game[], game: Game): boolea
   return !!m && !fits(game, m);
 }
 
-/** Stage key of a match: "group", or "ko1" (final), "ko2" (semi-final), ... */
-export function stageKey(m: { stage: "group" | "ko"; round: number }, koRounds: number): string {
-  return m.stage === "group" ? "group" : `ko${koRounds - m.round}`;
+/** Stage key of a match: "group", "playin", "third", or "ko1" (final), "ko2" (semi-final), ... */
+export function stageKey(m: { stage: Stage; round: number }, koRounds: number): string {
+  return m.stage === "ko" ? `ko${koRounds - m.round}` : m.stage;
 }
 
 /** Stages of a structure in playing order, with a German name. */
-export function stagesOf(structure: { matches: { stage: "group" | "ko"; round: number }[]; koRounds: number }): { key: string; label: string }[] {
+export function stagesOf(structure: { matches: { stage: Stage; round: number }[]; koRounds: number }): { key: string; label: string }[] {
   const out: { key: string; label: string }[] = [];
   if (structure.matches.some((m) => m.stage === "group")) out.push({ key: "group", label: "Gruppe" });
-  for (let left = structure.koRounds; left >= 1; left--) out.push({ key: `ko${left}`, label: roundName(left) });
+  const extra = (stage: Stage) => {
+    const m = structure.matches.find((x) => x.stage === stage);
+    if (m) out.push({ key: stage, label: stageName(m, structure.koRounds) });
+  };
+  extra("playin");
+  for (let left = structure.koRounds; left >= 1; left--) {
+    if (left === 1) extra("third");
+    out.push({ key: `ko${left}`, label: roundName(left) });
+  }
   return out;
 }
 
 /** Settings for one match: the tournament's settings with that stage's length. */
-export function settingsFor(t: Tournament, m: { stage: "group" | "ko"; round: number }): X01Settings {
+export function settingsFor(t: Tournament, m: { stage: Stage; round: number }): X01Settings {
   const len = t.stageLength?.[stageKey(m, t.structure.koRounds)];
   return len ? { ...t.settings, ...len } : t.settings;
 }
@@ -112,6 +121,8 @@ export type NewTournament = {
   balanced?: boolean;
   groups?: number;
   advance?: number;
+  /** Own set-up instead of one of the three formats (then `format`, `groups` and `advance` are not used). */
+  plan?: Plan;
   settings: X01Settings;
   mode?: GameMode;
   modeOpts?: ModeOptions;
@@ -124,7 +135,7 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
   const seed = Math.floor(Math.random() * 2 ** 31);
   // Seeded (play-offs) or balanced groups keep the given order (strongest first); otherwise a random draw.
   const order = o.seeded || o.balanced ? o.players : shuffle(o.players, seed);
-  const structure = buildStructure({ format: o.format, players: order, groups: o.groups, advance: o.advance });
+  const structure = o.plan ? buildPlan(o.plan, order) : buildStructure({ format: o.format, players: order, groups: o.groups, advance: o.advance });
   const t: Tournament = {
     id: newId(),
     name: o.name,
@@ -133,7 +144,8 @@ export async function createTournament(store: Store, o: NewTournament): Promise<
     ...(o.excluded ? { excluded: true } : {}),
     createdAt: Date.now(),
     createdBy: o.createdBy,
-    format: o.format,
+    format: structure.format,
+    ...(o.plan ? { plan: o.plan } : {}),
     settings: o.settings,
     ...(o.mode && o.mode !== "x01" ? { mode: o.mode, modeOpts: o.modeOpts ?? {} } : {}),
     ...(o.stageLength && Object.keys(o.stageLength).length ? { stageLength: o.stageLength } : {}),

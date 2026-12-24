@@ -9,11 +9,12 @@ import type { Game, Player, Tournament } from "@/data/types";
 import { describeGame, eveningView, stagesOf, type EveningView } from "@/logic/evening";
 import { useEvening, usePlayers } from "@/logic/useEvening";
 import { seasonSettled } from "@/tournament/season";
-import { DEFAULT_POINTS, drawnOrder, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch } from "@/tournament/tournament";
+import { describePlan, placeLabel } from "@/tournament/plan";
+import { DEFAULT_POINTS, drawnOrder, groupTable, roundName, seasonPoints, type PointsRule, type ResolvedMatch, type Source } from "@/tournament/tournament";
 import { Badge, Button, Card, Divider, LiveTag, Row, SectionTitle, Segmented } from "@/ui/bits";
 import { CancelTournament, useMayManage } from "@/ui/CancelTournament";
 import { chooseEvening } from "@/lib/viewPrefs";
-import { FORMAT } from "@/ui/labels";
+import { formatName } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
 
 export default function TurnierPage() {
@@ -54,7 +55,7 @@ function List() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{t.name}</div>
                     <div className="text-[13px] text-mut">
-                      {new Date(t.createdAt).toLocaleDateString("de-DE")} · {FORMAT[t.format]} · {t.structure.players.length} Spieler
+                      {new Date(t.createdAt).toLocaleDateString("de-DE")} · {formatName(t)} · {t.structure.players.length} Spieler
                     </div>
                   </div>
                   {t.status === "running" ? <LiveTag /> : t.status === "cancelled" ? <span className="text-[13px] font-semibold text-mut">Abgebrochen</span> : <Winner t={t} games={games} players={players} />}
@@ -116,7 +117,7 @@ function Detail({ id }: { id: string }) {
 
   return (
     <Shell>
-      <PageHeader title={t.name} sub={`${FORMAT[t.format]} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
+      <PageHeader title={t.name} sub={`${formatName(t)} · ${t.structure.players.length} Spieler · ${t.boards} ${t.boards === 1 ? "Scheibe" : "Scheiben"}`} />
       <div className="page safe-x mx-auto flex w-full max-w-[1100px] flex-col gap-3 pb-8">
         <div className="text-[14px] text-mut">
           {describeGame(t)}
@@ -129,6 +130,19 @@ function Detail({ id }: { id: string }) {
               .filter(Boolean)
               .join(" · ")}`}
         </div>
+        {t.plan && (
+          <details className="group rounded-[10px] bg-card px-4">
+            <summary className="flex min-h-[44px] cursor-pointer items-center justify-between text-[15px] font-semibold">
+              So wird gespielt
+              <span aria-hidden="true" className="text-mut transition group-open:rotate-90">›</span>
+            </summary>
+            <ul className="flex list-disc flex-col gap-1 pb-3 pl-5 text-[14px] leading-snug text-mut">
+              {describePlan(t.plan, t.structure).map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         {cancelled && (
           <Card className="flex flex-col gap-3 p-4 wide:flex-row wide:items-center wide:justify-between">
             <div>
@@ -176,7 +190,10 @@ function Detail({ id }: { id: string }) {
 
 function Groups({ t, view, players }: { t: Tournament; view: EveningView; players: Map<string, Player> }) {
   // The last place that still goes through (not every bracket is full: some start with a bye).
-  const advance = Math.max(0, ...t.structure.matches.flatMap((m) => [m.a, m.b]).map((s) => (s.kind === "group" ? s.rank : 0)));
+  const ranks = (stage: "ko" | "playin") => t.structure.matches.filter((m) => m.stage === stage).flatMap((m) => [m.a, m.b]).map((s) => (s.kind === "group" ? s.rank : 0));
+  const advance = Math.max(0, ...ranks("ko"));
+  // Places that still have to win a decision match.
+  const decide = new Set(ranks("playin").filter((r) => r > 0));
   return (
     <div className="grid gap-3 md:grid-cols-2 wide:gap-4">
       {Object.keys(t.structure.groups).map((g) => {
@@ -185,7 +202,7 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
         const drawn = drawnOrder(t.structure, view.results, g);
         return (
           <div key={g} className="flex flex-col">
-            {t.format === "groups_ko" && <SectionTitle>Gruppe {g}</SectionTitle>}
+            {t.format === "groups_ko" && <SectionTitle>{Object.keys(t.structure.groups).length === 1 ? "Gruppenphase" : `Gruppe ${g}`}</SectionTitle>}
             <Card className="overflow-hidden">
               <table className="num w-full text-[15px]">
                 <thead>
@@ -201,7 +218,10 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
                   {rows.map((r, i) => (
                     <tr key={r.player} className={`border-t border-line ${advance && i === advance - 1 ? "border-b-2 border-b-link" : ""}`}>
                       <td className="py-2 pl-4 text-mut">{i + 1}</td>
-                      <td className="py-2 font-semibold">{players.get(r.player)?.name ?? "?"}</td>
+                      <td className="py-2 font-semibold">
+                        {players.get(r.player)?.name ?? "?"}
+                        {decide.has(i + 1) && <span className="ml-1.5 text-[12px] font-semibold text-mut">Entscheidungsspiel</span>}
+                      </td>
                       <td className="py-2 text-right">{r.played}</td>
                       <td className="py-2 text-right text-mut">
                         {r.legsFor}:{r.legsAgainst}
@@ -233,15 +253,46 @@ function Groups({ t, view, players }: { t: Tournament; view: EveningView; player
 }
 
 function MatchLine({ m, view, players }: { m: ResolvedMatch; view: EveningView; players: Map<string, Player> }) {
-  const name = (id: string | null) => (id ? (players.get(id)?.name ?? "?") : "offen");
+  const one = useOneGroup(view);
+  const name = (id: string | null, src: Source) => (id ? (players.get(id)?.name ?? "?") : openLabel(src, one));
   const live = view.games.get(m.id);
   const isLive = live && !live.result;
   return (
     <Row href={live ? `/spiel/?id=${encodeURIComponent(live.id)}` : undefined} className="!min-h-[44px] !text-[15px]">
-      <span className={`flex-1 text-right ${m.result?.winner === m.playerA ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerA)}</span>
+      <span className={`flex-1 text-right ${m.result?.winner === m.playerA ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerA, m.a)}</span>
       <span className="num w-14 text-center font-bold">{m.result ? `${m.result.legsA}:${m.result.legsB}` : isLive ? <LiveTag /> : "–"}</span>
-      <span className={`flex-1 ${m.result?.winner === m.playerB ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerB)}</span>
+      <span className={`flex-1 ${m.result?.winner === m.playerB ? "font-bold" : m.result ? "text-mut" : ""}`}>{name(m.playerB, m.b)}</span>
     </Row>
+  );
+}
+
+/** Is there only one group? Then "Platz 8" is clear without its name. */
+function useOneGroup(view: EveningView): boolean {
+  return useMemo(() => new Set(view.matches.map((m) => m.group).filter(Boolean)).size === 1, [view]);
+}
+
+/** Who will come here, as long as nobody is known: "Platz 8", "1. Gruppe A", otherwise "offen". */
+function openLabel(src: Source, oneGroup: boolean): string {
+  if (src.kind === "winner" && src.match.startsWith("pi-")) return "Sieger Entscheidungsspiel";
+  return placeLabel(src, oneGroup) || "offen";
+}
+
+/** Matches beside the tree: decision matches before it, the match for 3rd place after it. */
+function SideMatches({ title, stage, view, players }: { title: string; stage: "playin" | "third"; view: EveningView; players: Map<string, Player> }) {
+  const matches = view.matches.filter((m) => m.stage === stage);
+  if (matches.length === 0) return null;
+  return (
+    <div>
+      <SectionTitle>{title}</SectionTitle>
+      <Card>
+        {matches.map((m, i) => (
+          <div key={m.id}>
+            {i > 0 && <Divider />}
+            <MatchLine m={m} view={view} players={players} />
+          </div>
+        ))}
+      </Card>
+    </div>
   );
 }
 
@@ -253,6 +304,7 @@ function Bracket({ t, view, players }: { t: Tournament; view: EveningView; playe
   const [round, setRound] = useState(open < 0 ? rounds.length - 1 : open);
   return (
     <>
+      <SideMatches title="Entscheidung vor der K.-o.-Runde" stage="playin" view={view} players={players} />
       <div className="bracket-tabs">
         <Segmented label="Runde" value={String(round)} options={rounds.map((_, r) => ({ value: String(r), label: roundName(t.structure.koRounds - r) }))} onChange={(v) => setRound(Number(v))} />
       </div>
@@ -270,6 +322,7 @@ function Bracket({ t, view, players }: { t: Tournament; view: EveningView; playe
           </div>
         ))}
       </div>
+      <SideMatches title="Spiel um Platz 3" stage="third" view={view} players={players} />
     </>
   );
 }
@@ -278,13 +331,14 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
   const live = view.games.get(m.id);
   const isLive = !!live && !live.result;
   const board = isLive ? live.board : null;
-  const line = (pid: string | null, legs: number | undefined, bye: boolean) => {
+  const one = useOneGroup(view);
+  const line = (pid: string | null, legs: number | undefined, src: Source) => {
     const won = m.result && m.result.winner === pid;
     const lost = m.result && pid && m.result.winner !== pid;
     return (
       <div className={`bracket-line flex min-h-[40px] items-center gap-2 px-3 ${lost ? "text-mut" : ""}`}>
         {pid && <Badge player={players.get(pid)} size={22} />}
-        <span className={`flex-1 truncate text-[15px] ${won ? "font-bold" : ""}`}>{pid ? (players.get(pid)?.name ?? "?") : bye ? "Freilos" : "offen"}</span>
+        <span className={`flex-1 truncate text-[15px] ${won ? "font-bold" : ""}`}>{pid ? (players.get(pid)?.name ?? "?") : src.kind === "bye" ? "Freilos" : openLabel(src, one)}</span>
         <span className={`num text-[15px] ${won ? "font-bold text-link" : ""}`}>{m.result && !m.result.walkover ? legs : ""}</span>
       </div>
     );
@@ -292,9 +346,9 @@ function BracketMatch({ m, view, players }: { m: ResolvedMatch; view: EveningVie
   const body = (
     <>
       {isLive && <div className="px-3 pt-1.5 text-[11px] font-bold uppercase text-live">Live · Scheibe {board}</div>}
-      {line(m.playerA, m.result?.legsA, m.a.kind === "bye")}
+      {line(m.playerA, m.result?.legsA, m.a)}
       <div className="mx-3 h-px bg-line" />
-      {line(m.playerB, m.result?.legsB, m.b.kind === "bye")}
+      {line(m.playerB, m.result?.legsB, m.b)}
     </>
   );
   const cls = `block rounded-lg bg-card ${isLive ? "ring-2 ring-live" : ""}`;
