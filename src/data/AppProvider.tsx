@@ -98,7 +98,8 @@ export const renamedNote = {
 
 let client: Promise<SupabaseClient> | null = null;
 function getClient(): Promise<SupabaseClient> {
-  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } }));
+  // detectSessionInUrl: ?code= in our links is an invitation, not a login from another site.
+  client ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }));
   return client;
 }
 
