@@ -22,7 +22,7 @@ import { CameraWatch, clockMs, FrameGrabber, keepAwake, largestPicture, setZoom,
 import { loadCalibration, loadOptions, loadStats, saveCalibration, saveStats, type Stats } from "./settings";
 import { log } from "./stationLog";
 import { configureUpload, sendDart, sendLog, sendReport } from "./stationUpload";
-import { loadTipModel } from "./tipModelBrowser";
+import { keepTipModel } from "./tipModelBrowser";
 import { saveVisitSample } from "./trainingCapture";
 import { countSamples } from "./trainingStore";
 
@@ -47,7 +47,7 @@ export type DetectorState = {
   diag: { settles: number; noise: number; brightness: number; darts: number };
   stats: Stats;
   samples: number;
-  modelState: "loading" | "ready" | "none";
+  modelState: "loading" | "ready" | "retrying";
   zoom: ZoomRange | null;
   zoomSupported: boolean | null;
   autoZoom: boolean;
@@ -188,10 +188,10 @@ export class Detector {
     configureUpload(loadOptions().shareWithClaude, this.sessionId);
     this.state = { ...START, stats: loadStats() };
     countSamples().then((samples) => this.set({ samples })).catch(() => {});
-    void loadTipModel().then((m) => {
+    void keepTipModel((m) => {
       this.tipModel = m;
       if (this.pipeline) this.pipeline.tipModel = m;
-      this.set({ modelState: m ? "ready" : "none" });
+      this.set({ modelState: m ? "ready" : "retrying" });
     });
   }
 

@@ -6,7 +6,7 @@ import path from "node:path";
 const src = path.resolve("node_modules/onnxruntime-web/dist");
 const dst = path.resolve("public/ort");
 fs.mkdirSync(dst, { recursive: true });
-for (const f of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) {
+for (const f of ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
   fs.copyFileSync(path.join(src, f), path.join(dst, f));
 }
 console.log("ONNX Runtime nach public/ort kopiert");

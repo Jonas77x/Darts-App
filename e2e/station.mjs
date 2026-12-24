@@ -31,6 +31,14 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1 });
 page.on("console", (m) => { if (m.type() === "error") console.log("console:", m.text()); });
+// FAIL_AI=1: the first request for every file of the tip AI fails, as on a phone whose network is just waking up.
+const aiRequests = {};
+await page.route(/\/(ort|models)\//, (route) => {
+  const file = new URL(route.request().url()).pathname.split("/").pop();
+  const n = (aiRequests[file] = (aiRequests[file] ?? 0) + 1);
+  if (!process.env.FAIL_AI || n > 1) return route.continue();
+  return file.endsWith(".wasm") ? route.fulfill({ status: 503, body: "" }) : route.abort();
+});
 // tests must not send anything to the online database
 await page.addInitScript(() => localStorage.setItem("darts.options.v2", JSON.stringify({ shareWithClaude: false })));
 // the technical figures are only shown to admins
@@ -54,7 +62,8 @@ if (process.env.AUTO) {
 }
 await page.waitForSelector("text=Letzte Aufnahmen", { timeout: 20000 });
 await page.screenshot({ path: `${outDir}/live-start.png` });
-await page.waitForTimeout(3000);
+await page.locator("text=KI-Modell für die Spitze").locator("..").filter({ hasText: "aktiv" }).waitFor({ timeout: 60000 });
+console.log("requests for the tip AI:", JSON.stringify(aiRequests));
 console.log("tip model:", (await page.locator("text=KI-Modell für die Spitze").locator("..").innerText()).replace(/\s+/g, " "));
 
 // Wait for the visits to be scored. The fake camera loops the video and the

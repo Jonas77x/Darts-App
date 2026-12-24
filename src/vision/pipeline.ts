@@ -457,7 +457,9 @@ function onlyOnRing(view: CanonicalView, d: TrackedDart): boolean {
 async function askModel(run: RunModel, view: CanonicalView, before: RGBAImage, after: RGBAImage, dart: TrackedDart, pixels = dart.pixels): Promise<TipPrediction | null> {
   const around = boardToCanonical(view, dart.tip!);
   // never let a stuck model stop the station: give up after a few seconds
-  return Promise.race([predictTip(run, before, after, around, { pixels, width: after.width }), new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
+  // (and if it fails, the dart keeps its classical tip)
+  const answer = predictTip(run, before, after, around, { pixels, width: after.width }).catch(() => null);
+  return Promise.race([answer, new Promise<null>((r) => setTimeout(() => r(null), MODEL_TIMEOUT_MS))]);
 }
 
 /**

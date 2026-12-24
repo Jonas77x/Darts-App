@@ -360,7 +360,7 @@ export default function Station() {
                 </div>
                 <div className="mt-1 flex justify-between text-foreground/60">
                   <span>KI-Modell für die Spitze</span>
-                  <span>{modelState === "ready" ? "aktiv" : modelState === "loading" ? "lädt …" : "nicht vorhanden"}</span>
+                  <span>{modelState === "ready" ? "aktiv" : modelState === "loading" ? "lädt …" : "lädt noch einmal …"}</span>
                 </div>
                 <div className="mt-1 flex justify-between text-foreground/60">
                   <span>Bilder auf diesem Handy</span>
