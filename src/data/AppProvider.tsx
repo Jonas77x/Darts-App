@@ -34,6 +34,8 @@ type App = {
   /** May this account change the player (own player, or a guest it added; admins: every guest)? */
   canEdit: (p: Player) => boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Is this invitation code still free? null: the server could not be asked. */
+  checkInvite: (code: string) => Promise<boolean | null>;
   /** New account with an invitation: checks the code, signs up, joins and creates (or takes over) the player. */
   join: (input: JoinInput) => Promise<void>;
   signOut: () => Promise<void>;
@@ -266,6 +268,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per account, not on every token refresh
   }, [sb, sync, !session, auth, uid]);
 
+  const checkInvite = useCallback(
+    async (code: string) => {
+      if (!sb) return null;
+      const { data, error } = await sb.rpc("invite_ok", { invite_code: code });
+      return error ? null : Boolean(data);
+    },
+    [sb],
+  );
+
   const value = useMemo<App>(
     () => ({
       store,
@@ -287,6 +298,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const { error } = await sb!.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw new Error(germanAuthError(error.message));
       },
+      checkInvite,
       join: async ({ code, name, email, password }) => {
         const c = code.trim().toUpperCase();
         const { data: ok, error: e1 } = await sb!.rpc("invite_ok", { invite_code: c });
@@ -335,7 +347,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         void start().catch(() => setAuth("offline"));
       },
     }),
-    [store, sync, start, sb, auth, session, uid, isAdmin, meId, checkMember],
+    [store, sync, start, sb, auth, session, uid, isAdmin, meId, checkMember, checkInvite],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

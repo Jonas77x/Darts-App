@@ -157,6 +157,48 @@ body:has(.app[data-theme="dark"]) {
   .app .pulse, .app .up, .app .pop, .app .slide, .app .burst { animation: none; }
 }
 
+/* The entrance (sign in, sign up): portrait has the stage on top and the form below,
+   landscape has them side by side. The yellow bar starts where the stage ends. */
+.app .login { display: flex; flex-direction: column; min-height: 100dvh; --form: 440px; --in: max(16px, env(safe-area-inset-left), calc((100% - var(--form)) / 2)); }
+.app .login-stage {
+  flex: 1 0 clamp(150px, 26dvh, 240px); container-type: size;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  padding: max(env(safe-area-inset-top), 14px) 16px 14px; border-radius: 0; background-size: cover;
+}
+.app .login-badge { position: relative; width: auto; height: min(78cqh, 330px); }
+.app .login-board { width: 100%; max-width: 440px; flex-shrink: 0; box-shadow: 0 0 0 1px var(--a-plate-line); }
+.app .has-board .login-badge { height: min(calc(100cqh - 150px), 250px); }
+@container (max-height: 270px) { .app .has-board .login-badge { display: none; } }
+.app .login-side { display: flex; flex-direction: column; }
+.app .login-board .tv-row { height: 54px; flex: none; }
+.app .login-edge { position: relative; width: max(16px, calc(var(--in) - 12px)); background: linear-gradient(90deg, var(--edge) calc(100% - 8px), var(--a-acc) 0); --edge: #111; }
+.app .login-edge::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 10px; background: var(--edge); clip-path: polygon(0 0, 100% 0, 3px 100%, 0 100%); }
+.app .login-form { padding: 16px var(--in) max(env(safe-area-inset-bottom), 16px); }
+.app .login-fields { display: grid; gap: 12px; }
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 900px) {
+  .app .login { flex-direction: row; }
+  .app .login-stage { flex: 0 0 46%; position: sticky; top: 0; height: 100dvh; padding-left: max(env(safe-area-inset-left), 28px); padding-right: 28px; }
+  .app .login-badge { height: min(70cqh, 116cqw, 560px); }
+  .app .has-board .login-badge { height: min(calc(100cqh - 190px), 90cqw, 420px); }
+  .app .login-board { max-width: 480px; }
+  .app .login-board .tv-name { font-size: 26px; }
+  .app .login-edge { --edge: var(--a-plate); }
+  .app .login-side { flex: 1; min-width: 0; justify-content: center; }
+  .app .login { --in: max(24px, env(safe-area-inset-right), calc((100% - var(--form)) / 2)); }
+  .app .login-form { padding-top: 24px; }
+}
+/* Phone on its side: little height, so the fields go two by two. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app .login { --form: 560px; }
+  .app .login-stage { flex-basis: 38%; }
+  .app .login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .app .login-fields > button { padding-inline: 8px; font-size: 15px; white-space: nowrap; }
+  .app .login-form { padding-top: 12px; }
+}
+@media (orientation: landscape) and (min-width: 1600px) and (min-height: 850px) {
+  .app .login-form, .app .login-bar { zoom: 1.25; }
+}
+
 /* Shell: tab bar at the bottom in portrait; graphite menu on the left in landscape.
    In landscape every page shares one grid: --page-x is the distance from the menu to the content,
    and the page header starts its text at exactly the same line. */
