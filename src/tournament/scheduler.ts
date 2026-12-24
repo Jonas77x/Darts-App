@@ -2,13 +2,16 @@
  * Hands out matches to free boards ("Scheiben"): the next playable match goes
  * to the first free board, as long as neither player is busy on another board.
  */
-import type { ResolvedMatch } from "./tournament";
+import type { ResolvedMatch, Stage } from "./tournament";
 
 /** matchId -> board number (1-based) for matches that are on a board and not finished. */
 export type Assignments = Record<string, number>;
 
+const STAGE_ORDER: Record<Stage, number> = { group: 0, playin: 1, ko: 2, third: 2 };
+
+/** The match for 3rd place comes just before the final (same round, order below 0). */
 function priority(m: ResolvedMatch): number[] {
-  return [m.stage === "group" ? 0 : 1, m.round, m.order];
+  return [STAGE_ORDER[m.stage], m.round, m.order];
 }
 
 function cmp(a: number[], b: number[]): number {

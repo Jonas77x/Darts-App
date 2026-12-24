@@ -19,7 +19,7 @@ Die Erkennung läuft komplett im Browser (Safari auf dem iPhone), ohne Server un
 
 - **Heute:** laufender Turnierabend mit allen Scheiben, „Match starten“, was als Nächstes kommt. Ein Handy kann als **Station** einer Scheibe laufen (`/scheibe/?t=…&b=1`): Es zählt alle Matches dieser Scheibe nacheinander.
 - **Zählen:** 501 (301/701), Legs und Sets, Double/Single/Master Out, Double In. Checkout-Wege, Korrektur jedes Darts über „Verlauf“, Eingabe als einzelne Darts oder als Summe. Hoch- und Querformat.
-- **Turnier:** K.-o. (mit Freilosen), Gruppen + K.-o., Jeder gegen Jeden. Spiele werden automatisch auf 1–3 Scheiben verteilt, niemand spielt zweimal gleichzeitig. Turnierbaum live.
+- **Turnier:** K.-o. (mit Freilosen), Gruppen + K.-o., Jeder gegen Jeden. Oder **mit eigenen Worten beschreiben** („eine Gruppe, jeder 4 Spiele, dann K.-o. ab Viertelfinale, Platz 8 gegen 9 spielen ein Entscheidungsspiel“): `src/tournament/describe.ts` liest den Text direkt auf dem Handy (ohne Server, nach Regeln, mit Tippfehlern), `src/tournament/plan.ts` baut daraus den Spielplan, und jede Angabe lässt sich danach mit Plus und Minus ändern. Versteht die App einen Satz falsch, gehört er als Beispiel in `describe.test.ts`. Spiele werden automatisch auf 1–3 Scheiben verteilt, niemand spielt zweimal gleichzeitig. Turnierbaum live.
 - **Rangliste:** Saison mit 10 Abenden, Punkte 5 / 3 / 2 / 0, Gleichstand nach Leg-Differenz, danach Play-offs der besten vier. Statistiken (Average, 180er, höchstes Finish, Checkout-Quote).
 - **Profil:** Hell/Dunkel, Spieler, Einladungscodes, Mitteilungen für den Turnier-Host.
 

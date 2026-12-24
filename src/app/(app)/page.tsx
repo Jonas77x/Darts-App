@@ -12,7 +12,7 @@ import { useEvening, usePlayers } from "@/logic/useEvening";
 import { Button, Card, Divider, Row, SectionTitle } from "@/ui/bits";
 import { CancelTournament } from "@/ui/CancelTournament";
 import { BoardRow, LiveGame } from "@/ui/LiveGame";
-import { FORMAT } from "@/ui/labels";
+import { formatName } from "@/ui/labels";
 import { PageHeader, Shell } from "@/ui/Shell";
 import { HomeIdle, PlayTiles } from "@/ui/Home";
 import { OpenGames } from "@/ui/OpenGames";
@@ -105,7 +105,7 @@ function Running({ t }: { t: Tournament }) {
   return (
     <div className="flex flex-col gap-3 wide:gap-4">
       <div className="px-1 text-[13px] font-semibold text-mut wide:px-0">
-        {FORMAT[t.format]} · {t.structure.players.length} Spieler · {describeGame(t)}
+        {formatName(t)} · {t.structure.players.length} Spieler · {describeGame(t)}
       </div>
 
       {free.some((x) => x.match) && (

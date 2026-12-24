@@ -1,10 +1,12 @@
 /**
  * Tournament formats: knockout (K.-o.), groups followed by knockout, and
- * round robin (Jeder gegen Jeden).
+ * round robin (Jeder gegen Jeden). Freer set-ups (not everyone meets, decision
+ * matches before the knockout, best third-placed ...) are built in plan.ts
+ * from the same match slots.
  *
  * A tournament is a fixed list of match slots created at the start. Who plays
  * in a slot is resolved from results: a slot can name a player directly, the
- * winner of an earlier match, or a place in a group table. Results are the
+ * winner or loser of an earlier match, or a place in a group table. Results are the
  * only thing that changes during the evening, so the whole bracket can always
  * be rebuilt from (structure + results).
  */
@@ -14,13 +16,19 @@ export type Format = "ko" | "groups_ko" | "round_robin";
 export type Source =
   | { kind: "player"; id: string }
   | { kind: "winner"; match: string }
+  | { kind: "loser"; match: string }
   | { kind: "group"; group: string; rank: number }
+  /** Best players of the same rank across all groups: rank 3, place 1 = the best third-placed player. */
+  | { kind: "wild"; rank: number; place: number }
   | { kind: "bye" };
+
+/** "playin": decision match for a place in the knockout. "third": match for 3rd place. */
+export type Stage = "group" | "playin" | "ko" | "third";
 
 export type MatchSlot = {
   id: string;
-  stage: "group" | "ko";
-  /** Group stage: round of the group schedule. KO: 0 = first round. */
+  stage: Stage;
+  /** Group stage: round of the group schedule. KO: 0 = first round. Match for 3rd place: round of the final. */
   round: number;
   /** Order inside the round (bracket position). */
   order: number;
@@ -93,6 +101,13 @@ export function roundName(roundsLeft: number): string {
   return `Runde ${roundsLeft}`;
 }
 
+/** Name of a match outside the groups. */
+export function stageName(m: { stage: Stage; round: number }, koRounds: number): string {
+  if (m.stage === "playin") return "Entscheidungsspiel";
+  if (m.stage === "third") return "Spiel um Platz 3";
+  return roundName(koRounds - m.round);
+}
+
 /** Round robin rounds by the circle method; null = sits out. */
 export function roundRobinRounds(players: string[]): [string, string][][] {
   const list: (string | null)[] = [...players];
@@ -115,7 +130,7 @@ export function roundRobinRounds(players: string[]): [string, string][][] {
 
 // ---------- building ----------
 
-function koBracket(seeds: Source[], prefix = "ko"): { matches: MatchSlot[]; rounds: number } {
+export function koBracket(seeds: Source[], prefix = "ko"): { matches: MatchSlot[]; rounds: number } {
   let size = 2;
   while (size < seeds.length) size *= 2;
   const rounds = Math.log2(size);
@@ -175,14 +190,8 @@ export function buildStructure(o: BuildOptions): Structure {
   // groups + KO
   const g = Math.max(2, o.groups ?? Math.max(2, Math.round(players.length / 4)));
   const advance = Math.max(1, o.advance ?? 2);
-  const names = Array.from({ length: g }, (_, i) => String.fromCharCode(65 + i));
-  const groups: Record<string, string[]> = Object.fromEntries(names.map((n) => [n, [] as string[]]));
-  // snake draft by seeding: A B C C B A A B C ...
-  players.forEach((p, i) => {
-    const lap = Math.floor(i / g);
-    const pos = i % g;
-    groups[names[lap % 2 === 0 ? pos : g - 1 - pos]].push(p);
-  });
+  const groups = dealGroups(players, g);
+  const names = Object.keys(groups);
   if (Object.values(groups).some((l) => l.length < advance)) throw new Error("Zu wenige Spieler für diese Gruppen");
   const matches: MatchSlot[] = [];
   for (const n of names) {
@@ -201,8 +210,20 @@ export function buildStructure(o: BuildOptions): Structure {
   return { format: "groups_ko", players, matches: [...matches, ...ko.matches], koRounds: ko.rounds, groups };
 }
 
+/** Deal players into g groups by seeding in snake order: A B C C B A A B C ... */
+export function dealGroups(players: string[], g: number): Record<string, string[]> {
+  const names = Array.from({ length: g }, (_, i) => String.fromCharCode(65 + i));
+  const groups: Record<string, string[]> = Object.fromEntries(names.map((n) => [n, [] as string[]]));
+  players.forEach((p, i) => {
+    const lap = Math.floor(i / g);
+    const pos = i % g;
+    groups[names[lap % 2 === 0 ? pos : g - 1 - pos]].push(p);
+  });
+  return groups;
+}
+
 /** Two players from the same group should not meet again in the first KO round: swap the lower seeds where they would. */
-function avoidGroupRematches(first: MatchSlot[]) {
+export function avoidGroupRematches(first: MatchSlot[]) {
   const groupOf = (src: Source) => (src.kind === "group" ? src.group : null);
   const clash = (m: MatchSlot) => groupOf(m.a) !== null && groupOf(m.a) === groupOf(m.b);
   for (const m of first) {
@@ -284,6 +305,22 @@ export function drawnOrder(structure: Structure, results: Record<string, Result>
   return level.filter((l) => l.length > 1).map((l) => l.map((r) => r.player));
 }
 
+/** All players who finished their group on this rank, best first. Groups can differ in size, so it counts per match played. */
+function acrossGroups(structure: Structure, results: Record<string, Result>, rank: number): string[] {
+  const per = (n: number, row: GroupRow) => (row.played ? n / row.played : 0);
+  return Object.keys(structure.groups)
+    .map((g) => groupTable(structure, results, g)[rank - 1])
+    .filter((row): row is GroupRow => !!row)
+    .sort(
+      (x, y) =>
+        per(y.points, y) - per(x.points, x) ||
+        per(y.legsFor - y.legsAgainst, y) - per(x.legsFor - x.legsAgainst, x) ||
+        per(y.legsFor, y) - per(x.legsFor, x) ||
+        structure.players.indexOf(x.player) - structure.players.indexOf(y.player),
+    )
+    .map((row) => row.player);
+}
+
 function groupStageDone(structure: Structure, results: Record<string, Result>, group: string): boolean {
   return structure.matches.every((m) => m.stage !== "group" || m.group !== group || results[m.id]);
 }
@@ -292,12 +329,24 @@ export function resolve(structure: Structure, results: Record<string, Result>): 
   const byId = new Map<string, ResolvedMatch>();
   const out: ResolvedMatch[] = [];
   const tables = new Map<string, GroupRow[]>();
+  const wild = new Map<number, string[]>();
+  const oneGroup = Object.keys(structure.groups).length === 1;
   const who = (s: Source): string | null | "bye" => {
     if (s.kind === "player") return s.id;
     if (s.kind === "bye") return "bye";
     if (s.kind === "winner") {
       const m = byId.get(s.match);
       return m?.result ? m.result.winner : null;
+    }
+    if (s.kind === "loser") {
+      const m = byId.get(s.match);
+      if (!m?.result) return null;
+      return m.result.winner === m.playerA ? m.playerB : m.playerA;
+    }
+    if (s.kind === "wild") {
+      if (!Object.keys(structure.groups).every((g) => groupStageDone(structure, results, g))) return null;
+      if (!wild.has(s.rank)) wild.set(s.rank, acrossGroups(structure, results, s.rank));
+      return wild.get(s.rank)![s.place - 1] ?? null;
     }
     if (!groupStageDone(structure, results, s.group)) return null;
     if (!tables.has(s.group)) tables.set(s.group, groupTable(structure, results, s.group));
@@ -314,12 +363,7 @@ export function resolve(structure: Structure, results: Record<string, Result>): 
     }
     const playerA = a === "bye" ? null : a;
     const playerB = b === "bye" ? null : b;
-    const label =
-      m.stage === "group"
-        ? structure.format === "round_robin"
-          ? `Runde ${m.round + 1}`
-          : `Gruppe ${m.group}`
-        : roundName(structure.koRounds - m.round);
+    const label = m.stage === "group" ? (structure.format === "round_robin" ? `Runde ${m.round + 1}` : oneGroup ? "Gruppenspiel" : `Gruppe ${m.group}`) : stageName(m, structure.koRounds);
     const r: ResolvedMatch = { ...m, playerA, playerB, ready: !result && playerA !== null && playerB !== null, result, label };
     byId.set(m.id, r);
     out.push(r);
@@ -354,8 +398,16 @@ export function placements(structure: Structure, results: Record<string, Result>
     const roundsLeft = structure.koRounds - m.round; // 1 = final
     place.set(loser, roundsLeft === 1 ? 2 : 2 ** (roundsLeft - 1) + 1);
   }
-  // Players out in the group stage: after everyone in the KO, by group position.
+  for (const m of resolved) {
+    if (m.stage !== "third" || !m.result) continue;
+    for (const p of [m.playerA, m.playerB]) if (p) place.set(p, p === m.result.winner ? 3 : 4);
+  }
   let next = 2 ** structure.koRounds + 1;
+  // One match short of the knockout: right behind everyone who made it.
+  const missed = resolved.filter((m) => m.stage === "playin" && m.result).map((m) => (m.result!.winner === m.playerA ? m.playerB : m.playerA)).filter((p): p is string => !!p);
+  for (const p of missed) place.set(p, next);
+  next += missed.length;
+  // Players out in the group stage: after everyone in the KO, by group position.
   if (structure.format === "groups_ko") {
     const tables = Object.keys(structure.groups).map((g) => groupTable(structure, results, g));
     const maxLen = Math.max(...tables.map((t) => t.length));
