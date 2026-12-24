@@ -124,7 +124,7 @@ export function aimPlan(m: ModeMatch, opts: ModeOptions): string[] | null {
     return left.map((k) => atcTarget(at + k)).filter((t) => t !== null).map((t) => field(t, !!opts.atcDoubles));
   }
   if (s.kind === "shanghai") return left.map(() => field(shanghaiTarget(s.turnsDone[m.current!]), false));
-  if (s.kind === "nine") return s.turnsDone === 2 && !suggestCheckout(s.left, left.length) ? null : (nextDarts(s.left, left.length)?.map((d) => d.label) ?? null);
+  if (s.kind === "nine") return s.turnsDone === 2 && !suggestCheckout(s.left, left.length) ? null : (nextDarts(s.left, left.length, "double", m.currentDarts)?.map((d) => d.label) ?? null);
   if (s.kind === "score") return left.map(() => (s.variant === "bobs27" ? field(bobsTarget(s.turnsDone[m.current!]), true) : "20"));
   return null;
 }
@@ -319,7 +319,7 @@ export function modeAim(m: ModeMatch, opts: ModeOptions): Score {
   }
   if (s.kind === "shanghai") return makeScore(shanghaiTarget(s.turnsDone[p]), 3);
   if (s.kind === "score") return s.variant === "bobs27" ? makeScore(bobsTarget(s.turnsDone[p]), 2) : makeScore(20, 3);
-  if (s.kind === "nine") return nextDarts(s.left, 3 - m.currentDarts.length)?.[0] ?? makeScore(20, 3);
+  if (s.kind === "nine") return nextDarts(s.left, 3 - m.currentDarts.length, "double", m.currentDarts)?.[0] ?? makeScore(20, 3);
   const mine = s.marks[p];
   const others = s.marks.filter((_, i) => i !== p);
   const behind = s.score.some((x, i) => i !== p && x > s.score[p]);

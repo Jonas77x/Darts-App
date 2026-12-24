@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseScore } from "@/vision/board";
 import { addDart, addTotal, correctDart, DEFAULT_SETTINGS, playMatch, undo, type Turn, type X01Settings } from "../x01";
-import { checkoutLabel, suggestCheckout } from "../checkout";
+import { checkoutLabel, nextDarts, suggestCheckout } from "../checkout";
 import { average, checkoutRate, matchStats } from "../stats";
 import { replay } from "../replay";
 
@@ -111,6 +111,35 @@ describe("Checkout", () => {
     expect(suggestCheckout(100, 1)).toBeNull();
   });
 
+  it("follows the dartcoach.de chart", () => {
+    expect(checkoutLabel(121, 3)).toBe("T20 T11 D14");
+    expect(checkoutLabel(47, 3)).toBe("15 D16");
+    expect(checkoutLabel(50, 3)).toBe("18 D16");
+    expect(checkoutLabel(50, 1)).toBe("Bull");
+    // Two darts: the single leaves the Bull.
+    expect(checkoutLabel(61, 3)).toBe("T15 D8");
+    expect(checkoutLabel(61, 2)).toBe("T11 D14");
+    expect(checkoutLabel(99, 2)).toBeNull();
+    // Master out ends on a treble where that is shorter.
+    expect(checkoutLabel(60, 3, "master")).toBe("T20");
+    expect(checkoutLabel(47, 3, "master")).toBe("15 D16");
+  });
+
+  it("keeps to the way after a hit and finds a new one after a miss", () => {
+    const plan = (rest: number, left: number, ...thrown: string[]) =>
+      nextDarts(rest, left, "double", thrown.map(d))?.map((x) => x.label).join(" ");
+    expect(plan(140, 3)).toBe("T20 T20 D10");
+    expect(plan(80, 2, "T20")).toBe("T20 D10");
+    expect(plan(80, 2, "19")).toBe("T16 D16");
+    expect(plan(104, 2, "19")).toBe("T18 Bull");
+    expect(plan(50, 2, "T18")).toBe("18 D16");
+    expect(plan(50, 1, "T18", "1")).toBe("Bull");
+    // No way out in this visit: leave a good double.
+    expect(plan(102, 2, "20")).toBe("T20 10");
+    expect(plan(125, 2, "T20")).toBe("T20 25");
+    expect(plan(56, 1, "20", "20")).toBe("16");
+  });
+
   it("finds a valid double-out finish for every finishable score", () => {
     const bogey = [159, 162, 163, 165, 166, 168, 169];
     for (let r = 2; r <= 170; r++) {
@@ -122,6 +151,14 @@ describe("Checkout", () => {
       expect(c, String(r)).not.toBeNull();
       expect(c!.reduce((s, x) => s + x.points, 0)).toBe(r);
       expect(c![c!.length - 1].multiplier).toBe(2);
+      for (const left of [1, 2]) {
+        const w = suggestCheckout(r, left);
+        if (!w) continue;
+        expect(w.length, `${r} with ${left}`).toBeLessThanOrEqual(left);
+        expect(w.reduce((s, x) => s + x.points, 0)).toBe(r);
+        expect(w[w.length - 1].multiplier).toBe(2);
+      }
+      for (const left of [1, 2]) expect(nextDarts(r, left)!.length).toBeLessThanOrEqual(left);
     }
   });
 });
