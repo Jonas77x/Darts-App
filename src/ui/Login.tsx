@@ -96,6 +96,21 @@ function useInviteCheck(code: string): boolean | undefined {
   return answer?.code === c ? answer.ok : undefined;
 }
 
+/** The invitation from the link: nothing to type or to change. */
+function Ticket({ code, ok }: { code: string; ok: boolean | undefined }) {
+  return (
+    <div className="login-ticket flex min-h-[50px] items-center gap-3 rounded-lg border-l-[6px] border-[#1f7a3a] bg-card px-4">
+      <span className="login-ticket-label text-[14px] font-semibold text-mut">Einladung</span>
+      <span className="num text-[17px] font-bold uppercase tracking-[.18em]">{code}</span>
+      {ok && <Valid />}
+    </div>
+  );
+}
+
+function Valid({ className = "ml-auto" }: { className?: string }) {
+  return <span className={`text-[15px] font-bold text-[#1f7a3a] in-data-[theme=dark]:text-[#4cc777] ${className}`}>✓ gültig</span>;
+}
+
 /** Codes have six characters; the check for a shorter one only counts when it is right (START). */
 const CODE_LENGTH = 6;
 
@@ -104,7 +119,7 @@ function CodeField({ value, onChange, ok, quiet }: { value: string; onChange: (v
   return (
     <Field
       label="Einladungscode"
-      right={ok && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[15px] font-bold text-[#1f7a3a] in-data-[theme=dark]:text-[#4cc777]">✓ gültig</span>}
+      right={ok && <Valid className="pointer-events-none absolute inset-y-0 right-4 flex items-center" />}
       note={
         bad && (
           <p role="status" className="text-[14px] font-semibold text-live">
@@ -146,19 +161,23 @@ function NameBoard({ name }: { name: string }) {
 /** Stable on purpose: scrolls once when the message appears, not on every key typed afterwards. */
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
 
+/** The sign-in page. With an invitation link (?code=…) it opens at "Konto erstellen". */
 export function Login() {
   const { auth, signIn, join, signOut, redeem, session } = useApp();
   const params = useSearchParams();
-  const [mode, setMode] = useState<"in" | "up">(params.get("code") ? "up" : "in");
+  const linked = params.get("code");
+  const [mode, setMode] = useState<"in" | "up">(linked ? "up" : "in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState(params.get("code") ?? "");
+  const [code, setCode] = useState(linked ?? "");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const invited = auth === "needs-invite";
   const codeOk = useInviteCheck(invited || mode === "up" ? code : "");
+  // From the link the code is only shown. If it turns out to be used, it becomes a field with the reason.
+  const codeField = linked && code === linked && codeOk !== false ? <Ticket code={code} ok={codeOk} /> : <CodeField value={code} onChange={setCode} ok={codeOk} quiet={error !== null} />;
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -190,7 +209,7 @@ export function Login() {
         <form className="flex flex-col gap-3" onSubmit={(e) => (e.preventDefault(), void run(() => redeem(code, name)))}>
           <p className="text-[15px]">Du bist angemeldet als {session?.user.email}. Es fehlen nur noch dein Einladungscode und dein Name.</p>
           <div className="login-fields">
-            <CodeField value={code} onChange={setCode} ok={codeOk} quiet={error !== null} />
+            {codeField}
             <NameField value={name} onChange={setName} />
           </div>
           {problem}
@@ -206,7 +225,7 @@ export function Login() {
 
   const up = mode === "up";
   return (
-    <Entrance title={up ? "Konto erstellen" : "Anmelden"} board={up ? <NameBoard name={name} /> : undefined}>
+    <Entrance title={up ? "Konto erstellen" : "Anmelden"} sub={up && linked ? "Du bist eingeladen" : undefined} board={up ? <NameBoard name={name} /> : undefined}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -217,7 +236,7 @@ export function Login() {
         <div className={up ? "login-fields" : "flex flex-col gap-3"}>
           {up && (
             <>
-              <CodeField value={code} onChange={setCode} ok={codeOk} quiet={error !== null} />
+              {codeField}
               <NameField value={name} onChange={setName} />
             </>
           )}
@@ -258,5 +277,47 @@ export function Login() {
         </div>
       </form>
     </Entrance>
+  );
+}
+
+/**
+ * An invitation link opened where somebody is signed in already: without a word it would just show the app.
+ * Used codes are only taken out of the address (the own one after signing up, an old bookmark).
+ */
+export function InviteWhileSignedIn() {
+  const { signOut } = useApp();
+  const code = useSearchParams().get("code") ?? "";
+  const ok = useInviteCheck(code);
+  const [busy, setBusy] = useState(false);
+  // Next follows this change of the address, so the code is gone for the next render.
+  const drop = () => window.history.replaceState(null, "", window.location.pathname);
+  useEffect(() => {
+    if (ok === false) drop();
+  }, [ok]);
+  if (!code || !ok) return null;
+  return (
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-app" role="dialog" aria-modal="true" aria-label="Einladung">
+      <Entrance title="Einladung" sub="Schon angemeldet">
+        <div className="flex flex-col gap-3">
+          <p className="text-[17px]">Auf diesem Gerät ist schon ein Konto angemeldet. Diese Einladung ist für jemanden, der noch kein Konto hat.</p>
+          <Ticket code={code} ok={ok} />
+          <div className="login-fields pt-1">
+            <Button onClick={drop} className="uppercase">
+              Weiter zur App
+            </Button>
+            <Button
+              kind="plain"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void signOut().finally(() => setBusy(false));
+              }}
+            >
+              Abmelden und neues Konto
+            </Button>
+          </div>
+        </div>
+      </Entrance>
+    </div>
   );
 }

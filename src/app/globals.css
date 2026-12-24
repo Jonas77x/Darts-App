@@ -192,6 +192,10 @@ body:has(.app[data-theme="dark"]) {
   .app .login { --form: 560px; }
   .app .login-stage { flex-basis: 38%; }
   .app .login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* In a narrow column the ticket is as wide as its code; it lines up with the box next to it. */
+  .app .login-fields > .login-ticket { margin-top: 25px; }
+  .app .login-fields .login-ticket-label { display: none; }
+  .app .login-board .tv-name { font-size: 20px; }
   .app .login-fields > button { padding-inline: 8px; font-size: 15px; white-space: nowrap; }
   .app .login-form { padding-top: 12px; }
 }
