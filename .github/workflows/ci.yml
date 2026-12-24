@@ -32,7 +32,10 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}
+          # name.github.io is served at the top of its address, every other repository under its name.
+          BASE_PATH: ${{ !endsWith(github.event.repository.name, '.github.io') && format('/{0}', github.event.repository.name) || '' }}
+          # The old address only shows the way to the new one (src/lib/moved.ts).
+          NEXT_PUBLIC_MOVED_TO: ${{ github.repository == 'Jonas77x/Darts-App' && 'https://nuechtern-darts.github.io' || '' }}
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

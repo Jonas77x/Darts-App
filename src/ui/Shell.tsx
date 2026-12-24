@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadThemePref, onThemePref } from "@/lib/theme";
 import { Gate } from "./Gate";
+import { MovedGate } from "./Moved";
 import { RenamedNote } from "./RenamedNote";
 import { SyncNotice } from "./SyncNotice";
 import { Tour } from "./Tour";
@@ -45,12 +46,14 @@ export function AppRoot({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   return (
     <div className="app" data-theme={theme} style={TEXTURES}>
-      <Gate>
-        {children}
-        <RenamedNote />
-        <Tour />
-        <SyncNotice />
-      </Gate>
+      <MovedGate>
+        <Gate>
+          {children}
+          <RenamedNote />
+          <Tour />
+          <SyncNotice />
+        </Gate>
+      </MovedGate>
     </div>
   );
 }
