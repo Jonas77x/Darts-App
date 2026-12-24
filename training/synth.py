@@ -22,12 +22,14 @@ import cv2
 import numpy as np
 
 SEGMENTS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
-R_INNER_BULL = 6.35
-R_OUTER_BULL = 15.9
-R_TREBLE_IN = 99.0
-R_TREBLE_OUT = 107.0
-R_DOUBLE_IN = 162.0
-R_DOUBLE_OUT = 170.0
+# middle of the wires, as WIRES in src/vision/board.ts
+R_INNER_BULL = 6.9
+R_OUTER_BULL = 16.3
+R_TREBLE_IN = 98.1
+R_TREBLE_OUT = 107.2
+R_DOUBLE_IN = 161.4
+R_DOUBLE_OUT = 170.8
+R_CAL = 170.0  # nominal radius of the calibration points
 R_BOARD = 225.5
 CAL_ANGLES = [99, 279, 189, 9]  # top 5/20, bottom 17/3, left 8/11, right 13/6
 
@@ -51,7 +53,7 @@ def score_at(x: float, y: float) -> str:
 
 
 def calibration_points_mm() -> np.ndarray:
-    return np.array([[R_DOUBLE_OUT * math.cos(math.radians(a)), R_DOUBLE_OUT * math.sin(math.radians(a))] for a in CAL_ANGLES])
+    return np.array([[R_CAL * math.cos(math.radians(a)), R_CAL * math.sin(math.radians(a))] for a in CAL_ANGLES])
 
 
 # --------------------------------------------------------------------------- board texture

@@ -3,7 +3,7 @@
 Usage: python make_video.py SEQUENCE_DIR OUT.y4m [REPEATS]
 """
 import json, sys, subprocess, cv2, numpy as np
-seq = sys.argv[1]; out = sys.argv[2]; reps = int(sys.argv[3]) if len(sys.argv) > 3 else 8
+seq = sys.argv[1]; out = sys.argv[2]; reps = int(sys.argv[3]) if len(sys.argv) > 3 else 14
 meta = json.load(open(seq + "/sequence.json"))
 w, h = meta["width"], meta["height"]
 p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "10", "-i", "-", "-pix_fmt", "yuv420p", out], stdin=subprocess.PIPE)

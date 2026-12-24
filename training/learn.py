@@ -28,7 +28,7 @@ import numpy as np
 
 PPM = 720 / 464
 SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
-RINGS = [6.35, 15.9, 99.0, 107.0, 162.0, 170.0]
+RINGS = [6.9, 16.3, 98.1, 107.2, 161.4, 170.8]  # middle of the wires, as WIRES in src/vision/board.ts
 SURE = 0.65  # below this, or closer than NEAR_MM to a wire, a new dart is shown large
 NEAR_MM = 3.0
 

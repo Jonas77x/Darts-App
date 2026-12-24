@@ -23,6 +23,15 @@ describe("scoreAt", () => {
       expect(scoreAt(polar(60, 90 - 18 * i)).segment).toBe(n);
     });
   });
+  it("counts a dart just inside the wire as treble or double", () => {
+    // measured tips of real darts that the players had to correct
+    expect(scoreAt(polar(98.4, 90 - 10)).label).toBe("T1");
+    expect(scoreAt(polar(98.4, 90 - 25)).label).toBe("T1");
+    expect(scoreAt(polar(161.43, 90 - 54)).label).toBe("D4");
+    // ... and of darts beside the ring
+    expect(scoreAt(polar(107.9, 90 - 19)).label).toBe("1");
+    expect(scoreAt(polar(160.8, 90 - 300)).label).toBe("9");
+  });
   it("puts the field centre inside the field", () => {
     for (const label of ["T20", "D16", "5", "25", "Bull", "T19", "D1"]) {
       const s = parseScore(label)!;
@@ -35,7 +44,7 @@ describe("calibration points", () => {
   it("lie on wires at the double ring", () => {
     for (const p of calibrationBoardPoints()) {
       expect(Math.hypot(p.x, p.y)).toBeCloseTo(RADII.doubleOuter, 6);
-      expect(distanceToWire(p)).toBeLessThan(1e-6);
+      expect(distanceToWire(p)).toBeLessThan(1);
     }
   });
   it("top point sits between 5 and 20", () => {

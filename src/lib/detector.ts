@@ -78,6 +78,8 @@ const WARMUP_TICKS = 15;
 /** After several restarts in a short time, wait at least this long before the next one. */
 const RESTART_BACKOFF_MS = 20000;
 const ZOOM_KEY = "darts.station.zoom";
+/** A zoom takes about 0.1 s; after this long (ms) the camera is taken to refuse it. */
+const ZOOM_LIMIT_MS = 3000;
 /** Visits of one pipeline are numbered from 1; every new pipeline starts at the next multiple of this. */
 const GENERATION = 100000;
 /** Looking for the board without asking: pause between two searches, and what counts as the same place twice. */
@@ -151,6 +153,8 @@ export class Detector {
   private lastClock = 0;
   /** When the zoom was last changed by itself during setup (old board positions are ignored for a moment). */
   private zoomedAt = 0;
+  /** Zooms the camera is still working on: what it shows now is about to change. */
+  private zooming = 0;
   /** Ticks since the last camera picture sent to Claude. */
   private pictureTicks = 0;
   /** Ticks for which the camera picture has had another size (phone turned). */
@@ -375,14 +379,13 @@ export class Detector {
       const exact = refineBoard(frame, points);
       points = exact.points;
       this.set({ search: "found", hint: found.checks.find((c) => !c.ok && c.label !== "Felder")?.text ?? null });
-      const zoomed = this.zoomedAt;
       this.onSetupPoints(points);
       const prev = last;
       const same = prev !== null && Math.max(...points.map((q, i) => Math.hypot(q.x - prev[i].x, q.y - prev[i].y))) < SAME_PLACE * frame.width;
       agreed = same ? agreed + 1 : 0;
       last = points;
       // the picture is still settling right after a zoom
-      if (!same || zoomed !== this.zoomedAt || clockMs() - this.zoomedAt < 2000) continue;
+      if (!same || this.zooming || clockMs() - this.zoomedAt < 2000) continue;
       const good = found.quality >= GOOD_QUALITY;
       if ((good && exact.ok) || (agreed >= PATIENCE && (good || exact.ok))) this.acceptCalibration(points, frame);
     }
@@ -401,7 +404,10 @@ export class Detector {
   }
 
   async changeZoom(z: number) {
-    const set = await setZoom(this.stream, z);
+    this.zooming++;
+    // a camera that never answers must not hold up the setup
+    const set = await Promise.race([setZoom(this.stream, z), new Promise<null>((r) => setTimeout(r, ZOOM_LIMIT_MS, null))]);
+    this.zooming--;
     if (set === null) return null;
     log("zoom", { zoom: set });
     localStorage.setItem(ZOOM_KEY, String(set));
@@ -416,11 +422,13 @@ export class Detector {
     const range = zoomRange(this.stream);
     if (!pts || !range || !this.state.autoZoom || this.restarting) return;
     // board positions from before the last zoom are out of date
-    if (clockMs() - this.zoomedAt < 2000) return;
+    if (this.zooming || clockMs() - this.zoomedAt < 2000) return;
     const z = nextZoom(range.value, zoomToFit(pts, this.video.videoWidth, this.video.videoHeight), range.min, range.max);
     if (z === null) return;
     void this.changeZoom(z).then((set) => {
       if (set !== null) this.flash(`Kamera zoomt an die Scheibe heran (${set.toFixed(1)}×).`);
+      // the camera does not do it: go on with the picture as it is
+      else this.setAutoZoom(false);
     });
   };
 
@@ -505,6 +513,8 @@ export class Detector {
   grabStill = () => this.fullGrab.grab(this.video);
 
   acceptCalibration = (pts: Point[], frame: RGBAImage) => {
+    // the zoom is just changing: this position is already out of date, the search goes on
+    if (this.zooming) return;
     log("calibration-accepted", { points: pts, width: frame.width, height: frame.height, zoom: zoomRange(this.stream)?.value ?? null });
     saveCalibration({ points: pts, width: frame.width, height: frame.height });
     this.beginLive(calibrate(pts, frame.width, frame.height));
