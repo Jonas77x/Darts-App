@@ -268,6 +268,9 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
 .app .result-col { display: contents; }
 .app .result-actions { position: sticky; bottom: 0; z-index: 1; padding-top: 8px; background: var(--a-bg); }
 @media (orientation: portrait) { .app .tv-target { --tv-legs: 44px; --tv-rest: 84px; } }
+/* "180", "BUST", "LEG WIN": with the keypad it appears over the keys, so the darts of the turn stay in sight. */
+.app .flash { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding-inline: 24px; pointer-events: none; }
+.app .flash.on-keys { align-items: flex-end; padding-bottom: 12dvh; }
 .app .scoring-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* No finger can move the scoring screen (only the result and the history may scroll, if they are long). */
 .app .scoring-grid:not(.is-done), .app .sc-top { touch-action: none; }
@@ -367,6 +370,7 @@ html:has(.app .scoring), html:has(.app .scoring) body { height: 100%; overflow: 
   .app .pad-keys { flex: 1; min-height: 0; gap: 8px; }
   .app .pad-keys > .grid { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 8px; }
   .app .pad-keys > .pad-numbers { flex: 4 1 24px; }
+  .app .flash.on-keys { align-items: center; padding: 0 max(env(safe-area-inset-right), 2vw) 0 57vw; }
   .app .pad-keys .kp { min-height: 0; font-size: clamp(19px, 3.6dvh, 36px); }
   .app .pad-keys .kp-word { font-size: clamp(14px, 2.6dvh, 24px) !important; }
 

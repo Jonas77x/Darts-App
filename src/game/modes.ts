@@ -308,6 +308,21 @@ export function playMode(mode: Exclude<GameMode, "x01">, opts: ModeOptions, legs
   return { mode, players, legsToWin, legs, legsTotal, current, currentDarts, winner, leg: leg.state };
 }
 
+/** The match as its last finished turn left it, before the next one: what stays on the screen for a moment. */
+export function modeTurnEnd(m: ModeMatch, t: ModeTurn): ModeMatch {
+  const leg = m.legs.find((l) => l.turns.includes(t));
+  if (!leg) return m;
+  let s = leg.state;
+  // Still the round (or the attempt) it was thrown in.
+  if (s.kind === "shanghai" || s.kind === "score") s = { ...s, turnsDone: s.turnsDone.map((n, p) => (p === t.player ? n - 1 : n)) };
+  if (s.kind === "nine" && t.nine) {
+    const before = leg.turns.slice(0, leg.turns.indexOf(t));
+    const turnsDone = before.length - 1 - before.findLastIndex((x) => x.nine?.over);
+    s = { ...s, target: t.nine.target, left: t.nine.left, turnsDone, attempts: s.attempts - (t.nine.over ? 1 : 0) };
+  }
+  return { ...m, leg: s, current: t.player, currentDarts: t.darts, winner: null };
+}
+
 /** Where a bot aims in these games. */
 export function modeAim(m: ModeMatch, opts: ModeOptions): Score {
   const p = m.current ?? 0;

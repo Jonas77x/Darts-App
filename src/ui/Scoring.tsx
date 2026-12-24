@@ -3,7 +3,7 @@
 import { haptic } from "@/lib/haptics";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { makeScore, type Multiplier } from "@/vision/board";
-import { addDart, bestOfLegs, correctDart, dartAt, describeSettings, playMatch, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
+import { addDart, bestOfLegs, correctDart, dartAt, describeSettings, playMatch, turnEnd, undo, type Dart, type MatchState, type Turn } from "@/game/x01";
 import { nextDarts, suggestCheckout } from "@/game/checkout";
 import { average, checkoutRate, fmtAvg, fmtPct, matchStats } from "@/game/stats";
 import { matchReport } from "@/game/report";
@@ -26,6 +26,7 @@ import { CameraScreen } from "./camera/CameraScreen";
 import { TakeBack } from "./camera/TakeBack";
 import { forgetTurns, reportTyped, useCameraVisits } from "./camera/useCameraVisits";
 import { NextVisit } from "./camera/NextVisit";
+import { usePause } from "./usePause";
 
 type Props = {
   game: Game;
@@ -59,6 +60,13 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const ranks = useRanks();
   const leg = state.legs[state.legs.length - 1];
   const started = game.turns.length > 0;
+
+  /** The turn that was finished last stays on the screen for a moment, and while one of its darts is being corrected. */
+  const closed = state.legs.flatMap((l) => l.turns).findLast((t) => !t.open) ?? null;
+  const paused = usePause(game.id, closed && { index: closed.index, darts: closed.turn.kind === "darts" ? closed.turn.darts : [] }, state.currentDarts.length > 0);
+  const kept = closed && (paused || edit?.turn === closed.index) ? closed : null;
+  /** What is shown; `state` is what counts. */
+  const shown = kept ? turnEnd(state, kept) : state;
 
   useEffect(() => {
     let lock: { release: () => void } | null = null;
@@ -138,6 +146,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
       setEdit(null);
       return;
     }
+    // While the last turn is still shown, the keys are there already, but these darts are not for them.
+    if (state.winner !== null || botNext) return;
     save(addDart(state, game.turns, d));
   };
 
@@ -175,12 +185,13 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   };
 
   const hasBot = game.players.some(isBot);
-  const botToThrow = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch && !count.visit ? game.players[state.current] : null;
+  const botNext = state.winner === null && state.current !== null && isBot(game.players[state.current]) && !edit && !watch && !count.visit ? game.players[state.current] : null;
   const botThrow = useEffectEvent((id: string) => save(addDart(state, game.turns, botDart(state, spreadForAverage(botLevel(id))))));
+  const botToThrow = paused ? null : botNext;
   const firstOfTurn = state.currentDarts.length === 0;
   useEffect(() => {
     if (!botToThrow) return;
-    const timer = setTimeout(() => botThrow(botToThrow), firstOfTurn ? 1300 : 800);
+    const timer = setTimeout(() => botThrow(botToThrow), firstOfTurn ? 900 : 800);
     return () => clearTimeout(timer);
   }, [botToThrow, game.turns, firstOfTurn]);
 
@@ -188,14 +199,14 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const remaining = current !== null ? state.remaining[current] : 0;
   const dartsLeft = 3 - state.currentDarts.length;
   const checkoutPref = useCheckoutPref();
-  const checkout = checkoutPref !== "off" && current !== null && state.opened[current] ? nextDarts(remaining, dartsLeft, game.settings.out, state.currentDarts, checkoutPref) : null;
-  const currentTurnIndex = game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
+  const checkout = checkoutPref !== "off" && !kept && current !== null && state.opened[current] ? nextDarts(remaining, dartsLeft, game.settings.out, state.currentDarts, checkoutPref) : null;
+  const shownTurn = kept?.index ?? game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
 
   const wayOut = checkout?.map((d) => d.label) ?? null;
 
   // A dart of a finished match is being corrected: the keypad comes back for it.
-  const finished = state.winner !== null && !edit;
+  const finished = state.winner !== null && !edit && !kept;
 
   const withSets = game.settings.setsToWin > 0;
   // Same words as in the settings ("Best of 5").
@@ -211,9 +222,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const live = camera && !finished && !edit;
   const cameraScreen = () => {
     // the player stays on the screen until the darts are pulled, also when the turn is over
-    const turn = count.turn === null ? null : (state.legs.flatMap((l) => l.turns).find((t) => t.index === count.turn) ?? null);
+    const seen = count.turn === null ? null : (state.legs.flatMap((l) => l.turns).find((t) => t.index === count.turn) ?? null);
+    const turn = seen ?? kept;
     const at = turn?.player ?? current ?? 0;
     const closed = !!turn && !turn.open;
+    const view = closed ? turnEnd(state, turn) : state;
     const start = turn ? turn.remainingAfter + (turn.bust ? 0 : turn.scored) : remaining;
     return (
       <CameraScreen
@@ -223,7 +236,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
           id: pid,
           player: players.get(pid),
           rank: ranks.get(pid),
-          value: String(closed && i === at ? turn.remainingAfter : state.remaining[i]),
+          value: String(view.remaining[i]),
           won: withSets ? [state.sets[i], state.legsInSet[i]] : [state.legsTotal[i]],
         }))}
         before={turn && !turn.bust && turn.scored > 0 ? String(start) : null}
@@ -232,7 +245,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
         plan={closed || count.held ? null : wayOut}
         note={current !== null && !state.opened[current] && !turn ? "Double zum Start nötig" : null}
         onStarter={askStarter ? (i) => onSave({ ...game, starter: i }) : null}
-        typed={turn ? count.typed : state.currentDarts}
+        typed={seen ? count.typed : view.currentDarts}
         sum
         nextName={closed && current !== null && game.players.length > 1 ? name(current) : null}
         over={turn?.checkout ? "won" : turn?.bust ? "bust" : null}
@@ -296,11 +309,11 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
               <span />
             </TvHeader>
             {game.players.map((pid, i) => (
-              <TvRow key={pid} player={players.get(pid)} rank={ranks.get(pid)} active={i === current} first={i === 0} cols={scoreCols} sub={rowStats(stats[i])}>
+              <TvRow key={pid} player={players.get(pid)} rank={ranks.get(pid)} active={i === shown.current} first={i === 0} cols={scoreCols} sub={rowStats(stats[i])}>
                 {withSets && <span className="tv-small text-center text-[20px] font-medium">{state.sets[i]}</span>}
                 <span className="tv-small text-center text-[20px] font-medium">{withSets ? state.legsInSet[i] : state.legsTotal[i]}</span>
-                <span key={state.remaining[i]} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
-                  {state.remaining[i]}
+                <span key={shown.remaining[i]} className="tv-big pop pr-3.5 text-right text-[31px] font-bold tracking-tight text-cy">
+                  {shown.remaining[i]}
                 </span>
               </TvRow>
             ))}
@@ -327,7 +340,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
               {edit ? (
                 <div className="sc-note order-1 px-1 text-[13px] font-bold text-hi">Statt {dartAt(game.turns, edit.turn, edit.dart)?.label}: Tippe den richtigen Wert ein. „Zurück“ bricht ab.</div>
               ) : null}
-              {current !== null && !state.opened[current] ? (
+              {shown.current !== null && !shown.opened[shown.current] ? (
                 <div className={`sc-note px-1 text-[13px] font-bold uppercase tracking-wide text-mut ${slotTaken}`}>Double zum Start nötig</div>
               ) : (
                 <div className={`sc-note px-1 text-[13px] font-semibold text-mut ${slotTaken}`}>
@@ -348,22 +361,22 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
             <>
               <div className="sc-darts has-sum grid grid-cols-[repeat(3,minmax(0,1fr))_64px] items-center gap-1.5">
                 {[0, 1, 2].map((k) => {
-                  const d = state.currentDarts[k];
-                  const way = wayOut?.[k - state.currentDarts.length];
-                  const isEdit = edit && edit.turn === currentTurnIndex && edit.dart === k;
+                  const d = shown.currentDarts[k];
+                  const way = wayOut?.[k - shown.currentDarts.length];
+                  const isEdit = edit && edit.turn === shownTurn && edit.dart === k;
                   if (!d)
                     return (
-                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] ${way ? `num is-plan text-[21px] font-extrabold ${k === state.currentDarts.length ? "is-next" : ""}` : `border-dashed text-[13px] font-semibold text-mut ${k === state.currentDarts.length ? "border-hi" : "border-mut/50"}`}`} aria-label={way ? `Dart ${k + 1}, Vorschlag ${way}` : undefined}>
+                      <div key={k} className={`flex min-h-[52px] items-center justify-center rounded-lg border-[1.5px] ${way ? `num is-plan text-[21px] font-extrabold ${!kept && k === shown.currentDarts.length ? "is-next" : ""}` : `border-dashed text-[13px] font-semibold text-mut ${!kept && k === shown.currentDarts.length ? "border-hi" : "border-mut/50"}`}`} aria-label={way ? `Dart ${k + 1}, Vorschlag ${way}` : undefined}>
                         {way ?? `Dart ${k + 1}`}
                       </div>
                     );
                   return (
-                    <button key={k} disabled={!!watch} onClick={() => setEdit(isEdit ? null : { turn: currentTurnIndex, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold shadow-[0_1px_0_rgba(0,0,0,0.12)] ${isEdit ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}${watch ? "" : ", antippen zum Korrigieren"}`}>
+                    <button key={k} disabled={!!watch} onClick={() => setEdit(isEdit ? null : { turn: shownTurn, dart: k })} className={`num up min-h-[52px] rounded-lg text-[21px] font-extrabold shadow-[0_1px_0_rgba(0,0,0,0.12)] ${isEdit ? "bg-hi text-white" : "bg-key"}`} aria-label={`Dart ${k + 1}: ${d.label}${watch ? "" : ", antippen zum Korrigieren"}`}>
                       {d.label}
                     </button>
                   );
                 })}
-                <span className="sc-sum num text-center text-[24px] font-extrabold">{state.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
+                <span className="sc-sum num text-center text-[24px] font-extrabold">{kept ? kept.scored : shown.currentDarts.reduce((s, d) => s + d.points, 0)}</span>
               </div>
             </>
           )}
@@ -392,7 +405,7 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
       )}
 
       {flash && (
-        <div key={flash.key} className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-6" onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>
+        <div key={flash.key} className={`flash ${live ? "" : "on-keys"}`} onAnimationEnd={(e) => e.target === e.currentTarget.firstChild && setFlash(null)}>
           <div className={`burst plate grit w-full max-w-[380px] px-4 py-6 text-center shadow-2xl ${flash.kind === "bust" ? "!bg-[#3a1416]" : ""}`}>
             <span className="streak w-[150px]" style={{ top: 6, left: -20, height: 18, background: "linear-gradient(90deg,#2f7bff,#d63cf0)" }} />
             <span className="streak w-[140px]" style={{ bottom: 10, right: -24, height: 16, background: "linear-gradient(90deg,#7b4dff,#d63cf0)" }} />
