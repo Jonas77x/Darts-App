@@ -21,7 +21,7 @@ import { WatchPanel } from "./WatchPanel";
 import { GameMenu } from "./GameMenu";
 import { TvHeader, TvRow } from "./TvBoard";
 import { callerLang, say } from "@/lib/caller";
-import { useCameraCounts, useCheckoutHints } from "@/lib/viewPrefs";
+import { useCameraCounts, useCheckoutPref } from "@/lib/viewPrefs";
 import { CameraScreen } from "./camera/CameraScreen";
 import { TakeBack } from "./camera/TakeBack";
 import { forgetTurns, reportTyped, useCameraVisits } from "./camera/useCameraVisits";
@@ -187,8 +187,8 @@ export default function Scoring({ game, players, title, onSave, onBack, next, wa
   const current = state.current;
   const remaining = current !== null ? state.remaining[current] : 0;
   const dartsLeft = 3 - state.currentDarts.length;
-  const showCheckout = useCheckoutHints();
-  const checkout = showCheckout && current !== null && state.opened[current] ? nextDarts(remaining, dartsLeft, game.settings.out, state.currentDarts) : null;
+  const checkoutPref = useCheckoutPref();
+  const checkout = checkoutPref !== "off" && current !== null && state.opened[current] ? nextDarts(remaining, dartsLeft, game.settings.out, state.currentDarts, checkoutPref) : null;
   const currentTurnIndex = game.turns.length - (state.currentDarts.length > 0 ? 1 : 0);
   const lastClosed = leg.turns.filter((t) => !t.open).slice(-1)[0];
 

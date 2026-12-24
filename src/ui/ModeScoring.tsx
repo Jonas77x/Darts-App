@@ -19,7 +19,7 @@ import { TvHeader, TvRow } from "./TvBoard";
 import { suggestCheckout } from "@/game/checkout";
 import { callPhrase, requirePhrase } from "@/game/caller";
 import { callerLang, say } from "@/lib/caller";
-import { useCameraCounts } from "@/lib/viewPrefs";
+import { useCameraCounts, useCheckoutPref } from "@/lib/viewPrefs";
 import { CameraScreen } from "./camera/CameraScreen";
 import { NextVisit } from "./camera/NextVisit";
 import { TakeBack } from "./camera/TakeBack";
@@ -159,7 +159,10 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   const finished = state.winner !== null && edit === null;
   const titleNames = game.players.length <= 2 ? game.players.map((_, i) => name(i)) : null;
   const hint = hintFor(state, opts);
-  const plan = aimPlan(state, opts);
+  const checkoutPref = useCheckoutPref();
+  // Only "9 Darts Double Out" shows ways to finish; the other games show the field that is next.
+  const finishing = state.leg.kind === "nine";
+  const plan = finishing && checkoutPref === "off" ? null : aimPlan(state, opts, checkoutPref === "off" ? undefined : checkoutPref);
 
   const live = camera && !finished && edit === null;
   /** The dart of the open turn that is being corrected. */
@@ -195,7 +198,7 @@ export default function ModeScoring({ game, players, title, onSave, onBack, next
   return (
     <div className="scoring safe-x relative mx-auto flex h-[100dvh] w-full max-w-[1400px] flex-col gap-2.5 overflow-hidden pb-[max(env(safe-area-inset-bottom),12px)] pt-[max(calc(env(safe-area-inset-top)+8px),16px)]">
       <div className="sc-top flex items-center justify-between gap-2">
-        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={false} rules={`${game.modeOpts?.atcDoubles ? "D1 bis D20 und Bull der Reihe nach, nur Doppel zählen." : MODE_INFO[mode]}${mode === "cricket" ? ` ${CRICKET_SIGNS}` : ""}`} camera={watch ? null : camera} onLeave={onBack} />
+        <GameMenu running={game.turns.length > 0 && state.winner === null && !watch} resumable={!!game.tournamentId} x01={finishing} rules={`${game.modeOpts?.atcDoubles ? "D1 bis D20 und Bull der Reihe nach, nur Doppel zählen." : MODE_INFO[mode]}${mode === "cricket" ? ` ${CRICKET_SIGNS}` : ""}`} camera={watch ? null : camera} onLeave={onBack} />
         <span className={`min-w-0 truncate ${live ? "hidden side:inline" : ""} text-[13px] font-bold uppercase tracking-wide text-mut side:text-[14px]`}>
           <span className="hidden side:inline">{title} · </span>
           {modeName}

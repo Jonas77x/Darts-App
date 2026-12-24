@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { boardToCanonical } from "@/vision/calibration";
 import type { StationPipeline } from "@/vision/pipeline";
 import { waitsForPull, type TrackedDart, type TrackerEvent } from "@/vision/tracker";
+import { useCheckoutPref } from "@/lib/viewPrefs";
 import { loadCalibration, loadOptions, saveOptions, type Options } from "@/lib/settings";
 import { exportZip, clearSamples } from "@/lib/trainingStore";
 import { drawMarker } from "@/lib/overlay";
@@ -14,7 +15,7 @@ import { CameraSetup } from "./CameraSetup";
 import { LivePicture } from "./LivePicture";
 import { practice501, type PracticeState } from "@/game/practice";
 import { callPhrase, type Phrase } from "@/game/caller";
-import { checkoutLabel } from "@/game/checkout";
+import { checkoutLabel, type CheckoutLevel } from "@/game/checkout";
 import { callerLang, loadCaller, saveCaller, say, useCallerPrefs } from "@/lib/caller";
 import { detector, useDetector, type Correcting, type DetectorState, type VisitView } from "@/lib/detector";
 import { configureUpload } from "@/lib/stationUpload";
@@ -29,8 +30,8 @@ const visitDarts = (v: VisitView): Dart[] => v.darts.map((d) => d.score);
 const openDarts = (v: VisitView): Dart[] => v.darts.filter((d) => d.source !== "missing").map((d) => d.score);
 
 /** The 501 state with the given visit as the last (open) one. Visits up to `after` belong to an earlier leg. */
-function visitState(done: VisitView[], v: VisitView, after: number): PracticeState {
-  return practice501(done.filter((x) => x.id > after && x.id < v.id).map(visitDarts), openDarts(v));
+function visitState(done: VisitView[], v: VisitView, after: number, level?: CheckoutLevel): PracticeState {
+  return practice501(done.filter((x) => x.id > after && x.id < v.id).map(visitDarts), openDarts(v), undefined, level);
 }
 
 /** Test page of the camera station: counts 501 for one person and shows what the station sees. */
@@ -87,7 +88,8 @@ export default function Station() {
   useEffect(() => detector().onEvents((events) => announce(events)), []);
 
   const history = useMemo(() => done.slice(-LISTED).reverse(), [done]);
-  const practice = useMemo(() => (current ? visitState(done, current, legAfter) : null), [done, current, legAfter]);
+  const level = useCheckoutPref() === "pro" ? "pro" : "amateur";
+  const practice = useMemo(() => (current ? visitState(done, current, legAfter, level) : null), [done, current, legAfter, level]);
 
   useEffect(() => {
     const p = detector().pipeline;

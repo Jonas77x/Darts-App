@@ -2,29 +2,34 @@
 
 /** What the scoring screen shows, set per phone. */
 import { useSyncExternalStore } from "react";
+import type { CheckoutLevel } from "@/game/checkout";
 
 const KEY = "darts.checkout.v1";
 const CAMERA_KEY = "darts.camera.v1";
 const EVENT = "darts-view";
 
-function checkoutOn(): boolean {
-  return localStorage.getItem(KEY) !== "0";
+export type CheckoutPref = "off" | CheckoutLevel;
+
+/** Stored since the first version as "1" (on) and "0" (off); "on" became the amateur chart. */
+function checkoutPref(): CheckoutPref {
+  const v = localStorage.getItem(KEY);
+  return v === "0" ? "off" : v === "pro" ? "pro" : "amateur";
 }
 
-export function setCheckoutHints(on: boolean) {
-  localStorage.setItem(KEY, on ? "1" : "0");
+export function setCheckoutPref(pref: CheckoutPref) {
+  localStorage.setItem(KEY, pref === "off" ? "0" : pref === "pro" ? "pro" : "1");
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Show the way to finish (T20 T19 D12) while counting? */
-export function useCheckoutHints(): boolean {
+/** Which way to finish (T20 T19 D12) to show while counting, if any. */
+export function useCheckoutPref(): CheckoutPref {
   return useSyncExternalStore(
     (cb) => {
       window.addEventListener(EVENT, cb);
       return () => window.removeEventListener(EVENT, cb);
     },
-    checkoutOn,
-    () => true,
+    checkoutPref,
+    () => "amateur",
   );
 }
 

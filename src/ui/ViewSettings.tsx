@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { setCameraCounts, useCameraCounts } from "@/lib/viewPrefs";
+import { setCameraCounts, setCheckoutPref, useCameraCounts, useCheckoutPref, type CheckoutPref } from "@/lib/viewPrefs";
 import { loadThemePref, onThemePref, saveThemePref, type ThemePref } from "@/lib/theme";
 import { Segmented } from "./bits";
 
@@ -41,6 +41,33 @@ export function CountChoice({ hint = true }: { hint?: boolean }) {
           Gilt für dieses Handy, bis du es änderst.
         </p>
       )}
+    </div>
+  );
+}
+
+const CHECKOUT_HINT: Record<CheckoutPref, string> = {
+  off: "Die drei Dart-Felder bleiben leer.",
+  amateur: "Sichere Wege, die auch knapp daneben noch passen. Beispiel 17 Rest: 9 D4.",
+  pro: "Immer das beste Doppel, dafür musst du genau treffen. Beispiel 17 Rest: 1 D8.",
+};
+
+/** Which checkout suggestions this phone shows. */
+export function CheckoutChoice() {
+  const pref = useCheckoutPref();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="text-[16px]">Checkout-Vorschläge</div>
+      <Segmented
+        label="Checkout-Vorschläge"
+        value={pref}
+        onChange={setCheckoutPref}
+        options={[
+          { value: "off", label: "Aus" },
+          { value: "amateur", label: "Amateur" },
+          { value: "pro", label: "Profi" },
+        ]}
+      />
+      <p className="px-1 text-[12px] leading-snug text-mut">{CHECKOUT_HINT[pref]}</p>
     </div>
   );
 }
